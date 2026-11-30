@@ -68,6 +68,9 @@ TrustDex는 초기 단계입니다. 이 로드맵은 방향을 공유하며 릴�
   `init`이 Git Bash를 통해 윈도우를 설정합니다.
 - TrustDex 0.22.1은 내장 PyPI 악성 패키지 권고에 영향을 받는
   `graphflux` 릴리스를 추가합니다.
+- TrustDex 0.22.2는 에이전트가 `trustdex init`으로 훅을 교체하거나 제거하지 못하게
+  막고(`--uninstall`도 확인 절차 적용), 내장 악성 권고 목록을 검증된
+  `src/malicious-advisories.jsonl` 데이터 파일로 분리합니다.
 
 ## 현재: 경계 강화
 
