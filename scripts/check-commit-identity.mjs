@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 
 const NOREPLY = /^(?:[^@\s]+@users\.noreply\.github\.com|noreply@[a-z0-9.-]+\.[a-z]{2,})$/i;
 const TRAILER = /^\s*([A-Za-z][A-Za-z-]*-by)\s*:\s*(.*)$/;
+const DEPENDABOT_SIGNOFF = /^dependabot\[bot\]\s+<support@github\.com>$/;
 const EMAIL = /<([^<>]*)>|([^\s<>]+@[^\s<>]+)/g;
 const FIELD_SEP = '\x1f';
 const RECORD_SEP = '\x1e';
@@ -25,6 +26,7 @@ export function findIdentityProblems(commits) {
     for (const line of commit.message.split('\n')) {
       const trailer = TRAILER.exec(line);
       if (!trailer) continue;
+      if (trailer[1] === 'Signed-off-by' && DEPENDABOT_SIGNOFF.test(trailer[2].trim())) continue;
       for (const match of trailer[2].matchAll(EMAIL)) {
         const address = match[1] ?? match[2];
         if (!isAllowedAddress(address)) problems.push(`${short}: ${trailer[1]} trailer is not a noreply address`);
