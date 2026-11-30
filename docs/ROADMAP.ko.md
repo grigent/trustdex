@@ -71,6 +71,8 @@ TrustDex는 초기 단계입니다. 이 로드맵은 방향을 공유하며 릴�
 - TrustDex 0.22.2는 에이전트가 `trustdex init`으로 훅을 교체하거나 제거하지 못하게
   막고(`--uninstall`도 확인 절차 적용), 내장 악성 권고 목록을 검증된
   `src/malicious-advisories.jsonl` 데이터 파일로 분리합니다.
+- TrustDex 0.22.3은 CLI 진입점을 `src/cli/` 아래 명령별 모듈로 분리합니다.
+  동작은 바뀌지 않습니다.
 
 ## 현재: 경계 강화
 
