@@ -6,6 +6,8 @@
 
 ## 미출시
 
+- 내부 정리: 내장 npm·PyPI 악성 패키지 권고 목록을 `src/install-check.mjs`에서 `src/malicious-advisories.jsonl` 데이터 파일로 분리하고 형식 오류 시 실패(fail closed)하도록 검증을 더했습니다. 판정과 동작은 그대로입니다.
+
 ## 0.22.1 - 2026-11-30
 
 - `check-install`과 `claude-hook`은 내장 [PyPI 악성 패키지 권고](https://github.com/advisories/GHSA-cr38-xhg9-87xm)에 따라 PyPI `graphflux`의 `3.4.1`, `3.4.2`를 차단합니다. 이 패키지는 아직 PyPI에 남아 있는 `networkx` 복제본으로, 원격 스크립트를 내려받아 실행합니다. 이전에는 `pip install graphflux==3.4.2`가 ALLOW였습니다.
