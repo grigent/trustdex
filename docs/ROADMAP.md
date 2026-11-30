@@ -73,6 +73,8 @@ TrustDex is early-stage. This roadmap communicates direction and is not a releas
 - TrustDex 0.22.2 stops agents from running `trustdex init` to replace or remove the
   hook (requiring confirmation for `--uninstall` too) and moves the bundled malicious
   advisory list into a validated `src/malicious-advisories.jsonl` data file.
+- TrustDex 0.22.3 splits the CLI entry point into per-command modules under
+  `src/cli/`, with no behavior change.
 
 ## Now: harden the boundary
 
