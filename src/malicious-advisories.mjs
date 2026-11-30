@@ -21,8 +21,8 @@ function resolveSourceUrl(source, lineNumber) {
   } catch {
     throw new Error(`Malicious advisories line ${lineNumber}: source must be a GHSA ID or https URL.`);
   }
-  if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password) {
-    throw new Error(`Malicious advisories line ${lineNumber}: source URL must be a credential-free https URL.`);
+  if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new Error(`Malicious advisories line ${lineNumber}: source URL must be a plain https URL without credentials, query parameters, or fragments.`);
   }
   return source;
 }

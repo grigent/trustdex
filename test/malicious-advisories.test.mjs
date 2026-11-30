@@ -72,11 +72,19 @@ test('unknown ecosystem, empty versions, and invalid sources are rejected', () =
   );
   assert.throws(
     () => parseMaliciousAdvisories('{"ecosystem":"npm","package":"a","versions":["1.0.0"],"source":"http://example.com/advisory"}\n'),
-    /credential-free https URL/
+    /plain https URL/
   );
   assert.throws(
     () => parseMaliciousAdvisories('{"ecosystem":"npm","package":"a","versions":["1.0.0"],"source":"https://user:pass@example.com/advisory"}\n'),
-    /credential-free https URL/
+    /plain https URL/
+  );
+  assert.throws(
+    () => parseMaliciousAdvisories('{"ecosystem":"npm","package":"a","versions":["1.0.0"],"source":"https://example.com/advisory?token=secret"}\n'),
+    /plain https URL/
+  );
+  assert.throws(
+    () => parseMaliciousAdvisories('{"ecosystem":"npm","package":"a","versions":["1.0.0"],"source":"https://example.com/advisory#frag"}\n'),
+    /plain https URL/
   );
   assert.throws(
     () => parseMaliciousAdvisories('{"ecosystem":"npm","package":"a","versions":["1.0.0"],"source":"not-a-ghsa"}\n'),
