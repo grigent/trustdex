@@ -40,3 +40,36 @@ test('parseLog splits git log records', () => {
   assert.equal(commits.length, 2);
   assert.equal(findIdentityProblems(commits).length, 1);
 });
+
+test('dependabot Signed-off-by trailer is accepted only for exact dependabot[bot] <support@github.com>', () => {
+  const dependabotCommit = commit({
+    authorEmail: '49699333+dependabot[bot]@users.noreply.github.com',
+    committerEmail: 'noreply@github.com',
+    message: 'ci: bump action\n\nSigned-off-by: dependabot[bot] <support@github.com>\n',
+  });
+  assert.deepEqual(findIdentityProblems([dependabotCommit]), []);
+
+  assert.equal(isAllowedAddress('support@github.com'), false);
+  assert.equal(
+    findIdentityProblems([commit({ message: 'fix: thing\n\nSigned-off-by: someone <support@github.com>\n' })]).length,
+    1,
+  );
+  assert.equal(
+    findIdentityProblems([commit({ message: 'fix: thing\n\nCo-authored-by: dependabot[bot] <support@github.com>\n' })]).length,
+    1,
+  );
+  assert.equal(
+    findIdentityProblems([commit({ authorEmail: 'support@github.com' })]).length,
+    1,
+  );
+  assert.equal(
+    findIdentityProblems([commit({ committerEmail: 'support@github.com' })]).length,
+    1,
+  );
+  assert.equal(
+    findIdentityProblems([
+      commit({ message: 'fix: thing\n\nSigned-off-by: dependabot[bot] <support@github.com> <extra@example.com>\n' }),
+    ]).length,
+    2,
+  );
+});
