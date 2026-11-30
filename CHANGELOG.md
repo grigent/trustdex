@@ -6,6 +6,10 @@
 
 ## Unreleased
 
+- Agent guard (`claude-hook`): an agent command that runs `trustdex init` is now `guard-tamper` (BLOCK), whether it calls the wrapper, `trustdex.mjs`, the Windows `trustdex.cmd`, or a package runner such as `npx trustdex@<version>`, from Bash or PowerShell. A `--dry-run` without `--uninstall` stays allowed. Before, an agent could replace the hook or remove it with `trustdex init --uninstall --yes` without the person's approval.
+- `init --uninstall` now asks for `yes` in a terminal and refuses to run unattended without `--yes`, like installing, and `init --uninstall --dry-run` only reports what it would remove. Before, `--uninstall` removed the hook at once, even with `--dry-run`.
+- Internal: moved the bundled npm and PyPI malicious package advisory list out of `src/install-check.mjs` into `src/malicious-advisories.jsonl` with fail-closed schema validation; no change to matching or decisions.
+
 ## 0.22.1 - 2026-11-30
 
 - `check-install` and `claude-hook` now block PyPI `graphflux` releases `3.4.1` and `3.4.2`, a still-listed clone of `networkx` that downloads and runs a remote script, using the bundled [PyPI malware advisory](https://github.com/advisories/GHSA-cr38-xhg9-87xm). Before, `pip install graphflux==3.4.2` was ALLOW.
