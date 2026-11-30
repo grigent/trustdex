@@ -22,7 +22,7 @@ So by default the hook does not turn a risky action into a dialog. It denies the
 
 | Signal | Level | Examples |
 |---|---|---|
-| `guard-tamper` | BLOCK | changing `~/.claude/settings.json`, project `.claude/settings*.json`, `.mcp.json`, `~/.claude.json`, Codex/Gemini/Cursor agent config, the TrustDex installation, its policy or approval state; agent commands that mention `trustdex allow-once` |
+| `guard-tamper` | BLOCK | changing `~/.claude/settings.json`, project `.claude/settings*.json`, `.mcp.json`, `~/.claude.json`, Codex/Gemini/Cursor agent config, the TrustDex installation, its policy or approval state; agent commands that mention `trustdex allow-once` or run `trustdex init` (installing, replacing, or `--uninstall`-ing the hook; `--dry-run` without `--uninstall` stays allowed) |
 | `secret-access` | BLOCK | reading or copying SSH private keys, cloud/registry/GitHub tokens (`~/.aws`, `~/.npmrc`, `~/.config/gh/hosts.yml`, `~/.docker/config.json`, `~/.kube/config`, ...), agent login files, keychains (`security find-generic-password -w`, `dump-keychain`), browser cookies and saved logins (also in Chrome, Edge, Brave, and Firefox profiles under Windows `AppData`), Windows Credential Manager and Vault files, `gh auth token`, plus any paths in `secretPaths` |
 | `agent-permission-bypass` | BLOCK | `claude --dangerously-skip-permissions`, `--permission-mode bypassPermissions`, `codex --dangerously-bypass-approvals-and-sandbox` / `--yolo` / `-s danger-full-access` / `approval_policy=never`, `gemini --yolo` / `-y`, `cursor-agent --force`, `aider --yes-always`, `q chat --trust-all-tools`, `amp --dangerously-allow-all` |
 | package install signals | BLOCK / ASK | see [Pre-install package checks](INSTALL_CHECK.md) |
@@ -183,7 +183,7 @@ The check reports `claude-hooks-disabled` as BLOCK. Organisations can also deliv
 
 These are static checks of what a tool call says it will do:
 
-- They do not follow code that builds paths or commands at run time, for example a Python script that decodes a hidden path. They do not stop a program that the user has already allowed from misbehaving later.
+- They do not follow code that builds paths or commands at run time, for example a Python script that decodes a hidden path or constructs `trustdex` and `init` dynamically. For inline interpreter code (`python3 -c`, `node -e`), the `trustdex init` guard checks conservatively for `trustdex` and `init` (or importing `trustdex.mjs`), and tracks `cp`/`ln` renames only within the same command; a binary copied or linked to an unrelated name in an earlier tool call is not recognised by name alone. They do not stop a program that the user has already allowed from misbehaving later.
 - An agent with unrestricted shell access can, in principle, find a way around any check that runs in the same account.
 - Programs that run other files the hook does not recognise as scripts (an executable without a script extension, `make`, `npm run`) are not read, and approvals are not bound to those files.
 - PowerShell checks read the command text. Script files it runs (`& .\x.ps1`, `powershell -File x.ps1`), values computed at run time, and modules that read secrets by themselves are not followed.

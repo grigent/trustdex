@@ -311,6 +311,66 @@ function isParameter(word) {
   return /^-[A-Za-z]/.test(word) && !/^-\d/.test(word);
 }
 
+// Extracts the program and arguments launched by `Start-Process` / `start` / `saps`.
+const START_PROCESS_VALUE_PARAMS = new Set([
+  '-workingdirectory', '-windowstyle', '-verb', '-credential', '-environment',
+  '-redirectstandardoutput', '-redirectstandarderror', '-redirectstandardinput'
+]);
+
+function startProcessInvocation(args) {
+  let filePath = null;
+  const argTokens = [];
+  let inArgs = false;
+  for (let i = 0; i < args.length; i += 1) {
+    const raw = args[i];
+    const lower = raw.toLowerCase();
+    if (/^-(?:filepath|path):(.+)$/i.test(raw)) {
+      filePath = parameterValue(raw);
+      inArgs = false;
+      continue;
+    }
+    if (lower === '-filepath' || lower === '-path') {
+      if (i + 1 < args.length) { filePath = args[i + 1]; i += 1; }
+      inArgs = false;
+      continue;
+    }
+    if (/^-(?:argumentlist|args):(.+)$/i.test(raw)) {
+      argTokens.push(parameterValue(raw));
+      inArgs = true;
+      continue;
+    }
+    if (lower === '-argumentlist' || lower === '-args') {
+      inArgs = true;
+      continue;
+    }
+    if (START_PROCESS_VALUE_PARAMS.has(lower)) {
+      if (i + 1 < args.length) i += 1;
+      inArgs = false;
+      continue;
+    }
+    if (isParameter(raw)) {
+      if (inArgs && !/^-(?:nonewwindow|wait|passthru|usenewenvironment|loaduserprofile|whatif|confirm)$/i.test(raw)) {
+        argTokens.push(raw);
+      } else {
+        inArgs = false;
+      }
+      continue;
+    }
+    if (!filePath) {
+      filePath = raw;
+      inArgs = true;
+    } else {
+      argTokens.push(raw);
+    }
+  }
+  if (!filePath) return null;
+  const flatArgs = argTokens.length === 1 && /\s/.test(argTokens[0])
+    ? argTokens[0].trim().split(/\s+/)
+    : argTokens;
+  const name = commandName({ text: filePath }).name;
+  return { name, quotedCommand: [filePath, ...flatArgs].map(shellQuote).join(' '), args: flatArgs };
+}
+
 // ------------------------------------------------------------ guard
 
 // Returns { items, externalCommands }. `externalCommands` are Bash-quoted
@@ -507,13 +567,25 @@ export function guardPowerShellCommand(command, paths, options = {}) {
 
   // ---- external programs: same checks as in Bash
 
-  for (const s of psStatements.filter((entry) => entry.kind === 'external')) {
-    const quotedCommand = [s.name, ...s.args].map(shellQuote).join(' ');
-    for (const item of guardBashCommand(quotedCommand, paths, { ...options, cwd: s.cwd ? s.cwd : options.cwd, home, platform })) {
+  const externalLaunches = [
+    ...psStatements.filter((entry) => entry.kind === 'external').map((s) => ({
+      name: s.name,
+      args: s.args,
+      cwd: s.cwd,
+      quotedCommand: [s.name, ...s.args].map(shellQuote).join(' ')
+    })),
+    ...psStatements.filter((entry) => entry.kind === 'cmdlet' && entry.name === 'start-process').map((s) => {
+      const launch = startProcessInvocation(s.args);
+      return launch ? { ...launch, cwd: s.cwd } : null;
+    }).filter(Boolean)
+  ];
+
+  for (const s of externalLaunches) {
+    for (const item of guardBashCommand(s.quotedCommand, paths, { ...options, cwd: s.cwd ? s.cwd : options.cwd, home, platform })) {
       if (!items.some((existing) => existing.signals[0] === item.signals[0])) items.push(item);
     }
     const isPip = /^pip[0-9.]*$/.test(s.name) || ((s.name === 'python' || s.name === 'python3' || s.name === 'py') && s.args.includes('-m') && /^pip/.test(s.args[s.args.indexOf('-m') + 1] || ''));
-    if (PACKAGE_PROGRAMS.has(s.name) || isPip) externalCommands.push(quotedCommand);
+    if (PACKAGE_PROGRAMS.has(s.name) || isPip) externalCommands.push(s.quotedCommand);
   }
 
   return { items, externalCommands };
