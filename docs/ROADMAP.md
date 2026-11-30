@@ -75,6 +75,8 @@ TrustDex is early-stage. This roadmap communicates direction and is not a releas
   advisory list into a validated `src/malicious-advisories.jsonl` data file.
 - TrustDex 0.22.3 splits the CLI entry point into per-command modules under
   `src/cli/`, with no behavior change.
+- TrustDex 0.22.4 splits the agent guard into rule modules under `src/guard/`,
+  with no behavior change.
 
 ## Now: harden the boundary
 
