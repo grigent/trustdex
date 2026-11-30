@@ -54,10 +54,78 @@ const EXISTENCE_PROGRAMS = new Set(['ls', 'stat', 'test', '[', 'true', 'echo', '
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'ash', 'fish']);
 // SSH tools use private keys without revealing them; passing a key path to them is normal.
 const KEY_USERS = new Set(['ssh', 'scp', 'sftp', 'ssh-add', 'ssh-keygen', 'autossh', 'mosh']);
-const WRAPPERS = new Set(['sudo', 'doas', 'command', 'env', 'time', 'exec', 'nohup', 'nice', 'builtin', 'xargs']);
+const WRAPPERS = new Set([
+  'sudo', 'doas', 'command', 'env', 'time', 'exec', 'nohup', 'nice', 'builtin', 'xargs',
+  'timeout', 'gtimeout', 'ionice', 'stdbuf', 'setsid', 'caffeinate', 'arch', 'busybox'
+]);
+const WRAPPER_VALUE_OPTIONS = {
+  sudo: new Set(['-u', '-g', '-C', '-h', '-p', '-r', '-t', '-U']),
+  doas: new Set(['-u', '-C']),
+  env: new Set(['-u', '-C', '-S', '--unset', '--chdir']),
+  nice: new Set(['-n', '--adjustment']),
+  timeout: new Set(['-k', '-s', '--kill-after', '--signal']),
+  gtimeout: new Set(['-k', '-s', '--kill-after', '--signal']),
+  ionice: new Set(['-c', '-n', '-p', '-P', '-u', '--class', '--classdata']),
+  stdbuf: new Set(['-i', '-o', '-e', '--input', '--output', '--error']),
+  caffeinate: new Set(['-t', '-w']),
+  arch: new Set(['-arch']),
+  xargs: new Set(['-n', '-P', '-I', '-L', '-d', '-E', '-s', '-a'])
+};
 
 function programName(word) {
   return String(word).split('/').pop().toLowerCase();
+}
+
+// TrustDex itself: the wrapper, `trustdex.mjs`, the Windows `trustdex.cmd`,
+// package specs such as `trustdex@0.22.0`, `npm:trustdex`, `github:grigent/trustdex`,
+// or tarballs such as `trustdex-0.22.1.tgz`, plus names copied/linked from it in
+// the same command.
+function isTrustdexWord(word, aliases = null) {
+  const raw = String(word);
+  if (aliases && aliases.size) {
+    const normalized = raw.replace(/\\/g, '/').replace(/^\.\//, '');
+    if (aliases.has(raw) || aliases.has(normalized)) return true;
+  }
+  const cleaned = raw.replace(/^(?:npm|jsr|file):/i, '');
+  const base = cleaned.split(/[\\/]/).pop().toLowerCase();
+  return /^trustdex(?:\.(?:mjs|cjs|js|cmd|ps1|exe|bat|git))?(?:#[^\s]+)?$/.test(base) ||
+    /^trustdex@[^\s@/\\]+$/.test(base) ||
+    /^trustdex-[^\s/\\]+\.(?:tgz|tar\.gz|zip)$/.test(base);
+}
+
+function mentionsTrustdexInitInCode(code) {
+  return (/\btrustdex\b/i.test(code) && /\binit\b/i.test(code)) ||
+    (/\b(?:import|require)\b/i.test(code) && /\btrustdex\.mjs\b/i.test(code));
+}
+
+function inlineCodeRunsTrustdexInit(program, words) {
+  const kind = program.replace(/\d+(?:\.\d+)*$/, '');
+  if (!SCRIPT_INTERPRETERS.has(kind) && kind !== 'bun' && kind !== 'deno') return false;
+  if (inlineCodeIsReadOnly(program, words)) return false;
+  for (let i = 1; i < words.length; i += 1) {
+    const word = words[i];
+    if (kind === 'deno' && word === 'eval' && typeof words[i + 1] === 'string') {
+      if (mentionsTrustdexInitInCode(words[i + 1])) return true;
+      i += 1;
+    } else if (/^(?:-[A-Za-z]*[ceEpr]|--eval|--print)$/.test(word) && typeof words[i + 1] === 'string') {
+      if (mentionsTrustdexInitInCode(words[i + 1])) return true;
+      i += 1;
+    }
+  }
+  return false;
+}
+
+function runsTrustdexInit(argv, program, trustdexAliases) {
+  if (READ_ONLY_PROGRAMS.has(program) || program === 'git') return false;
+  for (let i = 0; i < argv.length; i += 1) {
+    if (!isTrustdexWord(argv[i], trustdexAliases)) continue;
+    const after = argv.slice(i + 1);
+    const subcommand = after.find((word) => !word.startsWith('-'));
+    if (!/^init$/i.test(subcommand || '')) continue;
+    const dryRunOnly = after.includes('--dry-run') && !after.includes('--uninstall');
+    if (!dryRunOnly) return true;
+  }
+  return false;
 }
 
 // ------------------------------------------------------------ paths
@@ -326,7 +394,9 @@ function collectCommands(fullText, depth = 0) {
     else if (SCRIPT_INTERPRETERS.has(program)) {
       // Code we cannot follow: treat every path it mentions as touched by a program
       // that may write, so protected files are still recognised.
-      heredocCommands.push([program, ...(body.text.match(BODY_PATH_RE) || [])]);
+      const extra = [...(body.text.match(BODY_PATH_RE) || [])];
+      if (mentionsTrustdexInitInCode(body.text)) extra.push('trustdex', 'init');
+      heredocCommands.push([program, ...extra]);
     }
   }
   let current = [];
@@ -345,6 +415,13 @@ function collectCommands(fullText, depth = 0) {
       const index = words.findIndex((word) => /^-[A-Za-z]*c[A-Za-z]*$/.test(word));
       const script = program === 'eval' ? words.slice(1).join(' ') : index >= 0 ? words[index + 1] : null;
       if (script) nested.push(...collectCommands(script, depth + 1));
+    } else if (program === 'cmd' || program === 'cmd.exe') {
+      const index = words.findIndex((word, idx) => idx > 0 && /^\/[ck]$/i.test(word));
+      if (index >= 0 && index + 1 < words.length) {
+        const rest = words.slice(index + 1);
+        if (rest.length === 1 && /\s/.test(rest[0])) nested.push(...collectCommands(rest[0], depth + 1));
+        else nested.push(rest);
+      }
     }
     // ssh to this same computer runs the command here: check it like a local one.
     if (program === 'ssh') {
@@ -399,7 +476,9 @@ function scriptFileCommands(commands, options, depth = 0) {
       }
       extra.push(...nested, ...scriptFileCommands(nested, options, depth + 1));
     } else {
-      extra.push([program || 'script', ...(content.match(BODY_PATH_RE) || [])]);
+      const tokens = [...(content.match(BODY_PATH_RE) || [])];
+      if (mentionsTrustdexInitInCode(content)) tokens.push('trustdex', 'init');
+      extra.push([program || 'script', ...tokens]);
     }
   }
   return extra;
@@ -409,9 +488,19 @@ function stripWrappers(argv) {
   let i = 0;
   while (i < argv.length) {
     if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(argv[i])) { i += 1; continue; }
-    if (WRAPPERS.has(programName(argv[i]))) {
+    const wrapper = programName(argv[i]);
+    if (WRAPPERS.has(wrapper)) {
+      const valueOpts = WRAPPER_VALUE_OPTIONS[wrapper];
       i += 1;
-      while (i < argv.length && argv[i].startsWith('-')) i += 1;
+      while (i < argv.length && argv[i].startsWith('-')) {
+        const flag = argv[i];
+        i += 1;
+        if (flag === '--') break;
+        if (valueOpts && valueOpts.has(flag) && i < argv.length) i += 1;
+      }
+      if ((wrapper === 'timeout' || wrapper === 'gtimeout') && i < argv.length && /^\d+(?:\.\d+)?[smhd]?$/i.test(argv[i])) {
+        i += 1;
+      }
       continue;
     }
     break;
@@ -809,11 +898,27 @@ export function guardBashCommand(command, paths, options = {}) {
   let guardCwd = currentCwd ? options.cwd : null;
   // After a cd, bare file names (cat id_ed25519) may name protected files too.
   let movedDirectory = false;
+  // Names created by copying or symlinking TrustDex earlier in the same command.
+  const trustdexAliases = new Set();
 
   for (const rawArgv of commands) {
     const argv = rawArgv.map(substitute);
     const words = stripWrappers(argv);
     const program = programName(words[0] || '');
+    if (program === 'cp' || program === 'ln') {
+      const positional = [];
+      let afterEnd = false;
+      for (const word of words.slice(1)) {
+        if (!afterEnd && word === '--') { afterEnd = true; continue; }
+        if (!afterEnd && word.startsWith('-')) continue;
+        positional.push(word);
+      }
+      if (positional.length >= 2 && positional.slice(0, -1).some((src) => isTrustdexWord(src, trustdexAliases))) {
+        const dest = positional[positional.length - 1];
+        trustdexAliases.add(dest);
+        trustdexAliases.add(dest.replace(/\\/g, '/').replace(/^\.\//, ''));
+      }
+    }
     if (program === 'cd') {
       const target = words[1] && words[1] !== '-' ? expandHome(toPosix(words[1]), toPosix(options.home || os.homedir())) : toPosix(options.home || os.homedir());
       currentCwd = path.isAbsolute(target) ? path.resolve(target) : currentCwd ? path.resolve(currentCwd, target) : null;
@@ -831,12 +936,17 @@ export function guardBashCommand(command, paths, options = {}) {
       add('command:startup-item', 'persistence-change', 'Points git at a different hooks directory, which runs code on every commit or checkout.');
     }
 
-    const trustdexIndex = argv.findIndex((word) => /^trustdex(?:\.mjs)?$/i.test(programName(word)));
+    const trustdexIndex = argv.findIndex((word) => isTrustdexWord(word, trustdexAliases));
     const trustdexArgs = trustdexIndex >= 0 ? argv.slice(trustdexIndex + 1) : [];
     // Listing what is waiting is harmless; approving is for the person only.
     const listsOnly = trustdexArgs.length === 2 && /^allow-once$/i.test(trustdexArgs[0]) && trustdexArgs[1] === '--list';
     if (trustdexIndex >= 0 && !listsOnly && trustdexArgs.some((word) => /^allow-once$/i.test(word))) {
       add('command:trustdex-approve', 'guard-tamper', 'Approvals must be given by a person in their own terminal, not by the agent.');
+    }
+    // `trustdex init` installs, replaces or (--uninstall) removes the hook in the
+    // agent's own settings. Only a dry run without --uninstall changes nothing.
+    if (runsTrustdexInit(argv, program, trustdexAliases) || inlineCodeRunsTrustdexInit(program, words)) {
+      add('command:trustdex-init', 'guard-tamper', 'Installs, changes, or removes the TrustDex hook in the agent settings; a person runs this in their own terminal.');
     }
     if (startsAgentWithoutGuardrails(words)) {
       add('command:agent-without-guardrails', 'agent-permission-bypass', 'Starts an AI coding agent with its permission or sandbox checks switched off.');

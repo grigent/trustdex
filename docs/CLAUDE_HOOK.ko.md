@@ -22,7 +22,7 @@
 
 | 신호 | 수준 | 예 |
 |---|---|---|
-| `guard-tamper` | BLOCK | `~/.claude/settings.json`, 프로젝트의 `.claude/settings*.json`, `.mcp.json`, `~/.claude.json`, Codex·Gemini·Cursor 에이전트 설정, TrustDex 설치본·정책·승인 상태 변경. `trustdex allow-once`를 언급하는 에이전트 명령 |
+| `guard-tamper` | BLOCK | `~/.claude/settings.json`, 프로젝트의 `.claude/settings*.json`, `.mcp.json`, `~/.claude.json`, Codex·Gemini·Cursor 에이전트 설정, TrustDex 설치본·정책·승인 상태 변경. `trustdex allow-once`를 언급하거나 `trustdex init`을 실행하는 에이전트 명령(훅 설치·교체·`--uninstall`. `--uninstall` 없는 `--dry-run`은 허용) |
 | `secret-access` | BLOCK | SSH 개인 키, 클라우드·저장소·깃허브 토큰(`~/.aws`, `~/.npmrc`, `~/.config/gh/hosts.yml`, `~/.docker/config.json`, `~/.kube/config` 등), 에이전트 로그인 파일, 키체인(`security find-generic-password -w`, `dump-keychain`), 브라우저 쿠키·저장된 로그인(윈도우 `AppData` 아래 Chrome, Edge, Brave, Firefox 프로필 포함), 윈도우 자격 증명 관리자·Vault 파일, `gh auth token` 읽기·복사. `secretPaths`에 넣은 경로도 포함 |
 | `agent-permission-bypass` | BLOCK | `claude --dangerously-skip-permissions`, `--permission-mode bypassPermissions`, `codex --dangerously-bypass-approvals-and-sandbox` / `--yolo` / `-s danger-full-access` / `approval_policy=never`, `gemini --yolo` / `-y`, `cursor-agent --force`, `aider --yes-always`, `q chat --trust-all-tools`, `amp --dangerously-allow-all` |
 | 패키지 설치 신호 | BLOCK / ASK | [설치 전 패키지 검사](INSTALL_CHECK.ko.md) 참고 |
@@ -183,7 +183,7 @@ trustdex inspect-claude-settings 저장소경로/.claude/settings.json
 
 이 검사는 도구 호출이 무엇을 하겠다고 적혀 있는지를 정적으로 보는 것입니다.
 
-- 실행 중에 경로나 명령을 만들어 내는 코드는 따라가지 못합니다(예: 숨겨진 경로를 복호화하는 파이썬 스크립트). 사용자가 이미 허용한 프로그램이 나중에 엉뚱한 일을 하는 것도 막지 못합니다.
+- 실행 중에 경로나 명령을 만들어 내는 코드는 따라가지 못합니다(예: 숨겨진 경로를 복호화하거나 `trustdex`·`init` 문자열을 동적으로 조립하는 파이썬 스크립트). 한 줄 인터프리터 실행(`python3 -c`, `node -e`)의 `trustdex init` 검사는 코드 안에 `trustdex`와 `init`이 함께 있거나 `trustdex.mjs`를 불러오는 경우를 보수적으로 막고, `cp`·`ln`으로 이름을 바꾼 실행은 같은 명령 안에서만 추적합니다. 앞선 도구 호출에서 다른 이름으로 복사하거나 링크한 실행 파일은 이름만으로 알아보지 못합니다. 사용자가 이미 허용한 프로그램이 나중에 엉뚱한 일을 하는 것도 막지 못합니다.
 - 셸을 제한 없이 쓰는 에이전트라면, 같은 계정에서 도는 어떤 검사든 원리상 피해 갈 방법을 찾을 수 있습니다.
 - 훅이 스크립트로 알아보지 못하는 파일을 실행하는 경우(스크립트 확장자가 없는 실행 파일, `make`, `npm run`)는 읽지 않고, 승인도 그 파일 내용에 묶이지 않습니다.
 - PowerShell 검사는 명령 글자를 읽습니다. 명령이 실행하는 스크립트 파일(`& .\x.ps1`, `powershell -File x.ps1`), 실행 중에 계산되는 값, 스스로 비밀값을 읽는 모듈은 따라가지 않습니다.
