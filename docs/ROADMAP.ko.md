@@ -73,6 +73,8 @@ TrustDex는 초기 단계입니다. 이 로드맵은 방향을 공유하며 릴�
   `src/malicious-advisories.jsonl` 데이터 파일로 분리합니다.
 - TrustDex 0.22.3은 CLI 진입점을 `src/cli/` 아래 명령별 모듈로 분리합니다.
   동작은 바뀌지 않습니다.
+- TrustDex 0.22.4는 에이전트 가드를 `src/guard/` 아래 규칙 모듈로 분리합니다.
+  동작은 바뀌지 않습니다.
 
 ## 현재: 경계 강화
 
