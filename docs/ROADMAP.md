@@ -66,6 +66,10 @@ TrustDex is early-stage. This roadmap communicates direction and is not a releas
   notation as the same target, with tests for each platform's forms.
 - TrustDex 0.21.2 extends the bundled npm malware advisories with the affected
   `obfuscation-detector` releases, `youseethemoney@1.0.1`, and `zod-msg-tools@0.1.4`.
+- TrustDex 0.22.0 checks Claude Code's Windows `PowerShell` tool and Git Bash path
+  spellings, and `init` sets up Windows through Git Bash.
+- TrustDex 0.22.1 extends the bundled PyPI malware advisories with the affected
+  `graphflux` releases.
 
 ## Now: harden the boundary
 

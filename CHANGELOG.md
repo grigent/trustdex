@@ -6,7 +6,15 @@
 
 ## Unreleased
 
-- docs: align the 0.21.2 version references and the bundled advisory table.
+## 0.22.1 - 2026-11-30
+
+- `check-install` and `claude-hook` now block PyPI `graphflux` releases `3.4.1` and `3.4.2`, a still-listed clone of `networkx` that downloads and runs a remote script, using the bundled [PyPI malware advisory](https://github.com/advisories/GHSA-cr38-xhg9-87xm). Before, `pip install graphflux==3.4.2` was ALLOW.
+
+## 0.22.0 - 2026-11-27
+
+- Agent guard (`claude-hook`): Claude Code's `PowerShell` tool is now checked. Cmdlets and aliases, `$HOME`/`$env:` paths, `Join-Path`, .NET file calls, and redirection are read like their Bash equivalents; downloading and running code (`iwr | iex`), `-EncodedCommand`, environment dumps sent over the network, and Windows startup items (Run keys, scheduled tasks, services, the Startup folder, `$PROFILE`) are flagged; programs it starts go through the Bash and package checks; a command that cannot be parsed is denied when it mentions a protected path. Before, a PowerShell tool call was never inspected.
+- Agent guard: Git Bash and Cygwin spellings of Windows paths (`/c/Users/...`, `/cygdrive/c/...`) are treated as the drive path, and Windows browser profiles, Credential Manager and Vault files, the GitHub CLI and gcloud folders under `AppData`, the Startup folders, and PowerShell profiles are protected. Before, reading `/c/Users/<you>/.aws/credentials` or `/c/Users/<you>/.config/gh/hosts.yml` from Git Bash was not seen as a credential read.
+- `init` sets up Windows: it needs Git Bash, writes a `"shell": "bash"` hook with forward-slash paths, adds a `trustdex.cmd` wrapper next to the shell one, and adds `PowerShell` to the matcher. A UTF-8 byte order mark at the start of the hook input (Windows PowerShell 5.1) is ignored.
 
 ## 0.21.2 - 2026-11-25
 
