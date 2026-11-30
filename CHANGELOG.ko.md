@@ -6,6 +6,8 @@
 
 ## 미출시
 
+- 내부 정리: `bin/trustdex.mjs`는 이제 명령 표 하나로 분기하는 얇은 진입점이고, 사용법 글·도우미·명령 처리는 그대로 `src/cli/`로 옮겼습니다. 동작은 바뀌지 않습니다.
+
 ## 0.22.2 - 2026-11-30
 
 - 에이전트 가드(`claude-hook`): 에이전트가 `trustdex init`을 실행하는 명령은 이제 `guard-tamper`(BLOCK)입니다. 실행 파일, `trustdex.mjs`, 윈도우 `trustdex.cmd`, `npx trustdex@<버전>` 같은 패키지 실행 도구 모두, Bash와 PowerShell 모두 해당합니다. `--uninstall` 없는 `--dry-run`은 계속 허용합니다. 이전에는 에이전트가 사람의 승인 없이 훅을 바꾸거나 `trustdex init --uninstall --yes`로 뺄 수 있었습니다.
