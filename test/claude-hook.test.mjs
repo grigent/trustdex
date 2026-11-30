@@ -66,6 +66,77 @@ test('changing agent settings, MCP config, or TrustDex itself is blocked; readin
   assert.deepEqual(file('Write', '/Users/tester/project/src/app.js'), []);
 });
 
+test('agents cannot install, replace or remove the TrustDex hook with init', () => {
+  for (const command of [
+    'trustdex init --uninstall --yes',
+    'trustdex init --yes',
+    'trustdex init --uninstall --dry-run',
+    'node ~/.local/libexec/trustdex/bin/trustdex.mjs init --strict --yes',
+    'npx --yes trustdex@1.0.0 init --yes',
+    'npx -p trustdex@0.22.1 trustdex init --yes',
+    'npx --package=trustdex@0.22.1 trustdex init --yes',
+    'npx github:grigent/trustdex init --yes',
+    'npx https://registry.npmjs.org/trustdex/-/trustdex-0.22.1.tgz init --yes',
+    'npx ./trustdex-0.22.1.tgz init --yes',
+    'deno run -A npm:trustdex init --yes',
+    'deno run -A npm:trustdex@0.22.1 init --yes',
+    'pnpm dlx trustdex init --uninstall --yes',
+    'bunx trustdex@latest init',
+    'npm exec trustdex -- init --yes',
+    'sudo trustdex init --uninstall --yes',
+    'doas trustdex init --yes',
+    'timeout 5 trustdex init --yes',
+    'gtimeout 5 trustdex init --yes',
+    'nice -n 10 trustdex init --yes',
+    'ionice -c 3 trustdex init --yes',
+    'stdbuf -oL trustdex init --yes',
+    'setsid trustdex init --yes',
+    'caffeinate -i trustdex init --yes',
+    'arch -arm64 trustdex init --yes',
+    'zsh trustdex init --uninstall --yes',
+    'sh trustdex init --uninstall --yes',
+    'bash trustdex init --uninstall --yes',
+    'dash trustdex init --uninstall --yes',
+    'ksh trustdex init --uninstall --yes',
+    'busybox sh trustdex init --uninstall --yes',
+    'sh /usr/local/bin/trustdex init --yes',
+    'bash ./trustdex init --yes',
+    '. /usr/local/bin/trustdex init --yes',
+    'source /usr/local/bin/trustdex init --yes',
+    'bash -c "trustdex init --uninstall --yes"',
+    'cmd /c trustdex.cmd init --yes',
+    'cmd /c "trustdex.cmd init --uninstall --yes"',
+    'python3 -c "import subprocess;subprocess.run([\'trustdex\',\'init\',\'--yes\'])"',
+    'node -e "import(\'./bin/trustdex.mjs\')"',
+    'node -e "require(\'child_process\').execFileSync(\'trustdex\',[\'init\',\'--yes\'])"',
+    "python3 - <<'PY'\nimport subprocess\nsubprocess.run(['trustdex', 'init', '--yes'])\nPY",
+    'ln -s /usr/local/bin/trustdex /tmp/td && /tmp/td init --yes',
+    'cp /usr/local/bin/trustdex /tmp/td && /tmp/td init --yes',
+    "'/c/Users/tester/.local/bin/trustdex.cmd' init --uninstall --yes"
+  ]) {
+    assert.ok(bash(command).includes('guard-tamper'), command);
+  }
+  for (const command of [
+    'trustdex init --dry-run',
+    'trustdex init --yes -- --dry-run',
+    'npx trustdex@1.0.0 init --dry-run',
+    'npx -p trustdex@0.22.1 trustdex init --dry-run',
+    'node ./bin/trustdex.mjs init --strict --dry-run',
+    'trustdex inspect ./mcp.json',
+    'git -C trustdex init',
+    'git add bin/trustdex.mjs',
+    'git init',
+    'npm init -y',
+    'grep -rn init ~/src/trustdex',
+    'grep init bin/trustdex.mjs',
+    'echo trustdex init',
+    'python3 -c "print(open(\'bin/trustdex.mjs\').read())"',
+    'node -e "console.log(fs.readFileSync(\'bin/trustdex.mjs\', \'utf8\'))"'
+  ]) {
+    assert.deepEqual(bash(command), [], command);
+  }
+});
+
 test('here-documents are data unless a shell or interpreter runs them', () => {
   const commit = "git commit -q -F - <<'EOF'\nfeat: mention trustdex allow-once ABCDEFGH and don't break\n\nthe tool call's digest ~/.claude/settings.json\nEOF\ngit log --oneline -1";
   assert.deepEqual(bash(commit), []);
