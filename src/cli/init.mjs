@@ -1,0 +1,86 @@
+import { statSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import process from 'node:process';
+
+import { applyInit, applyUninstall, describePlan, planInit } from '../init.mjs';
+import { TRUSTDEX_ROOT, VERSION, hasFlag } from './common.mjs';
+
+// Git Bash, which Claude Code uses to run hooks on Windows: the path Claude Code
+// is told to use, then the standard Git for Windows locations.
+export function findGitBash(env = process.env) {
+  const candidates = [
+    env.CLAUDE_CODE_GIT_BASH_PATH,
+    env.ProgramFiles && path.win32.join(env.ProgramFiles, 'Git', 'bin', 'bash.exe'),
+    env['ProgramFiles(x86)'] && path.win32.join(env['ProgramFiles(x86)'], 'Git', 'bin', 'bash.exe'),
+    env.LOCALAPPDATA && path.win32.join(env.LOCALAPPDATA, 'Programs', 'Git', 'bin', 'bash.exe')
+  ].filter(Boolean);
+  return candidates.find((candidate) => {
+    try {
+      return statSync(candidate).isFile();
+    } catch {
+      return false;
+    }
+  }) || null;
+}
+
+export async function initCommand(args) {
+  // Claude Code on Windows keeps its settings under %USERPROFILE%, even in Git
+  // Bash where HOME is /c/Users/<name>.
+  const windows = process.platform === 'win32';
+  const home = windows ? os.homedir() : process.env.HOME || os.homedir();
+  // Both installing and removing the hook change Claude Code settings, so both
+  // need a person at a terminal (or --yes); --dry-run never writes anything.
+  const confirmed = async (what) => {
+    if (hasFlag(args, '--yes')) return true;
+    if (!process.stdin.isTTY || !process.stdout.isTTY) {
+      throw new Error(`${what} changes Claude Code settings; run it yourself in a terminal, or pass --yes.`);
+    }
+    process.stdout.write('\nType "yes" to continue: ');
+    const answer = await new Promise((resolve) => {
+      process.stdin.setEncoding('utf8');
+      process.stdin.once('data', (data) => resolve(String(data).trim()));
+    });
+    process.stdin.pause();
+    if (answer.toLowerCase() === 'yes') return true;
+    console.log('Nothing was changed.');
+    process.exitCode = 1;
+    return false;
+  };
+  if (hasFlag(args, '--uninstall')) {
+    const settingsPath = path.join(home, '.claude', 'settings.json');
+    const found = applyUninstall({ settingsPath, dryRun: true }).removed;
+    if (!found) {
+      console.log('No TrustDex hook was found in Claude Code settings.');
+      return;
+    }
+    console.log(`TrustDex will remove its hook from ${settingsPath} (backed up first; other settings and hooks are kept).`);
+    if (hasFlag(args, '--dry-run') || !(await confirmed('init --uninstall'))) return;
+    const result = applyUninstall({ settingsPath });
+    console.log(`Removed the TrustDex hook from Claude Code settings (backup: ${result.backupPath}). The copied files under ~/.local/share/trustdex are left in place.`);
+    return;
+  }
+  const plan = planInit({
+    home, sourceRoot: TRUSTDEX_ROOT, version: VERSION, nodePath: process.execPath,
+    onRisk: hasFlag(args, '--strict') ? 'deny' : 'ask',
+    gitBash: windows ? findGitBash() : null
+  });
+  console.log(describePlan(plan));
+  if (hasFlag(args, '--dry-run')) return;
+  if (!(await confirmed('init'))) return;
+  const result = applyInit(plan);
+  console.log([
+    '',
+    'Done. Start a new Claude Code session for the hook to take effect.',
+    result.backupPath ? `Previous settings: ${result.backupPath}` : 'Created ~/.claude/settings.json.',
+    result.policyCreated ? `Created ${plan.policyPath}.` : `Kept your existing ${plan.policyPath}.`,
+    `Make sure ${path.dirname(plan.wrapper)} is on your PATH to use "trustdex allow-once".`,
+    ...(windows ? [
+      'In PowerShell you can add it for your account with:',
+      `  [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ';${path.dirname(plan.wrapper)}', 'User')`,
+      'then open a new terminal.'
+    ] : []),
+    'Undo with: trustdex init --uninstall'
+  ].join('\n'));
+  return;
+}
