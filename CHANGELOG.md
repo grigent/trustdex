@@ -6,6 +6,10 @@
 
 ## Unreleased
 
+## 0.22.1 - 2026-11-30
+
+- `check-install` and `claude-hook` now block PyPI `graphflux` releases `3.4.1` and `3.4.2`, a still-listed clone of `networkx` that downloads and runs a remote script, using the bundled [PyPI malware advisory](https://github.com/advisories/GHSA-cr38-xhg9-87xm). Before, `pip install graphflux==3.4.2` was ALLOW.
+
 ## 0.22.0 - 2026-11-27
 
 - Agent guard (`claude-hook`): Claude Code's `PowerShell` tool is now checked. Cmdlets and aliases, `$HOME`/`$env:` paths, `Join-Path`, .NET file calls, and redirection are read like their Bash equivalents; downloading and running code (`iwr | iex`), `-EncodedCommand`, environment dumps sent over the network, and Windows startup items (Run keys, scheduled tasks, services, the Startup folder, `$PROFILE`) are flagged; programs it starts go through the Bash and package checks; a command that cannot be parsed is denied when it mentions a protected path. Before, a PowerShell tool call was never inspected.
