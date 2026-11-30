@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- Internal: `bin/trustdex.mjs` is now a thin entry point that dispatches through one command table; the usage text, helpers, and command handlers moved unchanged into `src/cli/`. No behavior change.
+
 ## 0.22.2 - 2026-11-30
 
 - Agent guard (`claude-hook`): an agent command that runs `trustdex init` is now `guard-tamper` (BLOCK), whether it calls the wrapper, `trustdex.mjs`, the Windows `trustdex.cmd`, or a package runner such as `npx trustdex@<version>`, from Bash or PowerShell. A `--dry-run` without `--uninstall` stays allowed. Before, an agent could replace the hook or remove it with `trustdex init --uninstall --yes` without the person's approval.
