@@ -696,6 +696,7 @@ test('every CLI command is covered by the canary sweep', () => {
   const source = fs.readFileSync(cli, 'utf8');
   const sweep = fs.readFileSync(fileURLToPath(import.meta.url), 'utf8');
   const commands = new Set([...source.matchAll(/command === '([a-z-]+)'/g)].map((match) => match[1]));
+  for (const entry of source.matchAll(/^\s*\['([a-z-]+)', /gm)) commands.add(entry[1]);
   for (const list of source.matchAll(/\[((?:'[a-z-]+',?\s*)+)\]\.includes\(command\)/g)) {
     for (const name of list[1].matchAll(/'([a-z-]+)'/g)) commands.add(name[1]);
   }

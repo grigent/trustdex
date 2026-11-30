@@ -244,7 +244,8 @@ test('signalActions accepts only known signal names', () => {
 test('every signal literal emitted by the source is in the known-signal registry', () => {
   const srcDir = fileURLToPath(new URL('../src/', import.meta.url));
   const emitted = new Set();
-  for (const file of fs.readdirSync(srcDir)) {
+  for (const file of fs.readdirSync(srcDir, { recursive: true })) {
+    if (!file.endsWith('.mjs')) continue;
     const text = fs.readFileSync(path.join(srcDir, file), 'utf8');
     for (const match of text.matchAll(/signals\.(?:add|push)\('([a-z0-9-]+)'\)/g)) emitted.add(match[1]);
   }
