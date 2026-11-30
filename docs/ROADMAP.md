@@ -68,6 +68,8 @@ TrustDex is early-stage. This roadmap communicates direction and is not a releas
   `obfuscation-detector` releases.
 - TrustDex 0.22.0 checks Claude Code's Windows `PowerShell` tool and Git Bash path
   spellings, and `init` sets up Windows through Git Bash.
+- TrustDex 0.22.1 extends the bundled PyPI malware advisories with the affected
+  `graphflux` releases.
 
 ## Now: harden the boundary
 

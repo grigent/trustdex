@@ -66,6 +66,8 @@ TrustDex는 초기 단계입니다. 이 로드맵은 방향을 공유하며 릴�
   `obfuscation-detector` 릴리스를 추가합니다.
 - TrustDex 0.22.0은 윈도우 Claude Code의 `PowerShell` 도구와 Git Bash식 경로를 검사하고,
   `init`이 Git Bash를 통해 윈도우를 설정합니다.
+- TrustDex 0.22.1은 내장 PyPI 악성 패키지 권고에 영향을 받는
+  `graphflux` 릴리스를 추가합니다.
 
 ## 현재: 경계 강화
 

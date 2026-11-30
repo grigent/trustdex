@@ -484,6 +484,10 @@ const PYPI_MALWARE_ADVISORIES = new Map([
   ['agent-framework', new Map([
     ['1.26.1', GHSA('GHSA-764m-3ppc-5m73')],
     ['1.26.2', GHSA('GHSA-764m-3ppc-5m73')]
+  ])],
+  ['graphflux', new Map([
+    ['3.4.1', GHSA('GHSA-cr38-xhg9-87xm')],
+    ['3.4.2', GHSA('GHSA-cr38-xhg9-87xm')]
   ])]
 ]);
 

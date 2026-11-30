@@ -455,6 +455,25 @@ test('known malicious PyPI pins block offline, including mirrored and equivalent
   assert.deepEqual(calls, []);
 });
 
+test('graphflux PyPI malware releases block offline and when resolved, not neighboring releases', async () => {
+  const calls = [];
+  const policy = { minReleaseAgeHours: 0, allowPackages: ['pypi:graphflux'] };
+  for (const version of ['3.4.1', '3.4.2']) {
+    const [item] = await evaluate(`pip install graphflux==${version}`, {}, { calls, policy });
+    assert.deepEqual([item.name, item.action, item.signals], [
+      `pypi:graphflux@${version}`, 'block', ['known-malicious-release']
+    ]);
+    assert.match(item.reasons[0], /GHSA-cr38-xhg9-87xm/);
+  }
+  assert.deepEqual(calls, []);
+
+  const [resolved] = await evaluate('pip install graphflux', { [PYPI('graphflux')]: pypiDoc('graphflux', { version: '3.4.2' }) }, { policy });
+  assert.deepEqual([resolved.action, resolved.signals], ['block', ['known-malicious-release']]);
+  const [neighbor] = await evaluate('pip install graphflux==3.4.3', { [PYPI('graphflux')]: pypiDoc('graphflux', { version: '3.4.3' }) }, { policy });
+  assert.notDeepEqual(neighbor.signals, ['known-malicious-release']);
+  assert.notEqual(neighbor.action, 'block');
+});
+
 test('hijacked npm releases block offline and when resolved, and are never suggested', async () => {
   const calls = [];
   const policy = { minReleaseAgeHours: 0, allowPackages: ['npm:vant'], allowInstallScripts: ['npm:vant'] };
