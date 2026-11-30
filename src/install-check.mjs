@@ -16,6 +16,7 @@ import {
   parseNpmSpec,
   parsePypiSpec
 } from './install-command.mjs';
+import { loadMaliciousAdvisories } from './malicious-advisories.mjs';
 import { hasValidRegistryIntegrity } from './provenance-online.mjs';
 
 const RANK = { allow: 0, ask: 1, block: 2 };
@@ -477,40 +478,12 @@ function pypiReleaseTime(files) {
   return times.length ? Math.min(...times) : null;
 }
 
-const GHSA = (id) => `https://github.com/advisories/${id}`;
-
-// Public PyPI malware advisories keyed by normalized project and final release.
-const PYPI_MALWARE_ADVISORIES = new Map([
-  ['agent-framework', new Map([
-    ['1.26.1', GHSA('GHSA-764m-3ppc-5m73')],
-    ['1.26.2', GHSA('GHSA-764m-3ppc-5m73')]
-  ])],
-  ['graphflux', new Map([
-    ['3.4.1', GHSA('GHSA-cr38-xhg9-87xm')],
-    ['3.4.2', GHSA('GHSA-cr38-xhg9-87xm')]
-  ])]
-]);
-
-const VANT_NOTICE = 'https://github.com/youzan/vant/discussions/13273';
-const NPM_ALL_VERSIONS_MALWARE_ADVISORIES = new Map([
-  ['@structureit/ir-dealapi-js', GHSA('GHSA-gq28-39q4-2fq3')],
-  ['@zervonex/baileys', GHSA('GHSA-j2m6-4cjj-vv5m')]
-]);
-const NPM_MALWARE_ADVISORIES = new Map([
-  ['abir-fca', new Map([['0.0.25', GHSA('GHSA-5rhq-849p-frrr')]])],
-  ['fca-uzair-dev', new Map([['1.2.0', GHSA('GHSA-f84q-56c5-63xh')]])],
-  ['obfuscation-detector', new Map([
-    ['3.0.1', GHSA('GHSA-2f84-r5f9-388p')],
-    ['3.1.0', GHSA('GHSA-2f84-r5f9-388p')]
-  ])],
-  ['youseethemoney', new Map([['1.0.1', GHSA('GHSA-r6j6-xjc5-xfx9')]])],
-  ['zod-msg-tools', new Map([['0.1.4', GHSA('GHSA-4xcm-r7xm-qrwh')]])],
-  ['vant', new Map(['2.13.3', '2.13.4', '2.13.5', '3.6.13', '3.6.14', '3.6.15', '4.9.11', '4.9.12', '4.9.13', '4.9.14']
-    .map((version) => [version, VANT_NOTICE]))],
-  ['@wppconnect-team/wppconnect', new Map([['2.4.1', GHSA('GHSA-cxc9-87g6-qrj9')]])],
-  ['@wppconnect/server', new Map([['2.10.82', 'https://github.com/wppconnect-team/wppconnect-server/issues/2734']])],
-  ['qrcode-reader-vue3', new Map([['3.1.4', GHSA('GHSA-9q69-8j7m-ppmh')]])]
-]);
+// Public npm and PyPI malware advisories loaded from src/malicious-advisories.jsonl.
+const {
+  pypiVersions: PYPI_MALWARE_ADVISORIES,
+  npmAllVersions: NPM_ALL_VERSIONS_MALWARE_ADVISORIES,
+  npmVersions: NPM_MALWARE_ADVISORIES
+} = loadMaliciousAdvisories();
 
 function npmMalwareAdvisory(name, version) {
   const allVersions = NPM_ALL_VERSIONS_MALWARE_ADVISORIES.get(name);
