@@ -6,6 +6,7 @@
 
 ## Unreleased
 
+- Internal: the agent guard moved unchanged from `src/agent-guard.mjs` into rule modules under `src/guard/`; `src/agent-guard.mjs` re-exports the same names. No behavior change.
 - Internal: `bin/trustdex.mjs` is now a thin entry point that dispatches through one command table; the usage text, helpers, and command handlers moved unchanged into `src/cli/`. No behavior change.
 
 ## 0.22.2 - 2026-11-30
