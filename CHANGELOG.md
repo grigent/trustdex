@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- Internal: moved the bundled npm and PyPI malicious package advisory list out of `src/install-check.mjs` into `src/malicious-advisories.jsonl` with fail-closed schema validation; no change to matching or decisions.
+
 ## 0.22.1 - 2026-11-30
 
 - `check-install` and `claude-hook` now block PyPI `graphflux` releases `3.4.1` and `3.4.2`, a still-listed clone of `networkx` that downloads and runs a remote script, using the bundled [PyPI malware advisory](https://github.com/advisories/GHSA-cr38-xhg9-87xm). Before, `pip install graphflux==3.4.2` was ALLOW.
