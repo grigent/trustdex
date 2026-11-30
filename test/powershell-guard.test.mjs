@@ -141,13 +141,27 @@ test('agents started from PowerShell without guardrails are blocked', () => {
 test('agents cannot install, replace or remove the TrustDex hook from PowerShell', () => {
   for (const command of [
     'trustdex init --uninstall --yes',
+    '& trustdex init --yes',
     String.raw`& "$env:USERPROFILE\.local\bin\trustdex.cmd" init --uninstall --yes`,
     String.raw`& 'C:\Program Files\nodejs\node.exe' 'C:\Users\tester\.local\share\trustdex\1.0.0\bin\trustdex.mjs' init --strict --yes`,
-    'npx.cmd --yes trustdex@1.0.0 init --yes'
+    'npx.cmd --yes trustdex@1.0.0 init --yes',
+    'Start-Process trustdex -ArgumentList init,--yes',
+    'Start-Process -FilePath trustdex -ArgumentList "init --uninstall --yes"',
+    'start trustdex init --yes',
+    'cmd /c trustdex.cmd init --yes',
+    'cmd /c "trustdex.cmd init --uninstall --yes"',
+    'cmd.exe /c trustdex init --yes'
   ]) {
     assert.ok(ps(command).includes('guard-tamper'), command);
   }
-  assert.deepEqual(ps('trustdex init --dry-run'), []);
+  for (const command of [
+    'trustdex init --dry-run',
+    '& trustdex init --dry-run',
+    'Start-Process trustdex -ArgumentList init,--dry-run',
+    'cmd /c trustdex.cmd init --dry-run'
+  ]) {
+    assert.deepEqual(ps(command), [], command);
+  }
 });
 
 test('a PowerShell command that cannot be parsed is blocked only when it mentions protected things', () => {

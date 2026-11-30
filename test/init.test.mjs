@@ -174,6 +174,11 @@ test('init refuses bad options and unattended runs without --yes', (t) => {
   assert.equal(dry.status, 0);
   assert.match(dry.stdout, /TrustDex will:/);
   assert.equal(fs.existsSync(path.join(dir, '.claude')), false, 'dry run writes nothing');
+  const dryAfterDash = spawnSync(process.execPath, [cli, 'init', '--yes', '--', '--dry-run'], { encoding: 'utf8', env });
+  assert.equal(dryAfterDash.status, 0);
+  assert.match(dryAfterDash.stdout, /TrustDex will:/);
+  assert.equal(fs.existsSync(path.join(dir, '.claude')), false, '-- --dry-run still writes nothing');
+  assert.equal(fs.existsSync(path.join(dir, '.local')), false, '-- --dry-run does not install files');
   const unattended = spawnSync(process.execPath, [cli, 'init'], { encoding: 'utf8', env, input: 'yes\n' });
   assert.notEqual(unattended.status, 0);
   assert.match(unattended.stderr, /run it yourself in a terminal, or pass --yes/);

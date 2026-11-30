@@ -183,7 +183,7 @@ The check reports `claude-hooks-disabled` as BLOCK. Organisations can also deliv
 
 These are static checks of what a tool call says it will do:
 
-- They do not follow code that builds paths or commands at run time, for example a Python script that decodes a hidden path. They do not stop a program that the user has already allowed from misbehaving later.
+- They do not follow code that builds paths or commands at run time, for example a Python script that decodes a hidden path or constructs `trustdex` and `init` dynamically. For inline interpreter code (`python3 -c`, `node -e`), the `trustdex init` guard checks conservatively for `trustdex` and `init` (or importing `trustdex.mjs`), and tracks `cp`/`ln` renames only within the same command; a binary copied or linked to an unrelated name in an earlier tool call is not recognised by name alone. They do not stop a program that the user has already allowed from misbehaving later.
 - An agent with unrestricted shell access can, in principle, find a way around any check that runs in the same account.
 - Programs that run other files the hook does not recognise as scripts (an executable without a script extension, `make`, `npm run`) are not read, and approvals are not bound to those files.
 - PowerShell checks read the command text. Script files it runs (`& .\x.ps1`, `powershell -File x.ps1`), values computed at run time, and modules that read secrets by themselves are not followed.
