@@ -8,6 +8,7 @@
 
 - 에이전트 가드(`claude-hook`): 에이전트가 `trustdex init`을 실행하는 명령은 이제 `guard-tamper`(BLOCK)입니다. 실행 파일, `trustdex.mjs`, 윈도우 `trustdex.cmd`, `npx trustdex@<버전>` 같은 패키지 실행 도구 모두, Bash와 PowerShell 모두 해당합니다. `--uninstall` 없는 `--dry-run`은 계속 허용합니다. 이전에는 에이전트가 사람의 승인 없이 훅을 바꾸거나 `trustdex init --uninstall --yes`로 뺄 수 있었습니다.
 - `init --uninstall`도 설치처럼 터미널에서 `yes`를 묻고, 터미널이 아닌 곳에서는 `--yes` 없이 실행되지 않습니다. `init --uninstall --dry-run`은 무엇을 뺄지만 알려 줍니다. 이전에는 `--dry-run`을 붙여도 `--uninstall`이 훅을 바로 지웠습니다.
+- 내부 정리: 내장 npm·PyPI 악성 패키지 권고 목록을 `src/install-check.mjs`에서 `src/malicious-advisories.jsonl` 데이터 파일로 분리하고 형식 오류 시 실패(fail closed)하도록 검증을 더했습니다. 판정과 동작은 그대로입니다.
 
 ## 0.22.1 - 2026-11-30
 
