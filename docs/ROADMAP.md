@@ -70,6 +70,9 @@ TrustDex is early-stage. This roadmap communicates direction and is not a releas
   spellings, and `init` sets up Windows through Git Bash.
 - TrustDex 0.22.1 extends the bundled PyPI malware advisories with the affected
   `graphflux` releases.
+- TrustDex 0.22.2 stops agents from running `trustdex init` to replace or remove the
+  hook (requiring confirmation for `--uninstall` too) and moves the bundled malicious
+  advisory list into a validated `src/malicious-advisories.jsonl` data file.
 
 ## Now: harden the boundary
 
