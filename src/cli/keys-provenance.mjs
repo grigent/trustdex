@@ -10,7 +10,7 @@ import {
   inspectMcpRegistryServer,
   provenanceObservationToClaim,
   upsertTrustStoreClaim,
-  verifyArtifactBytes
+  verifyArtifactFile
 } from '../provenance-online.mjs';
 import { parseEd25519PublicKeyPem, spkiKeyId } from '../keyset.mjs';
 import { generateTrustKeyPair, createTrustRecord, verifyTrustRecord } from '../trust-record.mjs';
@@ -77,7 +77,7 @@ export async function trustSourceCommand(args) {
   const observation = await lookupProvenance(adapter, subject);
   const artifactPath = getFlag(args, '--artifact');
   const artifactVerification = artifactPath
-    ? verifyArtifactBytes(observation, await fs.readFile(artifactPath))
+    ? await verifyArtifactFile(observation, artifactPath)
     : null;
   const claim = provenanceObservationToClaim(observation, publisher, { artifactVerification });
   const existing = await readJsonIfExists(out, { version: 1, claims: [] });

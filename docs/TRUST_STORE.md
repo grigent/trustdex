@@ -81,7 +81,7 @@ The optional `--artifact` flag on `trust-source npm` and `trust-source mcp` veri
 
 - npm observations require an SRI value using SHA-256, SHA-384, or SHA-512
 - MCP Registry observations require a single package with a SHA-256 digest
-- the file is read locally and is never executed or uploaded
+- the input must be a regular file. TrustDex hashes it locally in chunks and never executes or uploads it
 - the trust-store claim records the registry identifier, version, expected integrity metadata, computed digest, and verification time
 - the configured package version must match the verified artifact version
 

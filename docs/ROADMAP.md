@@ -77,6 +77,8 @@ TrustDex is early-stage. This roadmap communicates direction and is not a releas
   `src/cli/`, with no behavior change.
 - TrustDex 0.22.4 splits the agent guard into rule modules under `src/guard/`,
   with no behavior change.
+- Unreleased: `trust-source --artifact` hashes regular files in chunks for
+  bounded-memory npm and MCP Registry artifact verification.
 
 ## Now: harden the boundary
 

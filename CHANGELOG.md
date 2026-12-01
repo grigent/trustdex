@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- `trust-source --artifact` hashes regular files in chunks, keeping memory use bounded as file size grows. Read errors omit the local artifact path.
+
 ## 0.22.4 - 2026-11-30
 
 - Internal: the agent guard moved unchanged from `src/agent-guard.mjs` into rule modules under `src/guard/`; `src/agent-guard.mjs` re-exports the same names. No behavior change.

@@ -1,5 +1,8 @@
 import { verifyNpmProvenanceBundle } from '../src/sigstore.mjs';
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -8,7 +11,8 @@ import {
   inspectNpmPackage,
   inspectMcpRegistryServer,
   provenanceObservationToClaim,
-  verifyArtifactBytes
+  verifyArtifactBytes,
+  verifyArtifactFile
 } from '../src/provenance-online.mjs';
 import { parseTrustStore, attachProvenanceAll } from '../src/provenance.mjs';
 import { evaluateAll } from '../src/policy.mjs';
@@ -59,7 +63,7 @@ test('verifies npm SRI bytes before recording integrity-backed trust', async () 
   );
 });
 
-test('verifies MCP Registry SHA-256 bytes', async () => {
+test('verifies MCP Registry SHA-256 bytes from memory and a file', async (t) => {
   const bytes = Buffer.from('reviewed MCP artifact');
   const digest = crypto.createHash('sha256').update(bytes).digest('hex');
   const observation = await inspectMcpRegistryServer('io.github.example/server', {
@@ -80,6 +84,14 @@ test('verifies MCP Registry SHA-256 bytes', async () => {
   const verification = verifyArtifactBytes(observation, bytes);
   assert.equal(verification.algorithm, 'sha256');
   assert.equal(verification.digest, digest);
+
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'trustdex-artifact-'));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const file = path.join(directory, 'package.whl');
+  await fs.writeFile(file, bytes);
+  const { verifiedAt, ...fromFile } = await verifyArtifactFile(observation, file);
+  assert.deepEqual({ ...fromFile, verifiedAt: verification.verifiedAt }, verification);
+  assert.ok(Number.isFinite(Date.parse(verifiedAt)));
 });
 
 test('blocks a configured package version that differs from verified artifact evidence', async () => {
