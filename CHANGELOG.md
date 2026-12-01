@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+## 0.22.5 - 2026-12-02
+
 - `trust-source --artifact` hashes regular files in chunks, keeping memory use bounded as file size grows. Read errors omit the local artifact path.
 
 ## 0.22.4 - 2026-11-30
