@@ -520,6 +520,40 @@ function offlineFetch(dir, routes) {
   };
 }
 
+test('trust-source streams an artifact and leaves the store intact on verification failure', (t) => {
+  const { dir, write } = workspace();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const bytes = `${canary()}${'x'.repeat(256 * 1024)}${canary()}`;
+  const digest = crypto.createHash('sha512').update(bytes).digest('base64');
+  const otherDigest = crypto.createHash('sha512').update('other fixture').digest('base64');
+  const net = offlineFetch(dir, [{ match: 'registry.npmjs.org/agent-tool', json: {
+    name: 'agent-tool', 'dist-tags': { latest: '1.0.0' },
+    versions: { '1.0.0': { dist: { integrity: `sha512-${otherDigest} sha512-${digest}` } } }
+  } }]);
+  const output = path.join(dir, 'out', 'trust-store.json');
+  const args = ['trust-source', 'npm', 'agent-tool', '--publisher', 'Example', '--out', output, '--artifact'];
+  const file = write(`in/${canary()}.tgz`, bytes);
+  const accepted = net.run([...args, file]);
+  assert.equal(accepted.status, 0, accepted.stderr);
+  assertNoLeak(args, accepted);
+  assert.match(accepted.stdout, /Verified artifact integrity: sha512/);
+  const stored = fs.readFileSync(output, 'utf8');
+  assert.equal(JSON.parse(stored).claims[0].evidence.artifactVerification.digest, digest);
+  assertFilesClean(path.dirname(output));
+
+  for (const [input, message] of [
+    [write(`in/${canary()}.tgz`, canary()), /do not match/],
+    [path.join(dir, `${canary()}.tgz`), /Unable to read the artifact file/],
+    [path.dirname(file), /regular file|Unable to read the artifact file/]
+  ]) {
+    const rejected = net.run([...args, input]);
+    assert.equal(rejected.status, 2, rejected.stderr);
+    assert.match(rejected.stderr, message);
+    assertNoLeak(args, rejected);
+    assert.equal(fs.readFileSync(output, 'utf8'), stored);
+  }
+});
+
 test('network-facing, hook, approval, setup, codex review, and runtime commands print no planted value', () => {
   const { dir, write } = workspace();
   const out = path.join(dir, 'out');
