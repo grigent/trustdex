@@ -1,5 +1,7 @@
 import { verifyNpmProvenanceBundle } from './sigstore.mjs';
 import crypto from 'node:crypto';
+import { constants } from 'node:fs';
+import { open } from 'node:fs/promises';
 
 function assertFetch(fetchImpl) {
   if (typeof fetchImpl !== 'function') {
@@ -436,66 +438,84 @@ function digestMatches(actual, expected) {
   return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
 }
 
-export function verifyArtifactBytes(observation, content) {
+function artifactVerifier(observation) {
   const artifact = observation?.evidence?.artifact;
   if (!artifact) throw new Error('The provenance observation does not provide verifiable artifact integrity.');
 
-  const bytes = Buffer.isBuffer(content) ? content : Buffer.from(content);
-  const version = artifact.version ? String(artifact.version) : null;
-  const identifier = artifact.identifier ? String(artifact.identifier) : String(observation.subject || '');
-
+  const candidates = [];
+  let encoding;
+  let mismatch;
   if (artifact.integrity) {
-    const candidates = String(artifact.integrity).trim().split(/\s+/);
-    let supported = 0;
-    for (const candidate of candidates) {
-      const match = candidate.match(/^(sha(?:256|384|512))-([A-Za-z0-9+/=]+)(?:\?.*)?$/i);
-      if (!match) continue;
-      supported += 1;
-      const algorithm = match[1].toLowerCase();
-      const expected = Buffer.from(match[2], 'base64');
-      const actual = crypto.createHash(algorithm).update(bytes).digest();
-      if (digestMatches(actual, expected)) {
-        return {
-          verified: true,
-          algorithm,
-          digest: actual.toString('base64'),
-          encoding: 'base64',
-          version,
-          identifier,
-          verifiedAt: new Date().toISOString()
-        };
-      }
+    encoding = 'base64';
+    mismatch = 'Artifact bytes do not match the registry integrity metadata.';
+    for (const token of String(artifact.integrity).trim().split(/\s+/)) {
+      const match = /^(sha(?:256|384|512))-([A-Za-z0-9+/=]+)(?:\?.*)?$/i.exec(token);
+      if (match) candidates.push({ algorithm: match[1].toLowerCase(), expected: Buffer.from(match[2], encoding) });
     }
-    if (!supported) throw new Error('Artifact integrity does not contain a supported SHA-256, SHA-384, or SHA-512 digest.');
-    throw new Error('Artifact bytes do not match the registry integrity metadata.');
-  }
-
-  if (artifact.algorithm && artifact.digest) {
+    if (!candidates.length) throw new Error('Artifact integrity does not contain a supported SHA-256, SHA-384, or SHA-512 digest.');
+  } else if (artifact.algorithm && artifact.digest) {
+    encoding = 'hex';
+    mismatch = 'Artifact bytes do not match the registry digest.';
     const algorithm = String(artifact.algorithm).toLowerCase();
-    if (!['sha256', 'sha384', 'sha512'].includes(algorithm)) {
-      throw new Error(`Unsupported artifact digest algorithm: ${algorithm}`);
-    }
+    if (!['sha256', 'sha384', 'sha512'].includes(algorithm)) throw new Error('Unsupported artifact digest algorithm.');
     const expectedHex = String(artifact.digest).toLowerCase();
     if (!/^[a-f0-9]+$/.test(expectedHex) || expectedHex.length !== crypto.createHash(algorithm).digest().length * 2) {
       throw new Error('Artifact digest has an invalid hexadecimal format.');
     }
-    const actual = crypto.createHash(algorithm).update(bytes).digest();
-    const expected = Buffer.from(expectedHex, 'hex');
-    if (!digestMatches(actual, expected)) {
-      throw new Error('Artifact bytes do not match the registry digest.');
-    }
-    return {
-      verified: true,
-      algorithm,
-      digest: actual.toString('hex'),
-      encoding: 'hex',
-      version,
-      identifier,
-      verifiedAt: new Date().toISOString()
-    };
+    candidates.push({ algorithm, expected: Buffer.from(expectedHex, encoding) });
+  } else {
+    throw new Error('The provenance observation does not provide a supported cryptographic digest.');
   }
 
-  throw new Error('The provenance observation does not provide a supported cryptographic digest.');
+  // Hash the bytes once per algorithm and check candidates in their original order.
+  const algorithms = new Set(candidates.map(({ algorithm }) => algorithm));
+  const hashes = new Map([...algorithms].map((algorithm) => [algorithm, crypto.createHash(algorithm)]));
+  return {
+    update(bytes) {
+      for (const hash of hashes.values()) hash.update(bytes);
+    },
+    verify() {
+      const digests = new Map([...hashes].map(([algorithm, hash]) => [algorithm, hash.digest()]));
+      const match = candidates.find(({ algorithm, expected }) => digestMatches(digests.get(algorithm), expected));
+      if (!match) throw new Error(mismatch);
+      return {
+        verified: true,
+        algorithm: match.algorithm,
+        digest: digests.get(match.algorithm).toString(encoding),
+        encoding,
+        version: artifact.version ? String(artifact.version) : null,
+        identifier: artifact.identifier ? String(artifact.identifier) : String(observation.subject || ''),
+        verifiedAt: new Date().toISOString()
+      };
+    }
+  };
+}
+
+export function verifyArtifactBytes(observation, content) {
+  const verifier = artifactVerifier(observation);
+  verifier.update(Buffer.isBuffer(content) ? content : Buffer.from(content));
+  return verifier.verify();
+}
+
+export async function verifyArtifactFile(observation, file) {
+  const verifier = artifactVerifier(observation);
+  let regularFile;
+  try {
+    // Check the opened handle and avoid waiting for a writer if the path is a FIFO.
+    const handle = await open(file, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+    try {
+      regularFile = (await handle.stat()).isFile();
+      if (regularFile) {
+        for await (const chunk of handle.createReadStream()) verifier.update(chunk);
+      }
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    throw new Error('Unable to read the artifact file.');
+  }
+  if (!regularFile) throw new Error('The artifact must be a regular file.');
+  return verifier.verify();
 }
 
 export function provenanceObservationToClaim(observation, publisher, options = {}) {
