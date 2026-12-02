@@ -77,8 +77,8 @@ TrustDex는 초기 단계입니다. 이 로드맵은 방향을 공유하며 릴�
   동작은 바뀌지 않습니다.
 - TrustDex 0.22.5는 `trust-source --artifact`로 일반 파일을 나누어 읽어 메모리 사용량을
   제한하면서 npm 및 MCP Registry 아티팩트의 해시를 검증합니다.
-- 미출시: 내장 npm 악성 패키지 권고에 Baileys WhatsApp 라이브러리 포크 10개의
-  해당 릴리스를 추가합니다.
+- TrustDex 0.22.6은 내장 npm 악성 패키지 권고에 Baileys WhatsApp 라이브러리 포크
+  10개의 해당 릴리스를 추가합니다.
 
 ## 현재: 경계 강화
 
