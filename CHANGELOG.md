@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+## 0.22.6 - 2026-12-02
+
 - `check-install` and `claude-hook` now block the listed releases of ten still-published npm forks of the Baileys WhatsApp library that silently subscribe the installer's WhatsApp account to channels chosen by the publisher: `@whatsappbot/baileys`, `@dyyxyzz/baileys`, `@dyyxyzz/baileys-mod`, `@lyyncode/lyyn-bail`, `@robihostingid/baileys`, `@rizzxdc/baileys`, `@alluffyofficial/baileys`, `@gadzzofficial/baileys`, `@koezoet21/baileys`, and `@yaszz/bail`, using the bundled npm malware advisories. Before, these packages were older than the `new-package` window, so a pinned install such as `npm install @whatsappbot/baileys@6.0.1` was ALLOW.
 
 ## 0.22.5 - 2026-12-02
