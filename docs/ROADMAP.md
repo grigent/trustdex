@@ -79,6 +79,8 @@ TrustDex is early-stage. This roadmap communicates direction and is not a releas
   with no behavior change.
 - TrustDex 0.22.5 hashes regular files in chunks with `trust-source --artifact` for
   bounded-memory npm and MCP Registry artifact verification.
+- Unreleased: extends the bundled npm malware advisories with the affected
+  releases of ten Baileys WhatsApp library forks.
 
 ## Now: harden the boundary
 

@@ -518,6 +518,29 @@ test('package-wide npm malware advisories block names, ranges, and prerelease pi
   assert.deepEqual(calls, []);
 });
 
+test('Baileys fork npm malware advisories block every listed version offline', async () => {
+  const calls = [];
+  for (const [name, versions, advisory] of [
+    ['@alluffyofficial/baileys', ['8.0.8'], /GHSA-72m4-vcpj-rhw8/],
+    ['@dyyxyzz/baileys', ['1.0.6', '1.0.7', '1.0.8', '1.1.9', '1.1.10', '1.1.11'], /GHSA-5w8f-mrvc-xf7c/],
+    ['@dyyxyzz/baileys-mod', ['6.0.24', '6.0.26', '6.0.27', '6.0.28', '6.0.32', '6.0.33', '6.0.34', '6.0.36', '6.0.37', '6.0.40', '6.0.41', '6.0.42', '6.0.43', '6.0.44', '6.0.45', '6.0.46', '6.0.48', '6.0.49', '6.0.50', '6.0.51', '6.0.52', '6.0.53', '6.0.54', '7.0.5', '7.0.6', '7.0.7', '7.0.8'], /GHSA-hqf3-3q8q-h8vm/],
+    ['@gadzzofficial/baileys', ['9.0.7'], /GHSA-qv7h-c468-xc5r/],
+    ['@koezoet21/baileys', ['8.0.8'], /GHSA-w522-5h5w-pf46/],
+    ['@lyyncode/lyyn-bail', ['8.0.8', '8.0.9', '9.0.0', '9.0.1', '9.0.2', '9.0.3', '9.0.4', '9.0.5', '9.0.6', '9.0.7', '9.0.8'], /GHSA-68fj-gj99-wpp4/],
+    ['@rizzxdc/baileys', ['8.0.10'], /GHSA-3f6h-wf9q-v593/],
+    ['@robihostingid/baileys', ['8.0.8', '8.0.9', '9.0.0'], /GHSA-3x95-3frr-mc43/],
+    ['@whatsappbot/baileys', ['1.0.0', '1.0.1', '1.0.2', '1.0.3', '1.0.4', '2.0.0', '5.0.0', '5.0.1', '6.0.0', '6.0.1'], /GHSA-r6gg-xj4v-2rjq/],
+    ['@yaszz/bail', ['1.0.0'], /GHSA-gvmx-cp5j-wrg4/]
+  ]) {
+    for (const version of versions) {
+      const [item] = await evaluate(`npm i ${name}@${version}`, {}, { calls });
+      assert.deepEqual([item.name, item.action, item.signals], [`npm:${name}@${version}`, 'block', ['known-malicious-release']]);
+      assert.match(item.reasons[0], advisory);
+    }
+  }
+  assert.deepEqual(calls, []);
+});
+
 test('version-specific npm malware advisories block pins and resolved versions, not neighboring releases', async () => {
   for (const [name, version, other, fresh, advisory] of [
     ['abir-fca', '0.0.25', '0.0.24', '0.0.26', /GHSA-5rhq-849p-frrr/],
@@ -525,7 +548,11 @@ test('version-specific npm malware advisories block pins and resolved versions, 
     ['obfuscation-detector', '3.1.0', '3.0.0', '3.1.1', /GHSA-2f84-r5f9-388p/],
     ['youseethemoney', '1.0.1', '1.0.0', '1.0.2', /GHSA-r6j6-xjc5-xfx9/],
     ['zod-msg-tools', '0.1.4', '0.1.3', '0.1.5', /GHSA-4xcm-r7xm-qrwh/],
-    ['fca-uzair-dev', '1.2.0', '1.1.0', '1.3.0', /GHSA-f84q-56c5-63xh/]
+    ['fca-uzair-dev', '1.2.0', '1.1.0', '1.3.0', /GHSA-f84q-56c5-63xh/],
+    ['@whatsappbot/baileys', '6.0.1', '4.0.0', '6.0.2', /GHSA-r6gg-xj4v-2rjq/],
+    ['@dyyxyzz/baileys-mod', '7.0.8', '6.0.25', '7.0.9', /GHSA-hqf3-3q8q-h8vm/],
+    ['@lyyncode/lyyn-bail', '9.0.8', '8.0.7', '9.0.9', /GHSA-68fj-gj99-wpp4/],
+    ['@yaszz/bail', '1.0.0', '0.9.0', '1.0.1', /GHSA-gvmx-cp5j-wrg4/]
   ]) {
     const [pinned] = await evaluate(`npm i ${name}@${version}`, {});
     assert.deepEqual([pinned.name, pinned.action, pinned.signals], [`npm:${name}@${version}`, 'block', ['known-malicious-release']]);
