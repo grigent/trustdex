@@ -6,6 +6,8 @@
 
 ## 미출시
 
+- `check-install`과 `claude-hook`은 설치한 사람의 WhatsApp 계정을 게시자가 고른 채널에 몰래 구독시키는, 아직 게시되어 있는 Baileys WhatsApp 라이브러리 npm 포크 10개의 해당 릴리스를 내장 npm 악성 패키지 권고로 차단합니다: `@whatsappbot/baileys`, `@dyyxyzz/baileys`, `@dyyxyzz/baileys-mod`, `@lyyncode/lyyn-bail`, `@robihostingid/baileys`, `@rizzxdc/baileys`, `@alluffyofficial/baileys`, `@gadzzofficial/baileys`, `@koezoet21/baileys`, `@yaszz/bail`. 이전에는 이 패키지들이 `new-package` 기간보다 오래되어 `npm install @whatsappbot/baileys@6.0.1` 같은 버전 고정 설치가 ALLOW였습니다.
+
 ## 0.22.5 - 2026-12-02
 
 - `trust-source --artifact`는 일반 파일을 나누어 읽어 해시를 계산하므로 파일이 커져도 메모리 사용량이 일정 범위에 머뭅니다. 읽기 오류에는 로컬 아티팩트 경로를 표시하지 않습니다.
