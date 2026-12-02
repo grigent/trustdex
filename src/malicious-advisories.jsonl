@@ -11,3 +11,13 @@
 {"ecosystem":"npm","package":"@wppconnect-team/wppconnect","versions":["2.4.1"],"source":"GHSA-cxc9-87g6-qrj9"}
 {"ecosystem":"npm","package":"@wppconnect/server","versions":["2.10.82"],"source":"https://github.com/wppconnect-team/wppconnect-server/issues/2734"}
 {"ecosystem":"npm","package":"qrcode-reader-vue3","versions":["3.1.4"],"source":"GHSA-9q69-8j7m-ppmh"}
+{"ecosystem":"npm","package":"@alluffyofficial/baileys","versions":["8.0.8"],"source":"GHSA-72m4-vcpj-rhw8"}
+{"ecosystem":"npm","package":"@dyyxyzz/baileys","versions":["1.0.6","1.0.7","1.0.8","1.1.9","1.1.10","1.1.11"],"source":"GHSA-5w8f-mrvc-xf7c"}
+{"ecosystem":"npm","package":"@dyyxyzz/baileys-mod","versions":["6.0.24","6.0.26","6.0.27","6.0.28","6.0.32","6.0.33","6.0.34","6.0.36","6.0.37","6.0.40","6.0.41","6.0.42","6.0.43","6.0.44","6.0.45","6.0.46","6.0.48","6.0.49","6.0.50","6.0.51","6.0.52","6.0.53","6.0.54","7.0.5","7.0.6","7.0.7","7.0.8"],"source":"GHSA-hqf3-3q8q-h8vm"}
+{"ecosystem":"npm","package":"@gadzzofficial/baileys","versions":["9.0.7"],"source":"GHSA-qv7h-c468-xc5r"}
+{"ecosystem":"npm","package":"@koezoet21/baileys","versions":["8.0.8"],"source":"GHSA-w522-5h5w-pf46"}
+{"ecosystem":"npm","package":"@lyyncode/lyyn-bail","versions":["8.0.8","8.0.9","9.0.0","9.0.1","9.0.2","9.0.3","9.0.4","9.0.5","9.0.6","9.0.7","9.0.8"],"source":"GHSA-68fj-gj99-wpp4"}
+{"ecosystem":"npm","package":"@rizzxdc/baileys","versions":["8.0.10"],"source":"GHSA-3f6h-wf9q-v593"}
+{"ecosystem":"npm","package":"@robihostingid/baileys","versions":["8.0.8","8.0.9","9.0.0"],"source":"GHSA-3x95-3frr-mc43"}
+{"ecosystem":"npm","package":"@whatsappbot/baileys","versions":["1.0.0","1.0.1","1.0.2","1.0.3","1.0.4","2.0.0","5.0.0","5.0.1","6.0.0","6.0.1"],"source":"GHSA-r6gg-xj4v-2rjq"}
+{"ecosystem":"npm","package":"@yaszz/bail","versions":["1.0.0"],"source":"GHSA-gvmx-cp5j-wrg4"}
