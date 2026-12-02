@@ -86,6 +86,16 @@ TrustDex는 이름이 명시된 npm 및 PyPI 패키지의 버전이 정확히 �
 | npm `obfuscation-detector` | `3.0.1`, `3.1.0` | [GHSA-2f84-r5f9-388p](https://github.com/advisories/GHSA-2f84-r5f9-388p) |
 | npm `youseethemoney` | `1.0.1` | [GHSA-r6j6-xjc5-xfx9](https://github.com/advisories/GHSA-r6j6-xjc5-xfx9) |
 | npm `zod-msg-tools` | `0.1.4` | [GHSA-4xcm-r7xm-qrwh](https://github.com/advisories/GHSA-4xcm-r7xm-qrwh) |
+| npm `@alluffyofficial/baileys` | `8.0.8` | [GHSA-72m4-vcpj-rhw8](https://github.com/advisories/GHSA-72m4-vcpj-rhw8) |
+| npm `@dyyxyzz/baileys` | `1.0.6`, `1.0.7`, `1.0.8`, `1.1.9`, `1.1.10`, `1.1.11` | [GHSA-5w8f-mrvc-xf7c](https://github.com/advisories/GHSA-5w8f-mrvc-xf7c) |
+| npm `@dyyxyzz/baileys-mod` | `6.0.24`, `6.0.26`, `6.0.27`, `6.0.28`, `6.0.32`, `6.0.33`, `6.0.34`, `6.0.36`, `6.0.37`, `6.0.40`, `6.0.41`, `6.0.42`, `6.0.43`, `6.0.44`, `6.0.45`, `6.0.46`, `6.0.48`, `6.0.49`, `6.0.50`, `6.0.51`, `6.0.52`, `6.0.53`, `6.0.54`, `7.0.5`, `7.0.6`, `7.0.7`, `7.0.8` | [GHSA-hqf3-3q8q-h8vm](https://github.com/advisories/GHSA-hqf3-3q8q-h8vm) |
+| npm `@gadzzofficial/baileys` | `9.0.7` | [GHSA-qv7h-c468-xc5r](https://github.com/advisories/GHSA-qv7h-c468-xc5r) |
+| npm `@koezoet21/baileys` | `8.0.8` | [GHSA-w522-5h5w-pf46](https://github.com/advisories/GHSA-w522-5h5w-pf46) |
+| npm `@lyyncode/lyyn-bail` | `8.0.8`, `8.0.9`, `9.0.0`, `9.0.1`, `9.0.2`, `9.0.3`, `9.0.4`, `9.0.5`, `9.0.6`, `9.0.7`, `9.0.8` | [GHSA-68fj-gj99-wpp4](https://github.com/advisories/GHSA-68fj-gj99-wpp4) |
+| npm `@rizzxdc/baileys` | `8.0.10` | [GHSA-3f6h-wf9q-v593](https://github.com/advisories/GHSA-3f6h-wf9q-v593) |
+| npm `@robihostingid/baileys` | `8.0.8`, `8.0.9`, `9.0.0` | [GHSA-3x95-3frr-mc43](https://github.com/advisories/GHSA-3x95-3frr-mc43) |
+| npm `@whatsappbot/baileys` | `1.0.0`, `1.0.1`, `1.0.2`, `1.0.3`, `1.0.4`, `2.0.0`, `5.0.0`, `5.0.1`, `6.0.0`, `6.0.1` | [GHSA-r6gg-xj4v-2rjq](https://github.com/advisories/GHSA-r6gg-xj4v-2rjq) |
+| npm `@yaszz/bail` | `1.0.0` | [GHSA-gvmx-cp5j-wrg4](https://github.com/advisories/GHSA-gvmx-cp5j-wrg4) |
 
 이 목록이 모든 악성 패키지를 다루지는 않습니다. 새로 올라왔거나 삭제된 악성 패키지는 `package-not-found`, `new-package`, `similar-to-popular`로 걸리는 경우가 많습니다.
 
