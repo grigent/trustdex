@@ -71,6 +71,11 @@ The bundled advisories cover:
 |---|---|---|
 | PyPI `agent-framework` | `1.26.1`, `1.26.2` | [GHSA-764m-3ppc-5m73](https://github.com/advisories/GHSA-764m-3ppc-5m73) |
 | PyPI `graphflux` | `3.4.1`, `3.4.2` | [GHSA-cr38-xhg9-87xm](https://github.com/advisories/GHSA-cr38-xhg9-87xm) |
+| PyPI `executor-engine` | `0.3.4`, `0.3.5` | [GHSA-jwjq-c2gw-w78m](https://github.com/advisories/GHSA-jwjq-c2gw-w78m) |
+| PyPI `funcdesc` | `0.2.2`, `0.2.3` | [GHSA-2cv2-jjxv-85fg](https://github.com/advisories/GHSA-2cv2-jjxv-85fg) |
+| PyPI `magique` | `0.6.8`, `0.6.9` | [GHSA-qmjc-65wp-7v34](https://github.com/advisories/GHSA-qmjc-65wp-7v34) |
+| PyPI `magique-ai` | `0.4.4`, `0.4.5` | [GHSA-298x-3jqf-3wvc](https://github.com/advisories/GHSA-298x-3jqf-3wvc) |
+| PyPI `mrbios` | `0.1.1`, `0.1.2` | [GHSA-m6xr-c2x3-g93f](https://github.com/advisories/GHSA-m6xr-c2x3-g93f) |
 | npm `vant` | `2.13.3`–`2.13.5`, `3.6.13`–`3.6.15`, `4.9.11`–`4.9.14` | [maintainer notice](https://github.com/youzan/vant/discussions/13273) |
 | npm `@wppconnect-team/wppconnect` | `2.4.1` | [GHSA-cxc9-87g6-qrj9](https://github.com/advisories/GHSA-cxc9-87g6-qrj9) |
 | npm `@wppconnect/server` | `2.10.82` | [maintainer-confirmed report](https://github.com/wppconnect-team/wppconnect-server/issues/2734) |
@@ -92,6 +97,9 @@ The bundled advisories cover:
 | npm `@robihostingid/baileys` | `8.0.8`, `8.0.9`, `9.0.0` | [GHSA-3x95-3frr-mc43](https://github.com/advisories/GHSA-3x95-3frr-mc43) |
 | npm `@whatsappbot/baileys` | `1.0.0`, `1.0.1`, `1.0.2`, `1.0.3`, `1.0.4`, `2.0.0`, `5.0.0`, `5.0.1`, `6.0.0`, `6.0.1` | [GHSA-r6gg-xj4v-2rjq](https://github.com/advisories/GHSA-r6gg-xj4v-2rjq) |
 | npm `@yaszz/bail` | `1.0.0` | [GHSA-gvmx-cp5j-wrg4](https://github.com/advisories/GHSA-gvmx-cp5j-wrg4) |
+| npm `davexbaileys` | `1.1.2`, `1.1.3`, `1.1.4`, `1.1.5`, `1.4.1`, `1.4.3`, `1.4.4`, `1.4.5`, `2.5.8`, `2.5.9`, `2.5.10`, `2.5.11`, `2.5.12`, `2.5.13`, `2.5.14`, `2.5.15`, `2.5.16`, `2.5.17`, `2.5.18`, `2.5.19`, `2.5.20`, `2.5.21`, `2.5.22`, `2.5.23`, `2.5.24`, `2.5.27`, `2.5.28` | [GHSA-3r5v-qj6c-9rv8](https://github.com/advisories/GHSA-3r5v-qj6c-9rv8) |
+| npm `sanka-baileyss` | `1.8.4`, `2.4.4`, `2.4.5`, `2.4.6`, `2.4.7`, `2.4.8`, `2.4.9`, `2.5.0`, `2.5.1`, `2.5.2`, `2.5.3`, `2.5.4`, `2.5.5`, `2.5.6`, `2.5.7`, `2.6.2`, `2.6.3`, `2.6.4`, `2.6.5`, `2.6.6`, `2.6.7`, `2.6.8`, `2.6.9`, `2.7.0`, `2.7.1`, `2.7.2` | [GHSA-chh9-97qr-vcxr](https://github.com/advisories/GHSA-chh9-97qr-vcxr) |
+| npm `@dcloude/baileys` | `0.0.8`, `0.0.9`, `0.1.1`, `0.1.2`, `0.1.3`, `0.1.4` | [GHSA-f7pg-gxvp-q85w](https://github.com/advisories/GHSA-f7pg-gxvp-q85w) |
 
 The list is not exhaustive. Newly published or removed malicious packages are often caught as `package-not-found`, `new-package`, or `similar-to-popular`.
 
