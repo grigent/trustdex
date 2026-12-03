@@ -1,5 +1,10 @@
 {"ecosystem":"pypi","package":"agent-framework","versions":["1.26.1","1.26.2"],"source":"GHSA-764m-3ppc-5m73"}
 {"ecosystem":"pypi","package":"graphflux","versions":["3.4.1","3.4.2"],"source":"GHSA-cr38-xhg9-87xm"}
+{"ecosystem":"pypi","package":"executor-engine","versions":["0.3.4","0.3.5"],"source":"GHSA-jwjq-c2gw-w78m"}
+{"ecosystem":"pypi","package":"funcdesc","versions":["0.2.2","0.2.3"],"source":"GHSA-2cv2-jjxv-85fg"}
+{"ecosystem":"pypi","package":"magique","versions":["0.6.8","0.6.9"],"source":"GHSA-qmjc-65wp-7v34"}
+{"ecosystem":"pypi","package":"magique-ai","versions":["0.4.4","0.4.5"],"source":"GHSA-298x-3jqf-3wvc"}
+{"ecosystem":"pypi","package":"mrbios","versions":["0.1.1","0.1.2"],"source":"GHSA-m6xr-c2x3-g93f"}
 {"ecosystem":"npm","package":"@structureit/ir-dealapi-js","versions":["*"],"source":"GHSA-gq28-39q4-2fq3"}
 {"ecosystem":"npm","package":"@zervonex/baileys","versions":["*"],"source":"GHSA-j2m6-4cjj-vv5m"}
 {"ecosystem":"npm","package":"abir-fca","versions":["0.0.25"],"source":"GHSA-5rhq-849p-frrr"}
@@ -21,3 +26,6 @@
 {"ecosystem":"npm","package":"@robihostingid/baileys","versions":["8.0.8","8.0.9","9.0.0"],"source":"GHSA-3x95-3frr-mc43"}
 {"ecosystem":"npm","package":"@whatsappbot/baileys","versions":["1.0.0","1.0.1","1.0.2","1.0.3","1.0.4","2.0.0","5.0.0","5.0.1","6.0.0","6.0.1"],"source":"GHSA-r6gg-xj4v-2rjq"}
 {"ecosystem":"npm","package":"@yaszz/bail","versions":["1.0.0"],"source":"GHSA-gvmx-cp5j-wrg4"}
+{"ecosystem":"npm","package":"davexbaileys","versions":["1.1.2","1.1.3","1.1.4","1.1.5","1.4.1","1.4.3","1.4.4","1.4.5","2.5.8","2.5.9","2.5.10","2.5.11","2.5.12","2.5.13","2.5.14","2.5.15","2.5.16","2.5.17","2.5.18","2.5.19","2.5.20","2.5.21","2.5.22","2.5.23","2.5.24","2.5.27","2.5.28"],"source":"GHSA-3r5v-qj6c-9rv8"}
+{"ecosystem":"npm","package":"sanka-baileyss","versions":["1.8.4","2.4.4","2.4.5","2.4.6","2.4.7","2.4.8","2.4.9","2.5.0","2.5.1","2.5.2","2.5.3","2.5.4","2.5.5","2.5.6","2.5.7","2.6.2","2.6.3","2.6.4","2.6.5","2.6.6","2.6.7","2.6.8","2.6.9","2.7.0","2.7.1","2.7.2"],"source":"GHSA-chh9-97qr-vcxr"}
+{"ecosystem":"npm","package":"@dcloude/baileys","versions":["0.0.8","0.0.9","0.1.1","0.1.2","0.1.3","0.1.4"],"source":"GHSA-f7pg-gxvp-q85w"}

@@ -79,6 +79,8 @@ TrustDex는 초기 단계입니다. 이 로드맵은 방향을 공유하며 릴�
   제한하면서 npm 및 MCP Registry 아티팩트의 해시를 검증합니다.
 - TrustDex 0.22.6은 내장 npm 악성 패키지 권고에 Baileys WhatsApp 라이브러리 포크
   10개의 해당 릴리스를 추가합니다.
+- 미출시: 내장 악성 패키지 권고에 npm Baileys WhatsApp 라이브러리 포크 3개와
+  "Hades" 단계에서 탈취된 PyPI 패키지 5개의 해당 릴리스를 추가합니다.
 
 ## 현재: 경계 강화
 
