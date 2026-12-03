@@ -6,6 +6,8 @@
 
 ## 미출시
 
+## 0.22.7 - 2026-12-03
+
 - `check-install`과 `claude-hook`은 설치한 사람의 WhatsApp 계정을 게시자가 고른 채널에 몰래 구독시키는, 아직 게시되어 있는 Baileys WhatsApp 라이브러리 npm 포크 3개(`davexbaileys`, `sanka-baileyss`, `@dcloude/baileys`)의 해당 릴리스와, Shai-Hulud 캠페인의 "Hades" 단계에서 탈취된 자격 증명으로 게시된 PyPI `executor-engine`, `funcdesc`, `magique`, `magique-ai`, `mrbios`의 해당 릴리스를 내장 악성 패키지 권고로 차단합니다. 이전에는 `npm install davexbaileys@2.5.24` 같은 버전 고정 설치가 ALLOW였고, `pip install funcdesc==0.2.3`은 PyPI에서 릴리스가 삭제되어 ASK(`version-not-found`)에 그쳤습니다.
 
 ## 0.22.6 - 2026-12-02
