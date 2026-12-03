@@ -530,7 +530,10 @@ test('Baileys fork npm malware advisories block every listed version offline', a
     ['@rizzxdc/baileys', ['8.0.10'], /GHSA-3f6h-wf9q-v593/],
     ['@robihostingid/baileys', ['8.0.8', '8.0.9', '9.0.0'], /GHSA-3x95-3frr-mc43/],
     ['@whatsappbot/baileys', ['1.0.0', '1.0.1', '1.0.2', '1.0.3', '1.0.4', '2.0.0', '5.0.0', '5.0.1', '6.0.0', '6.0.1'], /GHSA-r6gg-xj4v-2rjq/],
-    ['@yaszz/bail', ['1.0.0'], /GHSA-gvmx-cp5j-wrg4/]
+    ['@yaszz/bail', ['1.0.0'], /GHSA-gvmx-cp5j-wrg4/],
+    ['davexbaileys', ['1.1.2', '1.1.3', '1.1.4', '1.1.5', '1.4.1', '1.4.3', '1.4.4', '1.4.5', '2.5.8', '2.5.9', '2.5.10', '2.5.11', '2.5.12', '2.5.13', '2.5.14', '2.5.15', '2.5.16', '2.5.17', '2.5.18', '2.5.19', '2.5.20', '2.5.21', '2.5.22', '2.5.23', '2.5.24', '2.5.27', '2.5.28'], /GHSA-3r5v-qj6c-9rv8/],
+    ['sanka-baileyss', ['1.8.4', '2.4.4', '2.4.5', '2.4.6', '2.4.7', '2.4.8', '2.4.9', '2.5.0', '2.5.1', '2.5.2', '2.5.3', '2.5.4', '2.5.5', '2.5.6', '2.5.7', '2.6.2', '2.6.3', '2.6.4', '2.6.5', '2.6.6', '2.6.7', '2.6.8', '2.6.9', '2.7.0', '2.7.1', '2.7.2'], /GHSA-chh9-97qr-vcxr/],
+    ['@dcloude/baileys', ['0.0.8', '0.0.9', '0.1.1', '0.1.2', '0.1.3', '0.1.4'], /GHSA-f7pg-gxvp-q85w/]
   ]) {
     for (const version of versions) {
       const [item] = await evaluate(`npm i ${name}@${version}`, {}, { calls });
@@ -552,7 +555,10 @@ test('version-specific npm malware advisories block pins and resolved versions, 
     ['@whatsappbot/baileys', '6.0.1', '4.0.0', '6.0.2', /GHSA-r6gg-xj4v-2rjq/],
     ['@dyyxyzz/baileys-mod', '7.0.8', '6.0.25', '7.0.9', /GHSA-hqf3-3q8q-h8vm/],
     ['@lyyncode/lyyn-bail', '9.0.8', '8.0.7', '9.0.9', /GHSA-68fj-gj99-wpp4/],
-    ['@yaszz/bail', '1.0.0', '0.9.0', '1.0.1', /GHSA-gvmx-cp5j-wrg4/]
+    ['@yaszz/bail', '1.0.0', '0.9.0', '1.0.1', /GHSA-gvmx-cp5j-wrg4/],
+    ['davexbaileys', '2.5.28', '2.5.26', '2.5.29', /GHSA-3r5v-qj6c-9rv8/],
+    ['sanka-baileyss', '2.7.2', '2.6.1', '2.7.3', /GHSA-chh9-97qr-vcxr/],
+    ['@dcloude/baileys', '0.1.4', '0.1.0', '0.1.5', /GHSA-f7pg-gxvp-q85w/]
   ]) {
     const [pinned] = await evaluate(`npm i ${name}@${version}`, {});
     assert.deepEqual([pinned.name, pinned.action, pinned.signals], [`npm:${name}@${version}`, 'block', ['known-malicious-release']]);
@@ -568,6 +574,33 @@ test('version-specific npm malware advisories block pins and resolved versions, 
     const [review] = await evaluate(`npm i ${name}`, { [NPM(name)]: doc });
     assert.deepEqual(review.signals, ['recent-release']);
     assert.ok(review.reasons[0].includes(`Use ${name}@${other} instead`));
+  }
+});
+
+test('Hades wave PyPI hijacked releases block offline and when resolved, not neighboring releases', async () => {
+  for (const [name, versions, neighbor, advisory] of [
+    ['executor-engine', ['0.3.4', '0.3.5'], '0.3.3', /GHSA-jwjq-c2gw-w78m/],
+    ['funcdesc', ['0.2.2', '0.2.3'], '0.2.1', /GHSA-2cv2-jjxv-85fg/],
+    ['magique', ['0.6.8', '0.6.9'], '0.6.7', /GHSA-qmjc-65wp-7v34/],
+    ['magique-ai', ['0.4.4', '0.4.5'], '0.4.3', /GHSA-298x-3jqf-3wvc/],
+    ['mrbios', ['0.1.1', '0.1.2'], '0.1.0', /GHSA-m6xr-c2x3-g93f/]
+  ]) {
+    const calls = [];
+    const policy = { minReleaseAgeHours: 0, allowPackages: [`pypi:${name}`] };
+    for (const version of versions) {
+      const [item] = await evaluate(`pip install ${name}==${version}`, {}, { calls, policy });
+      assert.deepEqual([item.name, item.action, item.signals], [
+        `pypi:${name}@${version}`, 'block', ['known-malicious-release']
+      ]);
+      assert.match(item.reasons[0], advisory);
+    }
+    assert.deepEqual(calls, []);
+
+    const [resolved] = await evaluate(`pip install ${name}`, { [PYPI(name)]: pypiDoc(name, { version: versions.at(-1) }) }, { policy });
+    assert.deepEqual([resolved.action, resolved.signals], ['block', ['known-malicious-release']]);
+    const [unaffected] = await evaluate(`pip install ${name}==${neighbor}`, { [PYPI(name)]: pypiDoc(name, { version: neighbor }) }, { policy });
+    assert.notDeepEqual(unaffected.signals, ['known-malicious-release']);
+    assert.notEqual(unaffected.action, 'block');
   }
 });
 

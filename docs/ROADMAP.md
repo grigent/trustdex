@@ -81,6 +81,8 @@ TrustDex is early-stage. This roadmap communicates direction and is not a releas
   bounded-memory npm and MCP Registry artifact verification.
 - TrustDex 0.22.6 extends the bundled npm malware advisories with the affected
   releases of ten Baileys WhatsApp library forks.
+- Unreleased: extends the bundled malware advisories with three more Baileys
+  WhatsApp library forks on npm and five hijacked PyPI packages from the "Hades" wave.
 
 ## Now: harden the boundary
 
