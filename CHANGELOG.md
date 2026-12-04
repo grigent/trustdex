@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+## 0.22.8 - 2026-12-04
+
 - `check-install` and `claude-hook` now block the affected releases of two still-published npm malware packages older than the `new-package` window (`grammy-tools@1.36.3`, `lilys-builder@1.0.0`) and five established npm packages with hijacked releases (`kiki-agent@0.6.2`, `kiki-agent-lite@0.6.2`, `agentbootup@0.9.0`, `zwplayer-vue2x@1.0.35`/`1.0.36`, and `oddsockets-react-native@1.0.0`/`1.0.1`) using bundled GitHub malware advisories. Before, `grammy-tools@1.36.3` was only ASK (`recent-release`, falling to ALLOW after the release window), `lilys-builder@1.0.0` was only ASK (`install-scripts`), and pinned installs of the five hijacked releases were only ASK (`version-not-found`).
 
 ## 0.22.7 - 2026-12-03
