@@ -83,6 +83,9 @@ TrustDex is early-stage. This roadmap communicates direction and is not a releas
   releases of ten Baileys WhatsApp library forks.
 - TrustDex 0.22.7 extends the bundled malware advisories with three more Baileys
   WhatsApp library forks on npm and five hijacked PyPI packages from the "Hades" wave.
+- Unreleased: extends the bundled npm malware advisories with `grammy-tools@1.36.3`,
+  `lilys-builder@1.0.0`, and the hijacked releases of `kiki-agent`, `kiki-agent-lite`,
+  `agentbootup`, `zwplayer-vue2x`, and `oddsockets-react-native`.
 
 ## Now: harden the boundary
 
