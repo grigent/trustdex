@@ -558,7 +558,16 @@ test('version-specific npm malware advisories block pins and resolved versions, 
     ['@yaszz/bail', '1.0.0', '0.9.0', '1.0.1', /GHSA-gvmx-cp5j-wrg4/],
     ['davexbaileys', '2.5.28', '2.5.26', '2.5.29', /GHSA-3r5v-qj6c-9rv8/],
     ['sanka-baileyss', '2.7.2', '2.6.1', '2.7.3', /GHSA-chh9-97qr-vcxr/],
-    ['@dcloude/baileys', '0.1.4', '0.1.0', '0.1.5', /GHSA-f7pg-gxvp-q85w/]
+    ['@dcloude/baileys', '0.1.4', '0.1.0', '0.1.5', /GHSA-f7pg-gxvp-q85w/],
+    ['grammy-tools', '1.36.3', '1.36.2', '1.36.4', /GHSA-7v82-5337-jwh5/],
+    ['lilys-builder', '1.0.0', '0.9.0', '1.0.1', /GHSA-p4qr-382g-wp73/],
+    ['kiki-agent', '0.6.2', '0.6.1', '0.7.3', /GHSA-c9wv-9jmg-f7jp/],
+    ['kiki-agent-lite', '0.6.2', '0.6.1', '0.7.3', /GHSA-m68f-vqv3-fxmx/],
+    ['agentbootup', '0.9.0', '0.8.43', '0.9.1', /GHSA-x2v9-fj3p-gq4q/],
+    ['zwplayer-vue2x', '1.0.35', '1.0.34', '1.1.11', /GHSA-r6fg-rgrc-mg5f/],
+    ['zwplayer-vue2x', '1.0.36', '1.0.34', '1.1.11', /GHSA-r6fg-rgrc-mg5f/],
+    ['oddsockets-react-native', '1.0.0', '0.9.0', '1.1.1', /GHSA-vmpj-wmx4-8qr6/],
+    ['oddsockets-react-native', '1.0.1', '0.9.0', '1.1.1', /GHSA-vmpj-wmx4-8qr6/]
   ]) {
     const [pinned] = await evaluate(`npm i ${name}@${version}`, {});
     assert.deepEqual([pinned.name, pinned.action, pinned.signals], [`npm:${name}@${version}`, 'block', ['known-malicious-release']]);
