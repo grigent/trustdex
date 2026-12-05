@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+## 0.22.9 - 2026-12-06
+
 - `claude-hook` now checks Grok Build sessions. Grok Build runs the hooks in `~/.claude/settings.json` but sends camelCase input (`toolName`, `toolInput`) and its own tool names, so the hook denied every Grok Build call it was registered for as unreadable input, and none of the real checks ran. Grok Build tools are now read as the Claude Code tool with the same effect (`run_terminal_command` as `Bash`, and on Windows also as `PowerShell`; `read_file`/`hashline_read` as `Read`; `write`; `search_replace`; `hashline_edit`; `grep`/`hashline_grep`; `list_dir`). Unknown Grok Build tools, missing paths or commands, and truncated input are still denied. See [Grok Build](docs/CLAUDE_HOOK.md#grok-build).
 - The agent guard now protects Grok Build's settings, hooks, folder trust, and policy files (`~/.grok/config.toml`, `~/.grok/hooks/`, `~/.grok/trusted_folders.toml`, `~/.grok/requirements.toml`, `~/.grok/managed_config.toml`, `/etc/grok/`, and a project's `.grok/config.toml` and `.grok/hooks/`) and `~/.cursor/hooks.json`. Before, an agent could write `[compat.claude] hooks = false` to `~/.grok/config.toml` to stop Grok Build from loading the TrustDex hook.
 
