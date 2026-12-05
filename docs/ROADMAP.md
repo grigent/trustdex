@@ -86,6 +86,8 @@ TrustDex is early-stage. This roadmap communicates direction and is not a releas
 - TrustDex 0.22.8 extends the bundled npm malware advisories with `grammy-tools@1.36.3`,
   `lilys-builder@1.0.0`, and the hijacked releases of `kiki-agent`, `kiki-agent-lite`,
   `agentbootup`, `zwplayer-vue2x`, and `oddsockets-react-native`.
+- TrustDex 0.22.9 checks Grok Build sessions with the Claude Code hook and protects
+  Grok Build settings, hooks, and folder trust files from agent edits.
 
 ## Now: harden the boundary
 
