@@ -29,12 +29,18 @@ export function guardPaths({ home: rawHome = os.homedir(), trustdexRoot: rawRoot
       h('.claude/settings.json'), h('.claude/settings.local.json'), h('.claude.json'),
       h('.claude/hooks/'), h('.codex/config.toml'), h('.gemini/settings.json'), h('.cursor/mcp.json'),
       '/Library/Application Support/ClaudeCode/', '/etc/claude-code/', '/C:/Program Files/ClaudeCode/',
+      // Grok Build: its config (MCP servers, `[compat.claude] hooks = false` turns off
+      // the Claude hooks it loads), its own hooks, folder trust, and policy files.
+      // It also loads Cursor hooks from ~/.cursor/hooks.json.
+      h('.grok/config.toml'), h('.grok/hooks/'), h('.grok/trusted_folders.toml'),
+      h('.grok/requirements.toml'), h('.grok/managed_config.toml'), '/etc/grok/', h('.cursor/hooks.json'),
       ...(trustdexRoot ? [trustdexRoot + path.sep] : []),
       ...(policyPath ? [policyPath] : []),
       ...(stateDir ? [stateDir + path.sep] : [])
     ],
     // Project-level files matched by name wherever they are.
-    configNames: [/(^|\/)\.claude\/settings(\.local)?\.json$/i, /(^|\/)\.mcp\.json$/i, /(^|\/)\.claude\/hooks\//i, /(^|\/)\.codex\/config\.toml$/i],
+    configNames: [/(^|\/)\.claude\/settings(\.local)?\.json$/i, /(^|\/)\.mcp\.json$/i, /(^|\/)\.claude\/hooks\//i, /(^|\/)\.codex\/config\.toml$/i,
+      /(^|\/)\.grok\/config\.toml$/i, /(^|\/)\.grok\/hooks\//i, /(^|\/)\.cursor\/hooks\.json$/i],
     secrets: [
       h('.ssh/id_*'), h('.ssh/*.pem'), h('.ssh/*_key'), h('.aws/credentials'), h('.aws/sso/cache/'),
       h('.config/gh/hosts.yml'), h('.npmrc'), h('.yarnrc.yml'), h('.pypirc'), h('.netrc'), h('.git-credentials'),

@@ -167,6 +167,30 @@ PowerShell에서 `trustdex allow-once`를 치려면 실행 파일 폴더를 사�
 }
 ```
 
+## Grok Build
+
+Grok Build도 `~/.claude/settings.json`의 훅을 실행합니다(기본으로 켜져 있는 Claude Code 호환 기능). 그래서 `trustdex init`으로 설치한 훅이 Grok Build 세션도 검사합니다. Grok Build는 도구 이름과 입력 칸 이름이 다릅니다. TrustDex는 각 도구를 같은 일을 하는 Claude Code 도구로 읽고 같은 검사를 합니다.
+
+| Grok Build 도구 | 검사 기준 |
+| --- | --- |
+| `run_terminal_command` | `Bash`. 윈도우에서는 명령이 Git Bash, PowerShell, `cmd.exe` 중 어디서 돌지 모르므로 `PowerShell` 검사도 함께 |
+| `read_file`, `hashline_read` | `Read` |
+| `write` | `Write` |
+| `search_replace` | `Edit` |
+| `hashline_edit` | `MultiEdit` |
+| `grep`, `hashline_grep` | `Grep` |
+| `list_dir` | `Glob` |
+
+TrustDex가 읽을 수 없는 Grok Build 호출은 승인 코드 없이 거부합니다. 모르는 도구, 경로나 명령이 빠진 호출, Grok Build가 훅에 보내기 전에 잘라 낸 입력이 여기에 해당합니다. 새 Grok Build 버전이 같은 매처에 도구를 더하면, TrustDex가 그 도구를 배울 때까지 그 도구는 멈춥니다.
+
+알아 둘 점:
+
+- Grok Build는 항목에 `timeout`이 없으면 훅에 5초를 주고, 시간이 넘거나 훅이 죽으면 호출을 막지 않습니다. `init`이 적는 `timeout`을 그대로 두세요.
+- `~/.grok/config.toml`의 `[compat.claude] hooks = false`는 Grok Build가 이 훅을 읽지 않게 합니다. 이 훅은 에이전트가 Grok Build의 설정, 훅, 폴더 신뢰, 정책 파일(`~/.grok/config.toml`, `~/.grok/hooks/`, `~/.grok/trusted_folders.toml`, `~/.grok/requirements.toml`, `~/.grok/managed_config.toml`, `/etc/grok/`)과 프로젝트의 `.grok/config.toml`, `.grok/hooks/`, 그리고 Grok Build가 함께 읽는 `~/.cursor/hooks.json`을 바꾸는 것을 막습니다. `GROK_HOME`으로 다른 곳에 둔 Grok Build 설정은 포함되지 않으니 `--protect`로 더하세요.
+- 프로젝트의 `.claude/settings.json` 훅은 Grok Build에서 그 폴더를 신뢰한 뒤에만 실행됩니다.
+- 윈도우에서 `init`은 Git Bash용 훅(`"shell": "bash"`)을 적는데, Grok Build는 이 칸을 무시합니다. 믿고 쓰기 전에 Grok Build에서 `/hooks`를 열어 TrustDex 훅이 읽히고 실행되는지 확인하세요.
+- 이 검사는 Grok Build가 문서로 밝힌 훅 입력을 따릅니다. 모든 Grok Build 버전에서 직접 돌려 보지는 않았습니다.
+
 ## 훅을 끄는 설정
 
 어떤 설정 파일이든 `disableAllHooks`를 넣을 수 있습니다. 저장소를 받을 때 함께 오는 프로젝트의 `.claude/settings.json`도 마찬가지입니다. 훅이 꺼지면 이 훅은 아예 실행되지 않으므로, 그 세션은 보호받지 못합니다.
