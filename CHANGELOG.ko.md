@@ -6,6 +6,9 @@
 
 ## 미출시
 
+- `claude-hook`이 Grok Build 세션을 검사합니다. Grok Build는 `~/.claude/settings.json`의 훅을 실행하지만 camelCase 입력(`toolName`, `toolInput`)과 자기 도구 이름을 보냅니다. 그래서 훅은 등록된 Grok Build 호출을 모두 읽을 수 없는 입력으로 보고 거부했고, 실제 검사는 하나도 돌지 않았습니다. 이제 Grok Build 도구를 같은 일을 하는 Claude Code 도구로 읽습니다(`run_terminal_command`는 `Bash`, 윈도우에서는 `PowerShell`도 함께, `read_file`·`hashline_read`는 `Read`, `write`, `search_replace`, `hashline_edit`, `grep`·`hashline_grep`, `list_dir`). 모르는 Grok Build 도구, 경로나 명령이 빠진 호출, 잘린 입력은 여전히 거부합니다. [Grok Build](docs/CLAUDE_HOOK.ko.md#grok-build)를 참고하세요.
+- 에이전트 가드가 Grok Build의 설정, 훅, 폴더 신뢰, 정책 파일(`~/.grok/config.toml`, `~/.grok/hooks/`, `~/.grok/trusted_folders.toml`, `~/.grok/requirements.toml`, `~/.grok/managed_config.toml`, `/etc/grok/`, 프로젝트의 `.grok/config.toml`, `.grok/hooks/`)과 `~/.cursor/hooks.json`을 보호합니다. 이전에는 에이전트가 `~/.grok/config.toml`에 `[compat.claude] hooks = false`를 써서 Grok Build가 TrustDex 훅을 읽지 않게 만들 수 있었습니다.
+
 ## 0.22.8 - 2026-12-04
 
 - `check-install`과 `claude-hook`은 `new-package` 기간보다 오래되어 아직 게시되어 있는 npm 악성 패키지 2개(`grammy-tools@1.36.3`, `lilys-builder@1.0.0`)와 탈취된 릴리스가 있던 기존 npm 패키지 5개(`kiki-agent@0.6.2`, `kiki-agent-lite@0.6.2`, `agentbootup@0.9.0`, `zwplayer-vue2x@1.0.35`/`1.0.36`, `oddsockets-react-native@1.0.0`/`1.0.1`)의 해당 릴리스를 내장 GitHub 악성 패키지 권고로 차단합니다. 이전에는 `grammy-tools@1.36.3`은 `recent-release`(기간 경과 후 ALLOW)로, `lilys-builder@1.0.0`은 `install-scripts`로, 탈취된 릴리스 5개의 버전 고정 설치는 `version-not-found`로 ASK에 그쳤습니다.

@@ -27,6 +27,93 @@ const posixPath = nodePath.posix;
 
 export const HOOK_TOOLS = ['Bash', 'PowerShell', 'Read', 'Grep', 'Glob', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit'];
 
+// Grok Build (github.com/xai-org/grok-build) also runs the hooks in
+// ~/.claude/settings.json, for Claude Code compatibility. Its hook matcher maps
+// the Claude tool names above to its own tools
+// (crates/codegen/xai-grok-tools/src/types/claude_alias.rs), and its stdin uses
+// camelCase keys: `toolName`, `toolInput`, and a top-level `toolInputTruncated`
+// (crates/codegen/xai-grok-pager/docs/user-guide/10-hooks.md). Each Grok tool is
+// checked as the Claude tool with the same effect. Field names come from the
+// tool input structs under crates/codegen/xai-grok-tools/src/implementations/;
+// each entry lists the Grok field names to read, in order.
+const GROK_TOOLS = {
+  // grok_build/bash/mod.rs (BashToolInput)
+  run_terminal_command: { tool: 'Bash', fields: { command: ['command'] }, required: 'command' },
+  // grok_build/read_file/mod.rs (ReadFileInput: `path` is serialized as `target_file`)
+  read_file: { tool: 'Read', fields: { file_path: ['target_file', 'file_path', 'path'] }, required: 'file_path' },
+  // grok_build_hashline/read_file.rs
+  hashline_read: { tool: 'Read', fields: { file_path: ['target_file', 'file_path', 'path'] }, required: 'file_path' },
+  // opencode/write/mod.rs (WriteInput)
+  write: { tool: 'Write', fields: { file_path: ['file_path'], content: ['content'] }, required: 'file_path' },
+  // grok_build/search_replace/mod.rs (SearchReplaceInput)
+  search_replace: {
+    tool: 'Edit',
+    fields: { file_path: ['file_path'], old_string: ['old_string'], new_string: ['new_string'], replace_all: ['replace_all'] },
+    required: 'file_path'
+  },
+  // grok_build_hashline/edit/types.rs (HashlineEditInput: file_path and a list of edits)
+  hashline_edit: { tool: 'MultiEdit', fields: { file_path: ['file_path'], edits: ['edits'] }, required: 'file_path' },
+  // grok_build/grep/mod.rs (GrepSearchInput: path is optional, as in Claude's Grep)
+  grep: { tool: 'Grep', fields: { pattern: ['pattern'], path: ['path'], glob: ['glob'] } },
+  // grok_build_hashline/grep.rs
+  hashline_grep: { tool: 'Grep', fields: { pattern: ['pattern'], path: ['path'], glob: ['glob'] } },
+  // grok_build/list_dir/mod.rs (ListDirInput)
+  list_dir: { tool: 'Glob', fields: { path: ['target_directory', 'path'] }, required: 'path' }
+};
+
+const GROK_PROBLEMS = {
+  'unknown-tool': 'TrustDex does not know this Grok Build tool, so it cannot check what it reads, writes, or runs.',
+  'missing-input': 'The Grok Build tool call has no readable input.',
+  'truncated-input': 'Grok Build cut the tool input short before sending it to the hook, so TrustDex cannot see the whole action.',
+  'missing-field': 'The Grok Build tool call is missing the path or command TrustDex needs to check it.'
+};
+
+// Claude Code input passes through unchanged. Grok Build input becomes the same
+// shape, with a `grok` record of the original tool and of anything that keeps it
+// from being checked. On Windows Grok's terminal tool may run the command in Git
+// Bash, PowerShell, or cmd.exe, so both shell guards are applied there.
+export function normalizeHookInput(input, { platform = process.platform } = {}) {
+  if (!input || typeof input !== 'object' || typeof input.tool_name === 'string' || typeof input.toolName !== 'string') {
+    return input;
+  }
+  const grokTool = input.toolName;
+  const spec = Object.hasOwn(GROK_TOOLS, grokTool) ? GROK_TOOLS[grokTool] : null;
+  const raw = input.toolInput && typeof input.toolInput === 'object' && !Array.isArray(input.toolInput) ? input.toolInput : null;
+  const cwd = typeof input.cwd === 'string' ? input.cwd : typeof input.workspaceRoot === 'string' ? input.workspaceRoot : undefined;
+  const toolInput = {};
+  if (spec && raw) {
+    for (const [field, sources] of Object.entries(spec.fields)) {
+      const source = sources.find((name) => raw[name] !== undefined);
+      if (source !== undefined) toolInput[field] = raw[source];
+    }
+  }
+  let problem = null;
+  if (!spec) problem = 'unknown-tool';
+  else if (!raw) problem = 'missing-input';
+  else if (input.toolInputTruncated !== false && input.toolInputTruncated !== undefined) problem = 'truncated-input';
+  else if (spec.required && (typeof toolInput[spec.required] !== 'string' || !toolInput[spec.required].trim())) problem = 'missing-field';
+  return {
+    tool_name: spec ? spec.tool : 'Grok',
+    tool_input: toolInput,
+    ...(cwd !== undefined ? { cwd } : {}),
+    grok: { tool: grokTool, problem, powershellToo: spec?.tool === 'Bash' && platform === 'win32' }
+  };
+}
+
+function grokDenial(grok) {
+  return {
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'deny',
+      permissionDecisionReason: [
+        `TrustDex stopped this Grok Build action (${Object.hasOwn(GROK_TOOLS, grok.tool) ? grok.tool : 'an unrecognized tool'}) because it could not check it.`,
+        GROK_PROBLEMS[grok.problem],
+        'Do not retry it in another form or work around this check. Tell the user; TrustDex may need an update for this Grok Build version.'
+      ].join('\n')
+    }
+  };
+}
+
 // Package findings that an approval may cover by name for a day: they concern one
 // exact package version, not the command around it.
 const ITEM_SCOPED_SIGNALS = new Set([
@@ -165,6 +252,14 @@ export async function evaluateToolCall(input, options = {}) {
     if (typeof command !== 'string' || !command.trim()) return items;
     items.push(...guardBashCommand(command, paths, { cwd, readScript: options.readScript, allowStartupItems: options.policy?.allowStartupItems }));
     items.push(...(await evaluateInstallCommand(command, options)).items);
+    if (input.grok?.powershellToo) {
+      // Grok Build on Windows: the same command may run in PowerShell instead.
+      const guarded = guardPowerShellCommand(command, paths, { cwd, readScript: options.readScript, allowStartupItems: options.policy?.allowStartupItems });
+      items.push(...guarded.items);
+      for (const external of guarded.externalCommands) {
+        if (external !== command) items.push(...(await evaluateInstallCommand(external, options)).items);
+      }
+    }
   } else if (tool === 'PowerShell') {
     const command = toolInput.command;
     if (typeof command !== 'string' || !command.trim()) return items;
@@ -177,7 +272,15 @@ export async function evaluateToolCall(input, options = {}) {
   } else {
     items.push(...guardFileTool(tool, toolInput, paths, { cwd }));
   }
-  return items;
+  if (!input.grok?.powershellToo) return items;
+  // Both shell guards can report the same package; list each finding once.
+  const seen = new Set();
+  return items.filter((item) => {
+    const key = `${item.name}\0${item.signals.join(',')}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 // A fingerprint per script file the check read: the full-file hash from
@@ -202,10 +305,12 @@ function scriptFingerprints(scriptsRead, fingerprintScript) {
     .sort((a, b) => (a[0] + a[1] < b[0] + b[1] ? -1 : a[0] + a[1] > b[0] + b[1] ? 1 : 0));
 }
 
-export async function claudeHookResponse(input, options = {}) {
+export async function claudeHookResponse(rawInput, options = {}) {
+  const input = normalizeHookInput(rawInput, { platform: options.platform });
   if (!input || typeof input !== 'object' || typeof input.tool_name !== 'string') {
     throw new Error('Invalid hook input.');
   }
+  if (input.grok?.problem) return grokDenial(input.grok);
   // Remember which local script files the check read, so an approval of
   // `bash x.sh` is bound to what x.sh contained when the user approved it.
   const scriptsRead = new Map();
@@ -261,15 +366,24 @@ export async function claudeHookResponse(input, options = {}) {
 // input is denied. A readable call is denied only when it could be risky (a
 // file tool, or a Bash or PowerShell command), so a broken policy file stops
 // risky actions but not unrelated tools.
-export function claudeHookFailure(input = null) {
+export function claudeHookFailure(rawInput = null, options = {}) {
+  let input = null;
+  try {
+    input = normalizeHookInput(rawInput, { platform: options.platform });
+  } catch {
+    input = null;
+  }
+  if (input?.grok?.problem) return grokDenial(input.grok);
   if (input && typeof input === 'object' && typeof input.tool_name === 'string') {
     if (!HOOK_TOOLS.includes(input.tool_name)) return null;
+    const command = String(input.tool_input?.command || '');
+    const bashRisky = /[~/]|\$HOME|security|launchctl|crontab|claude|codex|gemini|grok/i.test(command);
+    const powershellRisky = /[~/\\:]|\$HOME|\$env:|\$profile|claude|codex|gemini|grok|trustdex|schtasks|scheduledtask|invoke-expression|\biex\b|-enc/i.test(command);
     if (input.tool_name === 'Bash' && !mentionsPackageTool(input.tool_input?.command) &&
-        !/[~/]|\$HOME|security|launchctl|crontab|claude|codex|gemini/i.test(String(input.tool_input?.command || ''))) {
+        !bashRisky && !(input.grok?.powershellToo && powershellRisky)) {
       return null;
     }
-    if (input.tool_name === 'PowerShell' && !mentionsPackageTool(input.tool_input?.command) &&
-        !/[~/\\:]|\$HOME|\$env:|\$profile|claude|codex|gemini|trustdex|schtasks|scheduledtask|invoke-expression|\biex\b|-enc/i.test(String(input.tool_input?.command || ''))) {
+    if (input.tool_name === 'PowerShell' && !mentionsPackageTool(input.tool_input?.command) && !powershellRisky) {
       return null;
     }
   }
