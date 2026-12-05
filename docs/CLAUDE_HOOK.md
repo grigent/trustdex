@@ -167,6 +167,30 @@ To type `trustdex allow-once` from PowerShell, add the wrapper folder to your us
 }
 ```
 
+## Grok Build
+
+Grok Build also runs the hooks in `~/.claude/settings.json` (its Claude Code compatibility, on by default), so the hook that `trustdex init` installs checks Grok Build sessions too. Grok Build sends its own tool and field names. TrustDex reads each tool as the Claude Code tool with the same effect and applies the same checks:
+
+| Grok Build tool | Checked as |
+| --- | --- |
+| `run_terminal_command` | `Bash`; on Windows also `PowerShell`, because the command may run in Git Bash, PowerShell, or `cmd.exe` |
+| `read_file`, `hashline_read` | `Read` |
+| `write` | `Write` |
+| `search_replace` | `Edit` |
+| `hashline_edit` | `MultiEdit` |
+| `grep`, `hashline_grep` | `Grep` |
+| `list_dir` | `Glob` |
+
+A Grok Build call that TrustDex cannot read is denied, without an approval code: a tool it does not know, a missing path or command, or input that Grok Build cut short before sending it. If a newer Grok Build release adds a tool under the same matcher, that tool stops until TrustDex learns it.
+
+Good to know:
+
+- Grok Build gives a hook 5 seconds unless the entry sets `timeout`, and a hook that times out or crashes does not block the call. Keep the `timeout` that `init` writes.
+- `[compat.claude] hooks = false` in `~/.grok/config.toml` stops Grok Build from loading this hook. The hook stops agents from changing Grok Build's settings, hooks, folder trust, and policy files (`~/.grok/config.toml`, `~/.grok/hooks/`, `~/.grok/trusted_folders.toml`, `~/.grok/requirements.toml`, `~/.grok/managed_config.toml`, `/etc/grok/`), a project's `.grok/config.toml` and `.grok/hooks/`, and `~/.cursor/hooks.json`, which Grok Build also loads. Grok Build settings kept elsewhere through `GROK_HOME` are not covered; add them with `--protect`.
+- A project's `.claude/settings.json` hooks run in Grok Build only after you trust the folder there.
+- On Windows, `init` writes the hook for Git Bash (`"shell": "bash"`), a field Grok Build ignores. Open `/hooks` in Grok Build and check that the TrustDex hook loads and runs before you rely on it.
+- These checks follow the hook input that Grok Build documents. They have not been run against every Grok Build release.
+
 ## Settings that switch hooks off
 
 Any settings file, including a project's `.claude/settings.json` that arrives with a cloned repository, can contain `disableAllHooks`. When hooks are disabled, this hook does not run at all, so it cannot protect that session.
