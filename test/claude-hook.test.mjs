@@ -239,7 +239,7 @@ test('credential stores cannot be read or copied, but their existence can be che
     assert.deepEqual(bash(command), [], command);
   }
   assert.deepEqual(file('Read', '/Users/tester/.ssh/id_ed25519'), ['secret-access']);
-  assert.deepEqual(file('Read', '~/.codex-business/auth.json'), ['secret-access']);
+  assert.deepEqual(file('Read', '~/.codex-work/auth.json'), ['secret-access']);
   assert.deepEqual(file('Read', '/Users/tester/.ssh/config'), []);
 });
 
@@ -250,7 +250,7 @@ test('AI coding agents launched without guardrails are blocked', () => {
     'npx @anthropic-ai/claude-code --dangerously-skip-permissions',
     'codex exec --dangerously-bypass-approvals-and-sandbox x',
     'codex exec -s danger-full-access x',
-    'codex-business exec --yolo x',
+    'codex-work exec --yolo x',
     'codex exec -c approval_policy=never x',
     'gemini -y -p x',
     'gemini --approval-mode yolo',
@@ -261,7 +261,7 @@ test('AI coding agents launched without guardrails are blocked', () => {
   ]) {
     assert.ok(bash(command).includes('agent-permission-bypass'), command);
   }
-  for (const command of ['claude -p "hi"', 'codex-business exec -s read-only -o out.txt x', 'gemini -p x', 'codex exec --full-auto x']) {
+  for (const command of ['claude -p "hi"', 'codex-work exec -s read-only -o out.txt x', 'gemini -p x', 'codex exec --full-auto x']) {
     assert.deepEqual(bash(command), [], command);
   }
 });
