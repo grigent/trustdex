@@ -6,6 +6,9 @@
 
 ## Unreleased
 
+- `claude-hook` now checks Grok Build sessions. Grok Build runs the hooks in `~/.claude/settings.json` but sends camelCase input (`toolName`, `toolInput`) and its own tool names, so the hook denied every Grok Build call it was registered for as unreadable input, and none of the real checks ran. Grok Build tools are now read as the Claude Code tool with the same effect (`run_terminal_command` as `Bash`, and on Windows also as `PowerShell`; `read_file`/`hashline_read` as `Read`; `write`; `search_replace`; `hashline_edit`; `grep`/`hashline_grep`; `list_dir`). Unknown Grok Build tools, missing paths or commands, and truncated input are still denied. See [Grok Build](docs/CLAUDE_HOOK.md#grok-build).
+- The agent guard now protects Grok Build's settings, hooks, folder trust, and policy files (`~/.grok/config.toml`, `~/.grok/hooks/`, `~/.grok/trusted_folders.toml`, `~/.grok/requirements.toml`, `~/.grok/managed_config.toml`, `/etc/grok/`, and a project's `.grok/config.toml` and `.grok/hooks/`) and `~/.cursor/hooks.json`. Before, an agent could write `[compat.claude] hooks = false` to `~/.grok/config.toml` to stop Grok Build from loading the TrustDex hook.
+
 ## 0.22.8 - 2026-12-04
 
 - `check-install` and `claude-hook` now block the affected releases of two still-published npm malware packages older than the `new-package` window (`grammy-tools@1.36.3`, `lilys-builder@1.0.0`) and five established npm packages with hijacked releases (`kiki-agent@0.6.2`, `kiki-agent-lite@0.6.2`, `agentbootup@0.9.0`, `zwplayer-vue2x@1.0.35`/`1.0.36`, and `oddsockets-react-native@1.0.0`/`1.0.1`) using bundled GitHub malware advisories. Before, `grammy-tools@1.36.3` was only ASK (`recent-release`, falling to ALLOW after the release window), `lilys-builder@1.0.0` was only ASK (`install-scripts`), and pinned installs of the five hijacked releases were only ASK (`version-not-found`).
