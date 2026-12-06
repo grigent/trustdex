@@ -1,7 +1,7 @@
 {
   "name": "trustdex",
-  "version": "0.22.9",
-  "description": "Guardrails for Claude Code and other AI coding agents: stops risky package installs, secret reads, agent-settings tampering and startup items before they run. Also gates MCP servers, skills and plugins.",
+  "version": "0.22.10",
+  "description": "Guardrails for Claude Code, Grok Build and other AI coding agents: stops risky package installs, secret reads, agent-settings tampering and startup items before they run. Also gates MCP servers, skills and plugins.",
   "type": "module",
   "bin": {
     "trustdex": "bin/trustdex.mjs"
@@ -26,6 +26,7 @@
     "provenance",
     "claude-code",
     "claude-code-hooks",
+    "grok-build",
     "claude",
     "anthropic",
     "coding-agent",
