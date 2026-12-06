@@ -86,6 +86,7 @@ TrustDex는 초기 단계입니다. 이 로드맵은 방향을 공유하며 릴�
   `oddsockets-react-native`의 탈취된 릴리스를 추가합니다.
 - TrustDex 0.22.9는 Claude Code 훅으로 Grok Build 세션도 검사하고, Grok Build의
   설정, 훅, 폴더 신뢰 파일을 에이전트가 고치지 못하게 보호합니다.
+- TrustDex 0.22.10은 npm 패키지 설명과 키워드에 Grok Build를 넣습니다.
 
 ## 현재: 경계 강화
 
