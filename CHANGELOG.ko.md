@@ -6,6 +6,10 @@
 
 ## 미출시
 
+## 0.22.10 - 2026-12-06
+
+- npm 패키지 설명과 키워드에 Grok Build를 넣었습니다. `claude-hook`은 0.22.9부터 Grok Build를 지원합니다. 동작 변경은 없습니다.
+
 ## 0.22.9 - 2026-12-06
 
 - `claude-hook`이 Grok Build 세션을 검사합니다. Grok Build는 `~/.claude/settings.json`의 훅을 실행하지만 camelCase 입력(`toolName`, `toolInput`)과 자기 도구 이름을 보냅니다. 그래서 훅은 등록된 Grok Build 호출을 모두 읽을 수 없는 입력으로 보고 거부했고, 실제 검사는 하나도 돌지 않았습니다. 이제 Grok Build 도구를 같은 일을 하는 Claude Code 도구로 읽습니다(`run_terminal_command`는 `Bash`, 윈도우에서는 `PowerShell`도 함께, `read_file`·`hashline_read`는 `Read`, `write`, `search_replace`, `hashline_edit`, `grep`·`hashline_grep`, `list_dir`). 모르는 Grok Build 도구, 경로나 명령이 빠진 호출, 잘린 입력은 여전히 거부합니다. [Grok Build](docs/CLAUDE_HOOK.ko.md#grok-build)를 참고하세요.
