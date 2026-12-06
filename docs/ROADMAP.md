@@ -88,6 +88,7 @@ TrustDex is early-stage. This roadmap communicates direction and is not a releas
   `agentbootup`, `zwplayer-vue2x`, and `oddsockets-react-native`.
 - TrustDex 0.22.9 checks Grok Build sessions with the Claude Code hook and protects
   Grok Build settings, hooks, and folder trust files from agent edits.
+- TrustDex 0.22.10 names Grok Build in the npm package description and keywords.
 
 ## Now: harden the boundary
 

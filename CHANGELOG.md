@@ -6,6 +6,10 @@
 
 ## Unreleased
 
+## 0.22.10 - 2026-12-06
+
+- The npm package description and keywords now name Grok Build, which `claude-hook` supports since 0.22.9. No behavior change.
+
 ## 0.22.9 - 2026-12-06
 
 - `claude-hook` now checks Grok Build sessions. Grok Build runs the hooks in `~/.claude/settings.json` but sends camelCase input (`toolName`, `toolInput`) and its own tool names, so the hook denied every Grok Build call it was registered for as unreadable input, and none of the real checks ran. Grok Build tools are now read as the Claude Code tool with the same effect (`run_terminal_command` as `Bash`, and on Windows also as `PowerShell`; `read_file`/`hashline_read` as `Read`; `write`; `search_replace`; `hashline_edit`; `grep`/`hashline_grep`; `list_dir`). Unknown Grok Build tools, missing paths or commands, and truncated input are still denied. See [Grok Build](docs/CLAUDE_HOOK.md#grok-build).
