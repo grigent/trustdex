@@ -18,7 +18,7 @@ import { evaluateInstallCommand, overallAction } from './install-check.mjs';
 import crypto from 'node:crypto';
 import nodePath from 'node:path';
 
-import { guardBashCommand, guardFileTool, guardPaths, toPosix } from './agent-guard.mjs';
+import { guardBashCommand, guardFileTool, guardPaths, signalItem, toPosix } from './agent-guard.mjs';
 import { actionDigest } from './approvals.mjs';
 import { mentionsPackageTool } from './install-command.mjs';
 import { guardPowerShellCommand } from './powershell-guard.mjs';
@@ -26,6 +26,17 @@ import { guardPowerShellCommand } from './powershell-guard.mjs';
 const posixPath = nodePath.posix;
 
 export const HOOK_TOOLS = ['Bash', 'PowerShell', 'Read', 'Grep', 'Glob', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit'];
+
+// MCP tools that add an emoji reaction in Slack. The Slack approver records an
+// approval when the owner's account reacts with ✅; an agent holding a Slack
+// connection that acts as the owner could otherwise approve its own stopped
+// action. Matched by name: mcp__<server with "slack">__<tool that adds a reaction>.
+export function isSlackReactionTool(toolName) {
+  const match = /^mcp__(.+?)__(.+)$/i.exec(String(toolName || ''));
+  if (!match || !/slack/i.test(match[1] + match[2])) return false;
+  const tool = match[2];
+  return /react/i.test(tool) && !/(?:^|_)(?:get|list|read|search|remove|delete)(?:_|$)/i.test(tool);
+}
 
 // Grok Build (github.com/xai-org/grok-build) also runs the hooks in
 // ~/.claude/settings.json, for Claude Code compatibility. Its hook matcher maps
@@ -269,6 +280,8 @@ export async function evaluateToolCall(input, options = {}) {
     for (const external of guarded.externalCommands) {
       items.push(...(await evaluateInstallCommand(external, options)).items);
     }
+  } else if (isSlackReactionTool(tool)) {
+    items.push(signalItem('mcp:slack-reaction', 'guard-tamper', 'Adds a reaction in Slack as the user; a ✅ there can approve an action TrustDex stopped. Reactions to approve are for the person only.'));
   } else {
     items.push(...guardFileTool(tool, toolInput, paths, { cwd }));
   }
@@ -375,7 +388,7 @@ export function claudeHookFailure(rawInput = null, options = {}) {
   }
   if (input?.grok?.problem) return grokDenial(input.grok);
   if (input && typeof input === 'object' && typeof input.tool_name === 'string') {
-    if (!HOOK_TOOLS.includes(input.tool_name)) return null;
+    if (!HOOK_TOOLS.includes(input.tool_name) && !isSlackReactionTool(input.tool_name)) return null;
     const command = String(input.tool_input?.command || '');
     const bashRisky = /[~/]|\$HOME|security|launchctl|crontab|claude|codex|gemini|grok/i.test(command);
     const powershellRisky = /[~/\\:]|\$HOME|\$env:|\$profile|claude|codex|gemini|grok|trustdex|schtasks|scheduledtask|invoke-expression|\biex\b|-enc/i.test(command);

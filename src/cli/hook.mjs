@@ -14,6 +14,13 @@ import { TRUSTDEX_ROOT, readJson, getFlag, getFlags, hasFlag, label, setInspectE
 
 export const MAX_HOOK_INPUT_BYTES = 1024 * 1024;
 
+// Environment variables that AI coding agents set in the shells they run commands in.
+export const AGENT_SHELL_VARIABLES = ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CODEX_SANDBOX', 'GEMINI_CLI'];
+
+export function agentShellVariable(env) {
+  return AGENT_SHELL_VARIABLES.find((name) => typeof env[name] === 'string' && env[name] !== '') || null;
+}
+
 export async function readStdin(limit) {
   const chunks = [];
   let size = 0;
@@ -203,6 +210,13 @@ export async function allowOnceCommand(args) {
   // Approval must come from a person. Agent shells are not interactive terminals.
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     throw new Error('allow-once must be run by a person in an interactive terminal.');
+  }
+  // A terminal can be faked (script, expect, a pty library), so also refuse inside a
+  // shell that an AI coding agent started. This is a speed bump, not a proof: the
+  // hook separately stops agent commands that mention allow-once.
+  const agentShell = agentShellVariable(process.env);
+  if (agentShell) {
+    throw new Error(`allow-once must be run by a person in their own terminal app, not in a shell an AI agent started (${agentShell} is set).`);
   }
   const entry = store.findPending(code);
   if (!entry) throw new Error('No waiting action has this code (it may have expired after an hour).');
