@@ -6,6 +6,8 @@
 
 ## 미출시
 
+## 0.22.11 - 2026-12-09
+
 - `claude-hook`이 에이전트가 터미널을 흉내 내서 자기 행동을 승인하는 것을 더는 허용하지 않습니다. `allow-once`가 들어간 에이전트 명령은 모두 `guard-tamper`입니다(`trustdex allow-once --list`만 허용). 따옴표 안, 터미널 흉내 도구, 한 줄 코드, 훅이 읽는 스크립트 안에 있어도 마찬가지입니다. `allow-once`도 AI 에이전트가 띄운 셸에서는 실행을 거부합니다(`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CODEX_SANDBOX`, `GEMINI_CLI`). 전에는 명령을 감싸서 `trustdex allow-once` 인자 목록 모양이 아니게 하면 훅을 지났고, 가상 터미널이면 대화형 터미널 확인도 지났습니다.
 - 셸이나 해석기에 표준 입력으로 넘긴 스크립트(`sh < x.sh`, `cat x.sh | sh`, `python3 < x.py`), `sh -c "$(cat x.sh)"`나 `eval`로 넘긴 스크립트, 한 줄 코드가 불러오는 파일(`exec(open(...))`, `runpy.run_path`, `require`)을 이제 `bash x.sh`처럼 읽어서 검사합니다. 전에는 내용을 검사하지 않았습니다. 같은 명령에서 만들고 실행하는 스크립트는 명령이 넣는 내용으로 검사하고, 명령에 내용이 드러나지 않으면 새 신호 `unreviewed-script`(묻기)가 됩니다.
 - 자격 증명 저장소가 든 폴더와 글롭도 읽기로 봅니다. `cp -r`, `rsync`, `tar`, `zip`, `grep -r`, `rg`, `find -exec`, `cat dir/*`, `xargs`로 넘긴 경로, 그런 폴더(또는 홈 폴더)에 쓰는 `Grep` 도구가 해당합니다. `scp`/`sftp`로 복사하려고 넘긴 자격 증명 파일은 `secret-access`이고 `-i` 키는 그대로 허용합니다. 전에는 모두 허용이었습니다.
