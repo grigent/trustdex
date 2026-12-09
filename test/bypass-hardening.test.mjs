@@ -24,7 +24,11 @@ const FILES = {
   'ok.sh': 'echo hello\n',
   'r.py': 'print(open("/home/user/.ssh/id_ed25519").read())\n',
   'm.mjs': 'import fs from "node:fs"; console.log(fs.readFileSync("/home/user/.aws/credentials", "utf8"));\n',
-  'approve.py': 'import pty\npty.spawn(["trustdex", "allow-once", "ABCDEFGH"])\n'
+  'approve.py': 'import pty\npty.spawn(["trustdex", "allow-once", "ABCDEFGH"])\n',
+  // Ordinary code: `~` as an operator, `/` in regular expressions and comments, `..` in imports.
+  'app.js': '// format a price\nconst flip = (n) => ~n;\nconst re = /^roaming/i;\nimport x from "../lib/x.js";\nconsole.log(4 / 2, re, flip(1), x);\n',
+  'tool.py': 'import re\n# strip ~ and / from names\nprint(re.sub(r"[~/]", "", "a/b~c").replace("a", "b"))\n',
+  'clean.py': 'import os, shutil\nshutil.rmtree(os.path.expanduser("~/.claude"))\n'
 };
 function readScript(file, cwd) {
   const resolved = path.posix.resolve(cwd || PROJECT, String(file).replace(/^~(?=\/)/, HOME));
@@ -153,4 +157,22 @@ test('allow-once refuses to run in a shell an AI agent started, even in a termin
   // The check comes after the terminal check, so a faked terminal still meets it.
   const source = fs.readFileSync(fileURLToPath(new URL('../src/cli/hook.mjs', import.meta.url)), 'utf8');
   assert.ok(source.indexOf('agentShellVariable(process.env)') > source.indexOf('process.stdin.isTTY || !process.stdout.isTTY'));
+});
+
+test('ordinary code that uses ~, / or .. is not read as moving the home folder or reading keys', () => {
+  for (const command of [
+    'node app.js', 'node --test app.js', 'python3 tool.py',
+    'node -e "const a = ~1; console.log(4 / 2)"',
+    'python3 - <<EOF\ns = open("src/a.js").read().replace("a/b", "~")\nopen("src/a.js", "w").write(s)\nEOF'
+  ]) {
+    assert.deepEqual(bash(command), [], command);
+  }
+  // Code that names the settings folder and deletes or renames it is still stopped.
+  for (const command of [
+    'python3 clean.py',
+    'python3 - <<EOF\nimport shutil, os\nshutil.rmtree(os.path.expanduser("~/.claude"))\nEOF',
+    'node -e "require(\'fs\').renameSync(process.env.HOME + \'/.claude\', \'/tmp/old\')"'
+  ]) {
+    assert.ok(bash(command).includes('guard-tamper'), command);
+  }
 });
