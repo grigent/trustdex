@@ -24,7 +24,7 @@ A reaction can be added by anything that acts as you: a Slack connector, a brows
 | `reaction+code` | ✅ | phone code in Slack |
 | `code` | phone code in Slack | phone code in Slack |
 
-With a code, the message asks you to reply **in its thread** with the 6 digits (`123456` or `123 456`). ❌ still refuses, and ✅ approves nothing.
+With a code, send the 6 digits (`123456` or `123 456`) **in the DM**. When only one request is waiting for a code, a code sent straight to the DM answers it; when several are waiting, reply in the thread of the one you mean (the approver asks). ❌ still refuses, and ✅ approves nothing.
 
 - Only replies from the owner, not edited, and at most 2 minutes old count. Each code is accepted once: replies are checked oldest first across all threads, so a code copied into another thread is refused.
 - Three wrong codes refuse that action; ten in an hour stop all code approvals for the hour.

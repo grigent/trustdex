@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- The Slack approver now takes a phone code sent straight to the DM, without a thread reply, when only one request is waiting for a code. With several waiting, it asks for a reply in the right thread. Codes stay single-use, owner-only and at most 2 minutes old.
+
 ## 0.23.2 - 2026-12-09
 
 - Fixed: an install policy written on Windows could not be read when `secretPaths` used a Windows path (`C:\...`) or the file started with a byte order mark (Windows PowerShell 5.1 writes one). The hook then failed closed and stopped nearly every command. Windows drive paths are now accepted, and a leading byte order mark is ignored in JSON inputs and the Slack approver config.

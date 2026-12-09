@@ -32,6 +32,7 @@ function fakeSlack() {
   const calls = [];
   const reactions = new Map();
   const replies = new Map();
+  const dm = [];
   let ts = 1000;
   return {
     calls,
@@ -39,6 +40,9 @@ function fakeSlack() {
       const list = reactions.get(messageTs) || [];
       list.push({ name, users: [user] });
       reactions.set(messageTs, list);
+    },
+    direct(message) {
+      dm.push(message);
     },
     reply(threadTs, message) {
       replies.set(threadTs, [...(replies.get(threadTs) || []), message]);
@@ -50,6 +54,7 @@ function fakeSlack() {
       if (method === 'chat.postMessage') return { ok: true, ts: `${(ts += 1)}.000100` };
       if (method === 'reactions.get') return { ok: true, message: { reactions: reactions.get(params.timestamp) || [] } };
       if (method === 'conversations.replies') return { ok: true, messages: [{ ts: params.ts, user: 'U0BOT00001' }, ...(replies.get(params.ts) || [])] };
+      if (method === 'conversations.history') return { ok: true, messages: dm.filter((m) => Number(m.ts) >= Number(params.oldest)).reverse() };
       return { ok: true };
     }
   };
@@ -255,4 +260,31 @@ test('on Windows, shell commands that name a credential file by drive letter are
     assert.ok(kinds.includes('secret-access'), command);
   }
   assert.deepEqual(guardBashCommand('cat C:/Users/me/notes.txt', paths, { cwd: 'D:\\work', home, platform: 'win32' }), []);
+});
+
+test('a code sent straight to the DM answers the one waiting request; with several, it asks which', async (t) => {
+  const { store, slack, approver, clock } = await setup(t);
+  store.recordPending('d1', TAMPER);
+  await approver.tick();
+  slack.direct(codeReply(clock, 10, { user: 'U0STRANGER1' }));
+  slack.direct({ ...codeReply(clock, 11), thread_ts: '1001.000100' }); // a thread reply is read from the thread, not here
+  clock.now = START + 12_000;
+  await approver.tick();
+  assert.equal(store.consume('d1'), false);
+  slack.direct(codeReply(clock, 20));
+  clock.now = START + 22_000;
+  await approver.tick();
+  assert.equal(store.consume('d1'), true, 'the DM code approved the only waiting request');
+
+  store.recordPending('d2', TAMPER);
+  store.recordPending('d3', TAMPER);
+  await approver.tick();
+  slack.direct(codeReply(clock, 70));
+  clock.now = START + 72_000;
+  await approver.tick();
+  assert.equal(store.consume('d2'), false);
+  assert.equal(store.consume('d3'), false);
+  assert.ok(slack.calls.some((c) => c.method === 'chat.postMessage' && !c.thread_ts && /여러 개예요/.test(c.text)));
+  await approver.tick();
+  assert.equal(slack.calls.filter((c) => /여러 개예요/.test(c.text || '')).length, 1, 'asked once per message');
 });
