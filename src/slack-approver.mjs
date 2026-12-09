@@ -191,6 +191,40 @@ export function matchTotp(secret, code, timeMs) {
   return null;
 }
 
+// Phone codes used to approve in a terminal (`trustdex allow-once`). Kept next to the
+// Slack approver state so that a code is accepted once, in Slack or in a terminal.
+const TERMINAL_CODE_FILE = 'terminal-code.json';
+export const TERMINAL_CODE_FAILURES_PER_HOUR = 5;
+
+export function readTerminalCodeState(stateDir) {
+  try {
+    const data = JSON.parse(fs.readFileSync(path.join(stateDir, TERMINAL_CODE_FILE), 'utf8'));
+    return {
+      lastCodeStep: Number(data.lastCodeStep) || 0,
+      failures: Array.isArray(data.failures) ? data.failures.filter((time) => Number.isFinite(time)) : []
+    };
+  } catch (error) {
+    if (error.code === 'ENOENT') return { lastCodeStep: 0, failures: [] };
+    // A damaged file must not reopen used codes or clear failures.
+    return { lastCodeStep: Number.MAX_SAFE_INTEGER, failures: [] };
+  }
+}
+
+export function writeTerminalCodeState(stateDir, state) {
+  writeState(path.join(stateDir, TERMINAL_CODE_FILE), state);
+}
+
+// The latest phone-code time step used anywhere, so the same code is not used twice.
+export function lastUsedCodeStep(stateDir) {
+  let slack = 0;
+  try {
+    slack = readState(path.join(stateDir, STATE_FILE)).lastCodeStep;
+  } catch {
+    slack = Number.MAX_SAFE_INTEGER;
+  }
+  return Math.max(slack, readTerminalCodeState(stateDir).lastCodeStep);
+}
+
 export function readCodeSecret(file) {
   const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
   try {
@@ -433,7 +467,7 @@ export function createSlackApprover({ store, slack, config, stateDir, codeSecret
           continue;
         }
         const step = state.codeFailures.length >= CODE_FAILURES_PER_HOUR ? null : matchTotp(codeSecret, reply.digits, sentAt);
-        if (step === null || step <= state.lastCodeStep) {
+        if (step === null || step <= Math.max(state.lastCodeStep, readTerminalCodeState(stateDir).lastCodeStep)) {
           record.failures += 1;
           state.codeFailures.push(now());
           log(`wrong code for ${code}`);

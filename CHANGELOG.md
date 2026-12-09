@@ -6,6 +6,11 @@
 
 ## Unreleased
 
+- Terminal approvals need the phone code once phone codes are set up: `trustdex allow-once` asks for the current 6-digit authenticator code instead of `yes`. A code is accepted once across the terminal and Slack, and repeated wrong codes lock terminal approvals for an hour.
+- The hook now checks every MCP tool, not only Slack ones: command fields are checked like Bash commands and local paths like file-tool paths, without reporting tool names or values. Run `trustdex init` again to update the hook matcher.
+- Code that a command line pipes, decodes, downloads, or substitutes into a shell or interpreter is read when the line shows it, and held for review (`unreviewed-script`, ASK) when it does not. Code that opens a pseudo-terminal is held for review too.
+- Copies and archive extraction into a folder that holds agent settings, TrustDex, startup items, or credential stores are checked like writes to those files. A plain copy into the home folder is no longer reported as reading credentials.
+
 ## 0.23.3 - 2026-12-09
 
 - The Slack approver now takes a phone code sent straight to the DM, without a thread reply, when only one request is waiting for a code. With several waiting, it asks for a reply in the right thread. Codes stay single-use, owner-only and at most 2 minutes old.

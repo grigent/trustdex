@@ -47,7 +47,7 @@ The following stay allowed:
 - SSH tools that use a key without revealing it (`ssh -i`, `scp -i`)
 - ordinary project edits
 
-The hook covers `Bash`, `PowerShell`, `Read`, `Grep`, `Glob`, `Write`, `Edit`, `MultiEdit`, and `NotebookEdit`, plus Slack MCP tools (`mcp__.*[Ss]lack.*`): a Slack tool that adds a reaction is `guard-tamper`, because a ✅ from your account approves a stopped action in the [Slack approver](SLACK_APPROVER.md). Other Slack tools pass through silently. Other MCP tools are not checked; an MCP server that can read files or run commands is outside what the hook sees.
+The hook covers `Bash`, `PowerShell`, `Read`, `Grep`, `Glob`, `Write`, `Edit`, `MultiEdit`, and `NotebookEdit`, plus every MCP tool (`mcp__.*`). A Slack tool that adds a reaction, or posts a 6-digit number, is `guard-tamper`, because a ✅ or a phone code from your account approves a stopped action in the [Slack approver](SLACK_APPROVER.md). For any MCP tool, a field named like a command (`command`, `cmd`, `script`, ...) is checked like a Bash command, and a string that looks like a local path is checked like a file-tool path: a tool whose name only reads (`read_file`, `list_directory`, `search`, ...) may read agent settings, while any other tool is treated as one that may write. MCP tool names, field names, and values are not reported. Installs from before this change only check Slack MCP tools; run `trustdex init` again to update the matcher.
 
 Folders and globs count like the files in them: copying, archiving, syncing, or recursively searching a folder that holds a credential store (`cp -r ~/.ssh`, `tar ~/.aws`, `grep -r ~/.ssh`, `cat ~/.ssh/*`, the `Grep` tool on such a folder or on the home folder) is `secret-access`, and moving or deleting a folder that holds agent settings or TrustDex (`mv ~/.claude ...`, `rm -rf .claude`) is `guard-tamper`. A credential file given to `scp` or `sftp` to copy is `secret-access`; only `-i` keys are exempt.
 
@@ -77,12 +77,12 @@ If the user understands it and still wants it, they type this in their own termi
 Running `trustdex allow-once K7M2QX9P` works like this:
 
 1. It shows what was stopped and why.
-2. It asks the person to type `yes`.
+2. It asks the person to type `yes`, or, once [phone codes](SLACK_APPROVER.md) are set up (`~/.config/trustdex/slack-approver-code` exists), the current 6-digit code from their authenticator app. A code is accepted once, in a terminal or in Slack, and five wrong codes in an hour lock terminal approvals for the rest of that hour.
 3. It records a one-time approval.
 
 The approval is bound to the SHA-256 digest of that exact tool call: for Bash, the directory the command effectively starts in plus the command after any leading `cd` (Claude Code may drop a leading `cd` to the current directory), plus a SHA-256 of every local script file the command runs that the hook reads (`bash x.sh`, `python3 x.py`, `source x`, `./x.sh`, of any size), so changing the script after approval makes it a different action; for file tools, the same file and content. It expires after an hour and is used up by the first matching call. Codes also expire after an hour.
 
-An agent cannot approve its own action: the hook stops any agent command that mentions `allow-once` (other than `trustdex allow-once --list`), also when it is wrapped in a terminal emulator, quoted, or written into a script, and `allow-once` itself refuses to run in a shell started by an AI agent (it checks `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CODEX_SANDBOX`, and `GEMINI_CLI`). Both are static checks that make self-approval hard, not impossible; run agents with least privilege as well.
+An agent cannot approve its own action: the hook stops any agent command that mentions `allow-once` (other than `trustdex allow-once --list`), also when it is wrapped in a terminal emulator, quoted, or written into a script, and `allow-once` itself refuses to run in a shell started by an AI agent (it checks `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CODEX_SANDBOX`, and `GEMINI_CLI`). Both are static checks that make self-approval hard, not impossible. The phone code is what an agent cannot produce, so set it up even if you do not use Slack. Code the agent runs still runs as you and could read the key file, so run agents with least privilege (and Claude Code's sandbox) as well.
 
 `allow-once` and `slack-approver --setup-code` print in Korean when `TRUSTDEX_LANG=ko` is set or the system locale is Korean (`TRUSTDEX_LANG=en` forces English). The hook's messages to the agent stay in English.
 
@@ -122,7 +122,7 @@ On macOS, Linux, and Windows, `npx trustdex@<version> init` does the steps below
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|PowerShell|Read|Grep|Glob|Write|Edit|MultiEdit|NotebookEdit|mcp__.*[Ss]lack.*",
+        "matcher": "Bash|PowerShell|Read|Grep|Glob|Write|Edit|MultiEdit|NotebookEdit|mcp__.*",
         "hooks": [
           {
             "type": "command",
@@ -164,7 +164,7 @@ To type `trustdex allow-once` from PowerShell, add the wrapper folder to your us
 
 ```json
 {
-  "matcher": "Bash|PowerShell|Read|Grep|Glob|Write|Edit|MultiEdit|NotebookEdit|mcp__.*[Ss]lack.*",
+  "matcher": "Bash|PowerShell|Read|Grep|Glob|Write|Edit|MultiEdit|NotebookEdit|mcp__.*",
   "hooks": [
     {
       "type": "command",

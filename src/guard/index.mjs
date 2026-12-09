@@ -4,10 +4,10 @@ import os from 'node:os';
 import nodePath from 'node:path';
 
 import { CommandParseError, splitHeredocs } from '../install-command.mjs';
-import { REMOVAL_CODE_RE, folderConfigName, folderConfigReach, folderSecretReach, holdsProtected, movesOrDeletes } from './bulk.mjs';
+import { REMOVAL_CODE_RE, copyDestinations, folderConfigName, folderConfigReach, folderSecretReach, holdsProtected, movesOrDeletes } from './bulk.mjs';
 import { startsAgentWithoutGuardrails } from './agent-bypass.mjs';
 import { EXISTENCE_PROGRAMS, READ_ONLY_PROGRAMS, SCRIPT_INTERPRETERS, SHELLS, inputRedirectionSources, isRedirection, pathCandidates, programName, redirectionTargets, stripWrappers } from './command-words.mjs';
-import { collectCommands, scriptFileCommands } from './commands.mjs';
+import { PTY_CODE_RE, PTY_MARKER, collectCommands, scriptFileCommands } from './commands.mjs';
 import { AGENT_CONFIG_CLIS, launchctlStartAllowed } from './config-and-startup.mjs';
 import { canonicalGuardPath, classifyPath, expandHome, toPosix } from './paths.mjs';
 import { commandIsReadOnly } from './read-only.mjs';
@@ -59,7 +59,8 @@ export function guardBashCommand(command, paths, options = {}) {
   try {
     commands = collectCommands(text);
     const heredocBodies = splitHeredocs(text).bodies;
-    commands.push(...scriptFileCommands(commands, { ...options, heredocBodies, unreadScripts }));
+    const processSubstitutions = [...text.matchAll(/[<>]\(([^()]*)\)/g)].map((match) => match[1]);
+    commands.push(...scriptFileCommands(commands, { ...options, heredocBodies, unreadScripts, processSubstitutions }));
   } catch (error) {
     if (!(error instanceof CommandParseError)) throw error;
     const lower = text.toLowerCase();
@@ -90,7 +91,7 @@ export function guardBashCommand(command, paths, options = {}) {
   }
 
   if (unreadScripts.length) {
-    add('command:unreviewed-script', 'unreviewed-script', 'Creates a script and runs it in the same command, so its content cannot be checked first. Write the script in one step and run it in the next.');
+    add('command:unreviewed-script', 'unreviewed-script', 'Runs code that this command creates, downloads, decodes, or pipes in, so its content cannot be checked first. Save it to a file in one step and run that file in the next.');
   }
 
   // Approving a stopped action is for a person in their own terminal. A command
@@ -109,6 +110,16 @@ export function guardBashCommand(command, paths, options = {}) {
     const program = programName(stripWrappers(words)[0] || '');
     if (READ_ONLY_PROGRAMS.has(program) && !runsCode && !words.some((word) => /\btrustdex\b/i.test(word))) continue;
     add('command:trustdex-approve', 'guard-tamper', 'Approvals must be given by a person in their own terminal, not by the agent.');
+  }
+
+  // One-line code, here-documents, or script files that open a pseudo-terminal.
+  const opensPty = commands.some((argv) => {
+    if (argv.includes(PTY_MARKER)) return true;
+    const program = programName(stripWrappers(argv)[0] || '').replace(/\d+(?:\.\d+)*$/, '');
+    return (SCRIPT_INTERPRETERS.has(program) || program === 'bun' || program === 'deno') && argv.slice(1).some((word) => PTY_CODE_RE.test(word));
+  });
+  if (opensPty) {
+    add('command:pseudo-terminal', 'unreviewed-script', 'Runs code that opens a pseudo-terminal, which can type into other programs as if a person were at the keyboard.');
   }
 
   // Environment dumps or .env files sent anywhere over the network.
@@ -223,6 +234,22 @@ export function guardBashCommand(command, paths, options = {}) {
       if (kinds.includes('persistence')) add('command:startup-item', 'persistence-change', 'Adds or changes something that runs automatically at login or on a schedule.');
       if (kinds.includes('secret')) add('command:credential-store', 'secret-access', 'Writes into a credential store.');
     }
+    // Copies and archive extraction that write under a folder holding protected files.
+    const destinations = copyDestinations(program, words, guardCwd);
+    for (const { target, folder } of destinations) {
+      const kinds = classifyPath(target, paths, pathOptions);
+      if (kinds.includes('config') || (folder && (folderConfigName(target) || holdsProtected(target, paths.config, pathOptions)))) {
+        add('command:agent-or-gate-config', 'guard-tamper', 'Copies or unpacks files into a folder that holds agent settings or TrustDex itself, which can replace them.');
+      }
+      if (kinds.includes('persistence') || (folder && holdsProtected(target, paths.persistence, pathOptions))) {
+        add('command:startup-item', 'persistence-change', 'Copies or unpacks files into a folder of things that run automatically at login or on a schedule.');
+      }
+      if (kinds.includes('secret') || (folder && holdsProtected(target, paths.secrets, pathOptions))) {
+        add('command:credential-store', 'secret-access', 'Copies or unpacks files into a folder that holds credential stores, which can replace them.');
+      }
+    }
+    // The destination of a copy is written, not read: it is judged just above.
+    const destinationWords = new Set(destinations.map((entry) => entry.word).filter(Boolean));
     const inputSources = inputRedirectionSources(argv);
     for (const source of inputSources) {
       if (classifyPath(source, paths, pathOptions).includes('secret')) {
@@ -257,7 +284,8 @@ export function guardBashCommand(command, paths, options = {}) {
         if (redirectTargets.includes(candidate) || inputSources.includes(candidate)) continue;
         const kinds = classifyPath(candidate, paths, pathOptions);
         const echoedToXargs = feedsXargs && (program === 'echo' || program === 'printf');
-        if ((kinds.includes('secret') || (!remoteSpec && !isCode && folderSecretReach(candidate, program, words, paths, pathOptions))) &&
+        const reachesSecrets = !remoteSpec && !isCode && !destinationWords.has(word) && folderSecretReach(candidate, program, words, paths, pathOptions);
+        if ((kinds.includes('secret') || reachesSecrets) &&
             (!existenceOnly || echoedToXargs) && !keyArgument) {
           add('command:credential-store', 'secret-access', 'Reads or copies a credential store such as an SSH key, token file, keychain, or browser login data.');
         }
