@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- Fixed: an install policy written on Windows could not be read when `secretPaths` used a Windows path (`C:\...`) or the file started with a byte order mark (Windows PowerShell 5.1 writes one). The hook then failed closed and stopped nearly every command. Windows drive paths are now accepted, and a leading byte order mark is ignored in JSON inputs and the Slack approver config.
+
 - `allow-once` (including `--list`) and `slack-approver --setup-code` can print in Korean: set `TRUSTDEX_LANG=ko`, or leave it unset on a Korean system locale. Korean lines also name the kind of risk in Korean, and the confirmation also accepts "네" or "예". `TRUSTDEX_LANG=en` keeps English; the hook's messages to the agent stay English.
 
 ## 0.23.1 - 2026-12-09

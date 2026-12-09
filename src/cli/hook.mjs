@@ -178,7 +178,7 @@ export async function claudeHookCommand(args) {
 export async function slackApproverCommand(args) {
   const configPath = getFlag(args, '--config');
   if (!configPath) throw new Error('slack-approver requires --config <file>.');
-  const config = parseApproverConfig(JSON.parse(await fs.readFile(configPath, 'utf8')));
+  const config = parseApproverConfig(JSON.parse((await fs.readFile(configPath, 'utf8')).replace(/^\uFEFF/, '')));
   if (config.codeFile) {
     // The hook protects the code file only at this one place, next to the config
     // (and the install policy).
