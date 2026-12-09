@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+## 0.23.3 - 2026-12-09
+
 - The Slack approver now takes a phone code sent straight to the DM, without a thread reply, when only one request is waiting for a code. With several waiting, it asks for a reply in the right thread. Codes stay single-use, owner-only and at most 2 minutes old.
 
 ## 0.23.2 - 2026-12-09
