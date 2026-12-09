@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+## 0.22.11 - 2026-12-09
+
 - `claude-hook` no longer lets an agent approve its own stopped action from a faked terminal. Any agent command that mentions `allow-once` is `guard-tamper` (only `trustdex allow-once --list` stays allowed), also inside quotes, terminal emulators, one-line code, and scripts the hook reads, and `allow-once` refuses to run in a shell started by an AI agent (`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CODEX_SANDBOX`, `GEMINI_CLI`). Before, wrapping the command so it was not a plain `trustdex allow-once` argument list passed the hook, and a pseudo-terminal passed the interactive-terminal check.
 - Scripts given to a shell or interpreter on standard input (`sh < x.sh`, `cat x.sh | sh`, `python3 < x.py`), through `sh -c "$(cat x.sh)"` or `eval`, or loaded by one-line code (`exec(open(...))`, `runpy.run_path`, `require`) are now read and checked like `bash x.sh`. Before, their content was not checked. A script created and run in the same command is checked by the content the command gives it; when the command does not show it, the new `unreviewed-script` signal (ASK) applies.
 - Folders and globs around credential stores now count as reading them: `cp -r`, `rsync`, `tar`, `zip`, `grep -r`, `rg`, `find -exec`, `cat dir/*`, paths echoed into `xargs`, and the `Grep` tool on such a folder (or on the home folder). A credential file given to `scp`/`sftp` to copy is `secret-access`; `-i` keys stay allowed. Before, these were ALLOW.
