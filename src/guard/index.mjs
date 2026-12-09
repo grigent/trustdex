@@ -95,7 +95,7 @@ export function guardBashCommand(command, paths, options = {}) {
   }
 
   // Approving a stopped action is for a person in their own terminal. A command
-  // that mentions allow-once anywhere (inside quotes for script, expect, a pty
+  // that mentions allow-once or the approver setup flags anywhere (inside quotes for script, expect, a pty
   // helper, or one-line code) is refused, except the plain listing command and
   // read-only programs such as grep searching text, when nothing in the line runs code.
   const runsCode = allPrograms.some((program) => SHELLS.has(program) || SCRIPT_INTERPRETERS.has(program.replace(/\d+(?:\.\d+)*$/, '')) ||
@@ -103,7 +103,7 @@ export function guardBashCommand(command, paths, options = {}) {
     commands.some((argv) => /^(?:xargs|script|expect|unbuffer)$/.test(programName(argv[0] || '')));
   for (const argv of commands) {
     const words = argv.map(substitute);
-    if (!words.some((word) => /allow-?once|setup-?code/i.test(word))) continue;
+    if (!words.some((word) => /allow-?once|setup-?code|setup-?passkey/i.test(word))) continue;
     const at = words.findIndex((word) => isTrustdexWord(word));
     const listsOnly = at >= 0 && words.length === at + 3 && /^allow-once$/i.test(words[at + 1]) && words[at + 2] === '--list';
     if (listsOnly) continue;
@@ -193,6 +193,10 @@ export function guardBashCommand(command, paths, options = {}) {
     // Making the Slack approver's phone-code key: whoever sees the key can approve.
     if (trustdexIndex >= 0 && trustdexArgs.some((word) => /^--setup-code$/i.test(word))) {
       add('command:trustdex-approve', 'guard-tamper', 'Sets up the phone code for Slack approvals; a person runs this in their own terminal.');
+    }
+    // Registering a passkey: whoever registers one can approve anything.
+    if (trustdexIndex >= 0 && trustdexArgs.some((word) => /^--setup-passkey$/i.test(word))) {
+      add('command:trustdex-approve', 'guard-tamper', 'Registers a passkey for Slack approvals; a person runs this in their own terminal.');
     }
     // `trustdex init` installs, replaces or (--uninstall) removes the hook in the
     // agent's own settings. Only a dry run without --uninstall changes nothing.

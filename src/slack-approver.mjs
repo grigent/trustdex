@@ -29,6 +29,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { approvalLink, newChallenge, newRequestId, parsePasskeyOrigin, verifyAssertion } from './passkey.mjs';
 
 export const APPROVE = 'white_check_mark';
 export const REJECT = 'x';
@@ -54,6 +55,8 @@ const TEXT = {
     codeWrong: 'That code did not match.',
     codeLocked: 'Refused ❌ — too many wrong codes.',
     codeOld: 'That code reply arrived too late; send a fresh code.',
+    passkey: (link) => `Or <${link}|approve with Face ID / passkey> on your phone.`,
+    passkeyBad: 'A passkey answer arrived but did not verify, so nothing was approved. Use the code or your terminal.',
     scope: { exact: 'Covers this exact action once, within an hour.', packages: 'Covers these exact package versions for 24 hours.', signal: 'Covers this kind of work for 1 hour.' },
     approved: 'Allowed ✅ — ask the agent to run it again.',
     rejected: 'Refused ❌',
@@ -70,6 +73,8 @@ const TEXT = {
     codeWrong: '인증번호가 맞지 않아요.',
     codeLocked: '인증번호가 여러 번 틀려서 거절했어요 ❌',
     codeOld: '답글이 너무 늦게 도착했어요. 새 숫자로 다시 보내 주세요.',
+    passkey: (link) => `또는 폰에서 <${link}|Face ID(패스키)로 승인>을 눌러 주세요.`,
+    passkeyBad: '패스키 응답이 왔지만 서명이 맞지 않아 승인하지 않았어요. 인증번호나 터미널로 승인해 주세요.',
     scope: { exact: '이 작업 한 번만, 1시간 안에 허용돼요.', packages: '이 패키지 버전을 24시간 허용해요.', signal: '이 종류의 작업을 1시간 허용해요.' },
     approved: '허용했어요 ✅ 에이전트에게 다시 실행하라고 말해 주세요.',
     rejected: '거절했어요 ❌',
@@ -91,7 +96,7 @@ const TEXT = {
 
 export function parseApproverConfig(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Slack approver config must be a JSON object.');
-  const allowed = new Set(['tokenFile', 'teamId', 'botUserId', 'ownerUserId', 'pollSeconds', 'maxMessagesPerHour', 'language', 'codeFile', 'approveWith']);
+  const allowed = new Set(['tokenFile', 'teamId', 'botUserId', 'ownerUserId', 'pollSeconds', 'maxMessagesPerHour', 'language', 'codeFile', 'approveWith', 'passkeyOrigin', 'passkeyFile']);
   for (const key of Object.keys(value)) if (!allowed.has(key)) throw new Error(`Unsupported Slack approver key: ${key}`);
   for (const key of ['teamId', 'botUserId', 'ownerUserId']) {
     if (!ID_RE.test(String(value[key] || ''))) throw new Error(`Slack approver ${key} must be a Slack id.`);
@@ -110,7 +115,14 @@ export function parseApproverConfig(value) {
   const approveWith = value.approveWith ?? 'reaction';
   if (!['reaction', 'reaction+code', 'code'].includes(approveWith)) throw new Error('approveWith must be "reaction", "reaction+code" or "code".');
   if (approveWith !== 'reaction' && value.codeFile === undefined) throw new Error(`approveWith "${approveWith}" needs a codeFile.`);
-  return { ...value, pollSeconds, maxMessagesPerHour, language, approveWith };
+  let passkey = null;
+  if (value.passkeyOrigin !== undefined || value.passkeyFile !== undefined) {
+    if (typeof value.passkeyFile !== 'string' || !path.isAbsolute(value.passkeyFile)) throw new Error('Slack approver passkeyFile must be an absolute path.');
+    passkey = parsePasskeyOrigin(value.passkeyOrigin);
+    // Passkeys stand in for the phone code, which stays as the backup.
+    if (approveWith === 'reaction') throw new Error('Passkeys need approveWith "reaction+code" or "code"; the phone code stays as the backup.');
+  }
+  return { ...value, pollSeconds, maxMessagesPerHour, language, approveWith, ...(passkey ? { passkey } : {}) };
 }
 
 export function readToken(file) {
@@ -284,7 +296,7 @@ function readState(file) {
   try {
     fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
   } catch (error) {
-    if (error.code === 'ENOENT') return { messages: {}, sent: [], lastCodeStep: 0, codeFailures: [], dmSeen: [] };
+    if (error.code === 'ENOENT') return { messages: {}, sent: [], lastCodeStep: 0, codeFailures: [], dmSeen: [], signCounts: {} };
     throw error;
   }
   try {
@@ -296,7 +308,8 @@ function readState(file) {
       warned: Number(data.warned) || 0,
       lastCodeStep: Number(data.lastCodeStep) || 0,
       dmSeen: Array.isArray(data.dmSeen) ? data.dmSeen : [],
-      codeFailures: Array.isArray(data.codeFailures) ? data.codeFailures : []
+      codeFailures: Array.isArray(data.codeFailures) ? data.codeFailures : [],
+      signCounts: data.signCounts && typeof data.signCounts === 'object' && !Array.isArray(data.signCounts) ? data.signCounts : {}
     };
   } finally {
     fs.closeSync(fd);
@@ -325,22 +338,28 @@ export function needsCode(entry, config) {
   return config.approveWith === 'code' || terminalOnly(entry);
 }
 
-export function messageText(entry, language = 'en', config = null) {
+export function messageText(entry, language = 'en', config = null, link = null) {
   const t = TEXT[language];
   const lines = [`*${t.head(entry.code)}*`];
   for (const item of entry.summary || []) {
     const kinds = (item.signals || []).map((signal) => t.signals[signal] || signal).join(', ');
     lines.push(`• ${escapeSlack(item.name)} — ${escapeSlack(kinds)}: ${escapeSlack((item.reasons || []).join(' ')).slice(0, 300)}`);
   }
-  if (needsCode(entry, config)) lines.push(`${t.code} ${terminalOnly(entry) ? '' : t.scope[scopeKind(entry)]}`.trim());
+  if (needsCode(entry, config)) {
+    lines.push(`${t.code} ${terminalOnly(entry) ? '' : t.scope[scopeKind(entry)]}`.trim());
+    if (link) lines.push(t.passkey(link));
+  }
   else lines.push(terminalOnly(entry) ? t.terminal : `${t.approve} ${t.scope[scopeKind(entry)]}`);
   return lines.join('\n');
 }
 
-export function createSlackApprover({ store, slack, config, stateDir, codeSecret = null, now = () => Date.now(), log = () => {} }) {
+export function createSlackApprover({
+  store, slack, config, stateDir, codeSecret = null, passkeys = [], relay = null, now = () => Date.now(), log = () => {}
+}) {
   const file = path.join(stateDir, STATE_FILE);
   if (config.approveWith !== 'reaction' && !codeSecret) throw new Error('Phone codes are on but no code secret was loaded.');
   const t = TEXT[config.language];
+  const usePasskeys = Boolean(config.passkey && relay && passkeys.length);
   let channel = null;
 
   async function finish(code, record, status, text) {
@@ -350,6 +369,39 @@ export function createSlackApprover({ store, slack, config, stateDir, codeSecret
     } catch (error) {
       log(`update failed for ${code}: ${error.message}`);
     }
+  }
+
+  // Fetches and checks what the passkey page left for this message. Returns true
+  // when the message is finished. A result that does not verify is never retried:
+  // the link is spent and the code or the terminal remain.
+  async function passkeyApproved(code, record, state) {
+    let result;
+    try {
+      result = await relay.fetchResult(record.passkey.requestId);
+    } catch (error) {
+      log(`passkey fetch failed for ${code}: ${error.message}`);
+      return false;
+    }
+    if (!result) return false;
+    record.passkey.done = true;
+    let signer;
+    try {
+      // Counters are kept in the protected state, so a cloned key is noticed across restarts.
+      const counted = passkeys.map((key) => ({ ...key, signCount: Math.max(key.signCount, Number(state.signCounts[key.credentialId]) || 0) }));
+      signer = verifyAssertion(result, { challenge: record.passkey.challenge, origin: config.passkey.origin, rpId: config.passkey.rpId, passkeys: counted });
+    } catch (error) {
+      log(`passkey answer refused for ${code}: ${error.message}`);
+      await slack.call('chat.postMessage', { channel: record.channel, thread_ts: record.ts, text: t.passkeyBad }).catch(() => {});
+      return false;
+    }
+    state.signCounts[signer.credentialId] = signer.signCount;
+    if (store.approve(code)) {
+      log(`approved ${code} from Slack with a passkey`);
+      await finish(code, record, 'approved', t.approved);
+    } else {
+      await finish(code, record, 'closed', t.closed);
+    }
+    return true;
   }
 
   return {
@@ -378,11 +430,20 @@ export function createSlackApprover({ store, slack, config, stateDir, codeSecret
           break;
         }
         const withCode = needsCode(entry, config);
-        const posted = await slack.call('chat.postMessage', { channel, text: messageText(entry, config.language, config), unfurl_links: false });
+        // A fresh random challenge per message, kept in the protected state
+        // directory: a signature answers this one message and nothing else.
+        const passkey = withCode && usePasskeys ? { requestId: newRequestId(), challenge: newChallenge() } : null;
+        const link = passkey
+          ? approvalLink(config.passkey.origin, { ...passkey, credentialIds: passkeys.map((key) => key.credentialId), code })
+          : null;
+        const posted = await slack.call('chat.postMessage', {
+          channel, text: messageText(entry, config.language, config, link), unfurl_links: false, unfurl_media: false
+        });
         state.sent.push(now());
         state.messages[code] = {
           channel, ts: posted.ts, status: terminalOnly(entry) && !withCode ? 'terminal' : 'waiting',
-          digest: entry.digest, postedAt: now(), ...(withCode ? { needsCode: true, seen: [], failures: 0 } : {})
+          digest: entry.digest, postedAt: now(), ...(withCode ? { needsCode: true, seen: [], failures: 0 } : {}),
+          ...(passkey ? { passkey } : {})
         };
         if (withCode) {
           await slack.call('reactions.add', { channel, timestamp: posted.ts, name: REJECT }).catch(() => {});
@@ -407,6 +468,8 @@ export function createSlackApprover({ store, slack, config, stateDir, codeSecret
         const by = (name) => (reactions.find((reaction) => reaction.name === name)?.users || []).includes(config.ownerUserId);
         if (by(REJECT)) {
           await finish(code, record, 'rejected', t.rejected);
+        } else if (record.needsCode && record.passkey && !record.passkey.done && await passkeyApproved(code, record, state)) {
+          continue;
         } else if (record.needsCode) {
           // ✅ never approves these; only a code reply from the owner does.
           const thread = await slack.call('conversations.replies', { channel: record.channel, ts: record.ts, limit: 50 });

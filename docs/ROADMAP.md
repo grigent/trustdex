@@ -95,6 +95,7 @@ TrustDex is early-stage. This roadmap communicates direction and is not a releas
 - TrustDex 0.23.1 shows the phone-code key as a QR code during setup.
 - TrustDex 0.23.2 adds Korean terminal text for approvals and reads install policies written on Windows.
 - TrustDex 0.23.3 takes a phone code sent straight to the Slack DM.
+- TrustDex 0.24.0 lets the Slack approver approve with Face ID (a passkey) through a page you deploy on your own free Cloudflare Worker; the phone code stays as the backup.
 
 ## Now: harden the boundary
 
