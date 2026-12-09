@@ -38,6 +38,37 @@ Setup:
 
 With phone codes on, the hook also stops Slack MCP tools that post a message that is only 6 digits (`guard-tamper`), so an agent with a Slack connection acting as you cannot type a code it read.
 
+## Face ID / passkey (optional)
+
+With phone codes on, the approver can also put a link in each message that needs a code. Tap it on your phone, look at it for Face ID (or Touch ID, or the device passcode), and the action is approved: no digits to type. The phone code keeps working as the backup.
+
+How it stays safe:
+
+- The link opens a small page **you deploy yourself** on a free Cloudflare Worker ([`examples/passkey-worker`](../examples/passkey-worker)). Do not use someone else's copy.
+- The page asks your phone to sign a random challenge that belongs to that one message. The Worker only passes the signature along; **your computer checks it** against the passkeys registered on that computer (`slack-approver-passkeys.json`). A Worker that lies can lose an answer, but cannot make one that verifies.
+- A signature counts only if it is for this message's challenge, from this page and site, by a registered passkey, and says the person was verified (Face ID, Touch ID or passcode), not only present. Each link is answered once: an answer that does not verify spends the link, and the code or the terminal remain.
+- The part of the link after `#` (challenge, passkey id, action code) stays in the phone's browser; the Worker never sees what was stopped. It keeps answers for 15 minutes and limits requests per address and in total.
+- The hook stops agents from running `--setup-passkey` and from changing the passkey file, like the code key.
+
+Setup (once):
+
+1. Make a free Cloudflare account. In the `examples/passkey-worker` folder of TrustDex, in your own terminal, run `npx wrangler login` and then `npx wrangler deploy`. It prints the page address, such as `https://trustdex-passkey.<your-subdomain>.workers.dev`. This uses only the free plan (a Worker and a SQLite Durable Object).
+2. Add two keys to `slack-approver.json` (with `approveWith` `reaction+code` or `code`). `passkeyFile` must be `slack-approver-passkeys.json` in the same folder:
+
+```json
+  "passkeyOrigin": "https://trustdex-passkey.example.workers.dev",
+  "passkeyFile": "/Users/you/.config/trustdex/slack-approver-passkeys.json"
+```
+
+3. In your own terminal app, run `trustdex slack-approver --config ~/.config/trustdex/slack-approver.json --setup-passkey --name Mac`. Scan the QR code with the phone camera, tap the button and use Face ID. The terminal says when the passkey is saved. Restart `slack-approver`.
+4. Repeat step 3 on each computer: each computer keeps its own list of passkeys, and each link names only that computer's passkeys.
+
+Limits:
+
+- A passkey synced through iCloud Keychain (or another password manager) also exists on your other devices. A browser there can use it, but only after Face ID, Touch ID or the device password. Do not let agents drive a browser on a device that can unlock your passkeys without you.
+- If the Worker is down or over the free daily allowance, the link does not work; use the code.
+- Approve only what you asked for yourself. The page shows the action code; the Slack message shows what was stopped.
+
 ## What it will not do
 
 - Approve changes to agent settings, MCP configuration or TrustDex itself (`guard-tamper`), or unparsed commands near protected files, unless phone codes are on (see above). Otherwise the message says these can only be allowed in the terminal.
