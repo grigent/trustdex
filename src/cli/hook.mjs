@@ -11,11 +11,13 @@ import { guardPaths } from '../agent-guard.mjs';
 import { createApprovalStore, defaultStateDir } from '../approvals.mjs';
 import { CODE_FILE_NAME, TERMINAL_CODE_FAILURES_PER_HOUR, createCodeSecret, createSlackApprover, lastUsedCodeStep, matchTotp, parseApproverConfig, readCodeSecret, readTerminalCodeState, readToken, slackClient, writeTerminalCodeState } from '../slack-approver.mjs';
 import { encodeQr, qrToTerminal } from '../qr.mjs';
+import { createUpdater, newerInstalledEntry } from '../self-update.mjs';
+import { findGitBash } from './init.mjs';
 import {
   PASSKEY_FILE_NAME, b64url, newChallenge, newRequestId, passkeyRelay, readPasskeys, registrationLink, verifyRegistration, writePasskeys
 } from '../passkey.mjs';
 import { TERMINAL_TEXT, summaryLine, terminalLanguage } from './messages.mjs';
-import { TRUSTDEX_ROOT, readJson, getFlag, getFlags, hasFlag, label, setInspectExitCode } from './common.mjs';
+import { TRUSTDEX_ROOT, VERSION, readJson, getFlag, getFlags, hasFlag, label, setInspectExitCode } from './common.mjs';
 
 export const MAX_HOOK_INPUT_BYTES = 1024 * 1024;
 
@@ -259,15 +261,41 @@ export async function slackApproverCommand(args) {
     console.log(t.setupDone);
     return;
   }
+  const log = (message) => console.error(`${new Date().toISOString()} ${message}`);
+  // Claude Code on Windows keeps its settings under %USERPROFILE%, as in init.
+  const windows = process.platform === 'win32';
+  const home = windows ? os.homedir() : process.env.HOME || os.homedir();
+  const settingsPath = path.join(home, '.claude', 'settings.json');
+  // When the hook already runs a newer installed copy (after an update), run that one.
+  if (!hasFlag(args, '--once')) {
+    const newer = newerInstalledEntry({ home, version: VERSION, settingsPath });
+    if (newer) {
+      log(`handing over to the installed ${newer}`);
+      await handOver(newer);
+      return;
+    }
+  }
   const stateDir = getFlag(args, '--state-dir') || defaultStateDir();
   const store = createApprovalStore(stateDir);
-  const log = (message) => console.error(`${new Date().toISOString()} ${message}`);
   const codeSecret = config.approveWith !== 'reaction' ? readCodeSecret(config.codeFile) : null;
   const passkeys = config.passkey ? readPasskeys(config.passkeyFile) : [];
   if (config.passkey && !passkeys.length) log('no passkeys registered yet; run --setup-passkey in your own terminal');
   const relay = config.passkey ? passkeyRelay(config.passkey.origin) : null;
+  let updater = null;
+  if (codeSecret && config.updates !== 'off') {
+    try {
+      const manifest = JSON.parse(await fs.readFile(path.join(TRUSTDEX_ROOT, 'package.json'), 'utf8'));
+      updater = createUpdater({
+        // Updates come only from the npm package named trustdex.
+        home, version: VERSION, sourceRoot: TRUSTDEX_ROOT, packageName: 'trustdex',
+        repository: manifest.repository?.url ?? manifest.repository, gitBash: windows ? findGitBash() : null, settingsPath, log
+      });
+    } catch (error) {
+      log(`update offers are off: ${error.message}`);
+    }
+  }
   const approver = createSlackApprover({
-    store, slack: slackClient(readToken(config.tokenFile)), config, stateDir, codeSecret, passkeys, relay, log
+    store, slack: slackClient(readToken(config.tokenFile)), config, stateDir, codeSecret, passkeys, relay, updater, log
   });
   await approver.start();
   if (hasFlag(args, '--once')) {
@@ -281,8 +309,29 @@ export async function slackApproverCommand(args) {
     } catch (error) {
       log(`tick failed: ${error.message}`);
     }
+    if (approver.handoffEntry) {
+      log(`updated; handing over to ${approver.handoffEntry}`);
+      await handOver(approver.handoffEntry);
+      return;
+    }
     await new Promise((resolve) => setTimeout(resolve, config.pollSeconds * 1000));
   }
+}
+
+// Runs the approver from another installed copy with the same arguments and waits
+// for it, so whatever started this one (a launch agent, a scheduled task) keeps
+// one approver running and sees it stop when that one stops.
+async function handOver(entry) {
+  const { spawn } = await import('node:child_process');
+  const child = spawn(process.execPath, [entry, ...process.argv.slice(2)], { stdio: 'inherit', windowsHide: true });
+  const forward = (signal) => child.kill(signal);
+  process.on('SIGINT', forward);
+  process.on('SIGTERM', forward);
+  const code = await new Promise((resolve) => {
+    child.on('error', () => resolve(1));
+    child.on('close', (status) => resolve(status ?? 1));
+  });
+  process.exitCode = code;
 }
 
 // Registers a phone passkey: shows a QR code for the setup page, waits for the
