@@ -93,6 +93,7 @@ TrustDex is early-stage. This roadmap communicates direction and is not a releas
 - TrustDex 0.22.12 fixes a 0.22.11 false positive on ordinary code containing `~`, `/`, or `..`.
 - TrustDex 0.23.0 lets the Slack approver take a one-time phone code (TOTP), so changes that were terminal-only can be approved away from the computer.
 - TrustDex 0.23.1 shows the phone-code key as a QR code during setup.
+- TrustDex 0.23.2 adds Korean terminal text for approvals and reads install policies written on Windows.
 
 ## Now: harden the boundary
 
