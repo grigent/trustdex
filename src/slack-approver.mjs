@@ -12,10 +12,19 @@
 // - accept reactions from anyone but the owner, including its own bot user;
 // - send more than a fixed number of messages per hour.
 //
+// approveWith picks how the owner approves:
+// - "reaction" (default): ✅ for everyday actions; guard-tamper stays terminal-only.
+// - "reaction+code": ✅ for everyday actions; guard-tamper with a phone code.
+// - "code": every action with a phone code; ✅ approves nothing.
+// With a code (an authenticator-app secret in codeFile), actions are approved by replying in the message's thread
+// with the 6-digit code from the owner's phone. An agent that can act as the owner
+// in Slack, a browser or the desktop can tap a reaction, but it cannot read the
+// phone, so the code is what makes those approvals safe.
+//
 // Its message state lives in the approval state directory, which the hook already
 // protects from agent writes, so an agent cannot point it at an older message.
-// Anyone who can react as the owner in Slack can approve, so keep Slack behind
-// two-factor sign-in and do not give agents a Slack connection that acts as you.
+// Anyone who can react as the owner in Slack can approve what needs no code, so keep
+// Slack behind two-factor sign-in and do not give agents a Slack connection that acts as you.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,12 +35,24 @@ export const REJECT = 'x';
 const TERMINAL_ONLY = new Set(['guard-tamper', 'unparseable-guarded-command']);
 const ID_RE = /^[A-Z][A-Z0-9]{6,20}$/;
 const STATE_FILE = 'slack-approver.json';
+export const CODE_FILE_NAME = 'slack-approver-code';
+const CODE_REPLY_RE = /^\s*(\d{3})\s?(\d{3})\s*$/;
+const CODE_STEP_MS = 30_000;
+// A code reply older than this is ignored, so an old code read from the thread
+// later cannot be reused.
+const CODE_REPLY_MAX_AGE_MS = 120_000;
+const CODE_TRIES_PER_MESSAGE = 3;
+const CODE_FAILURES_PER_HOUR = 10;
 
 const TEXT = {
   en: {
     head: (code) => `TrustDex stopped an action (code ${code})`,
     approve: 'React with ✅ to allow it, ❌ to refuse. Only approve what you asked for yourself.',
     terminal: 'This kind of action can only be allowed in your own terminal: trustdex allow-once',
+    code: 'To allow it, reply in this thread with the 6-digit code from your authenticator app. ❌ refuses. Only approve what you asked for yourself.',
+    codeWrong: 'That code did not match.',
+    codeLocked: 'Refused ❌ — too many wrong codes.',
+    codeOld: 'That code reply arrived too late; send a fresh code.',
     scope: { exact: 'Covers this exact action once, within an hour.', packages: 'Covers these exact package versions for 24 hours.', signal: 'Covers this kind of work for 1 hour.' },
     approved: 'Allowed ✅ — ask the agent to run it again.',
     rejected: 'Refused ❌',
@@ -43,6 +64,10 @@ const TEXT = {
     head: (code) => `TrustDex가 작업을 멈췄어요 (코드 ${code})`,
     approve: '✅를 누르면 이 작업을 허용하고, ❌는 거절해요. 직접 시킨 일이 아니면 누르지 마세요.',
     terminal: '이 종류는 컴퓨터 터미널에서만 허용할 수 있어요: trustdex allow-once',
+    code: '허용하려면 폰 인증앱의 6자리 숫자를 이 메시지 스레드에 답글로 보내 주세요. ❌는 거절해요. 직접 시킨 일이 아니면 보내지 마세요.',
+    codeWrong: '인증번호가 맞지 않아요.',
+    codeLocked: '인증번호가 여러 번 틀려서 거절했어요 ❌',
+    codeOld: '답글이 너무 늦게 도착했어요. 새 숫자로 다시 보내 주세요.',
     scope: { exact: '이 작업 한 번만, 1시간 안에 허용돼요.', packages: '이 패키지 버전을 24시간 허용해요.', signal: '이 종류의 작업을 1시간 허용해요.' },
     approved: '허용했어요 ✅ 에이전트에게 다시 실행하라고 말해 주세요.',
     rejected: '거절했어요 ❌',
@@ -64,7 +89,7 @@ const TEXT = {
 
 export function parseApproverConfig(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Slack approver config must be a JSON object.');
-  const allowed = new Set(['tokenFile', 'teamId', 'botUserId', 'ownerUserId', 'pollSeconds', 'maxMessagesPerHour', 'language']);
+  const allowed = new Set(['tokenFile', 'teamId', 'botUserId', 'ownerUserId', 'pollSeconds', 'maxMessagesPerHour', 'language', 'codeFile', 'approveWith']);
   for (const key of Object.keys(value)) if (!allowed.has(key)) throw new Error(`Unsupported Slack approver key: ${key}`);
   for (const key of ['teamId', 'botUserId', 'ownerUserId']) {
     if (!ID_RE.test(String(value[key] || ''))) throw new Error(`Slack approver ${key} must be a Slack id.`);
@@ -77,7 +102,13 @@ export function parseApproverConfig(value) {
   if (!Number.isInteger(maxMessagesPerHour) || maxMessagesPerHour < 1 || maxMessagesPerHour > 100) throw new Error('maxMessagesPerHour must be 1 to 100.');
   const language = value.language ?? 'en';
   if (!TEXT[language]) throw new Error('language must be "en" or "ko".');
-  return { ...value, pollSeconds, maxMessagesPerHour, language };
+  if (value.codeFile !== undefined && (typeof value.codeFile !== 'string' || !path.isAbsolute(value.codeFile))) {
+    throw new Error('Slack approver codeFile must be an absolute path.');
+  }
+  const approveWith = value.approveWith ?? 'reaction';
+  if (!['reaction', 'reaction+code', 'code'].includes(approveWith)) throw new Error('approveWith must be "reaction", "reaction+code" or "code".');
+  if (approveWith !== 'reaction' && value.codeFile === undefined) throw new Error(`approveWith "${approveWith}" needs a codeFile.`);
+  return { ...value, pollSeconds, maxMessagesPerHour, language, approveWith };
 }
 
 export function readToken(file) {
@@ -98,6 +129,97 @@ export function readToken(file) {
   } finally {
     fs.closeSync(fd);
   }
+}
+
+// RFC 4648 base32, as authenticator apps expect.
+const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+export function base32Encode(buffer) {
+  let bits = 0;
+  let value = 0;
+  let out = '';
+  for (const byte of buffer) {
+    value = (value << 8) | byte;
+    bits += 8;
+    while (bits >= 5) {
+      out += BASE32[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) out += BASE32[(value << (5 - bits)) & 31];
+  return out;
+}
+
+export function base32Decode(text) {
+  const clean = String(text).toUpperCase().replace(/[\s=-]/g, '');
+  if (!/^[A-Z2-7]+$/.test(clean)) throw new Error('not base32');
+  let bits = 0;
+  let value = 0;
+  const out = [];
+  for (const char of clean) {
+    value = (value << 5) | BASE32.indexOf(char);
+    bits += 5;
+    if (bits >= 8) {
+      out.push((value >>> (bits - 8)) & 255);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(out);
+}
+
+// RFC 6238 time-based code: HMAC-SHA1, 30-second steps, 6 digits.
+export function totpCode(secret, counter) {
+  const message = Buffer.alloc(8);
+  message.writeBigUInt64BE(BigInt(counter));
+  const mac = crypto.createHmac('sha1', secret).update(message).digest();
+  const offset = mac[mac.length - 1] & 15;
+  const number = (mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000;
+  return String(number).padStart(6, '0');
+}
+
+// Returns the time step the code belongs to (one step either side of timeMs, for
+// clock drift), or null.
+export function matchTotp(secret, code, timeMs) {
+  const step = Math.floor(timeMs / CODE_STEP_MS);
+  for (const counter of [step - 1, step, step + 1]) {
+    const expected = Buffer.from(totpCode(secret, counter));
+    const given = Buffer.from(String(code));
+    if (given.length === expected.length && crypto.timingSafeEqual(given, expected)) return counter;
+  }
+  return null;
+}
+
+export function readCodeSecret(file) {
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile()) throw new Error('The code file must be a regular file.');
+    if (process.platform !== 'win32' &&
+        ((stat.mode & 0o077) !== 0 || (typeof process.getuid === 'function' && stat.uid !== process.getuid()))) {
+      throw new Error('The code file must be a regular file owned by you with mode 600.');
+    }
+    const secret = base32Decode(fs.readFileSync(fd, 'utf8').trim());
+    if (secret.length < 16) throw new Error('The code file secret is too short.');
+    return secret;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+// Writes a new authenticator secret. Refuses to replace an existing one unless asked,
+// so a stray run cannot lock the owner out of their phone codes.
+export function createCodeSecret(file, { replace = false } = {}) {
+  const secret = crypto.randomBytes(20);
+  const text = base32Encode(secret);
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  if (replace) {
+    const temporary = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+    fs.writeFileSync(temporary, `${text}\n`, { mode: 0o600, flag: 'wx' });
+    fs.renameSync(temporary, file);
+  } else {
+    fs.writeFileSync(file, `${text}\n`, { mode: 0o600, flag: 'wx' });
+  }
+  return text;
 }
 
 export function slackClient(token, fetchImpl = globalThis.fetch) {
@@ -126,7 +248,7 @@ function readState(file) {
   try {
     fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
   } catch (error) {
-    if (error.code === 'ENOENT') return { messages: {}, sent: [] };
+    if (error.code === 'ENOENT') return { messages: {}, sent: [], lastCodeStep: 0, codeFailures: [] };
     throw error;
   }
   try {
@@ -135,7 +257,9 @@ function readState(file) {
     return {
       messages: data.messages && typeof data.messages === 'object' ? data.messages : {},
       sent: Array.isArray(data.sent) ? data.sent : [],
-      warned: Number(data.warned) || 0
+      warned: Number(data.warned) || 0,
+      lastCodeStep: Number(data.lastCodeStep) || 0,
+      codeFailures: Array.isArray(data.codeFailures) ? data.codeFailures : []
     };
   } finally {
     fs.closeSync(fd);
@@ -159,19 +283,26 @@ function scopeKind(entry) {
   return keys.some((key) => !key.startsWith('signal:')) ? 'packages' : 'signal';
 }
 
-export function messageText(entry, language = 'en') {
+export function needsCode(entry, config) {
+  if (!config?.codeFile || !config.approveWith || config.approveWith === 'reaction') return false;
+  return config.approveWith === 'code' || terminalOnly(entry);
+}
+
+export function messageText(entry, language = 'en', config = null) {
   const t = TEXT[language];
   const lines = [`*${t.head(entry.code)}*`];
   for (const item of entry.summary || []) {
     const kinds = (item.signals || []).map((signal) => t.signals[signal] || signal).join(', ');
     lines.push(`• ${escapeSlack(item.name)} — ${escapeSlack(kinds)}: ${escapeSlack((item.reasons || []).join(' ')).slice(0, 300)}`);
   }
-  lines.push(terminalOnly(entry) ? t.terminal : `${t.approve} ${t.scope[scopeKind(entry)]}`);
+  if (needsCode(entry, config)) lines.push(`${t.code} ${terminalOnly(entry) ? '' : t.scope[scopeKind(entry)]}`.trim());
+  else lines.push(terminalOnly(entry) ? t.terminal : `${t.approve} ${t.scope[scopeKind(entry)]}`);
   return lines.join('\n');
 }
 
-export function createSlackApprover({ store, slack, config, stateDir, now = () => Date.now(), log = () => {} }) {
+export function createSlackApprover({ store, slack, config, stateDir, codeSecret = null, now = () => Date.now(), log = () => {} }) {
   const file = path.join(stateDir, STATE_FILE);
+  if (config.approveWith !== 'reaction' && !codeSecret) throw new Error('Phone codes are on but no code secret was loaded.');
   const t = TEXT[config.language];
   let channel = null;
 
@@ -209,10 +340,16 @@ export function createSlackApprover({ store, slack, config, stateDir, now = () =
           }
           break;
         }
-        const posted = await slack.call('chat.postMessage', { channel, text: messageText(entry, config.language), unfurl_links: false });
+        const withCode = needsCode(entry, config);
+        const posted = await slack.call('chat.postMessage', { channel, text: messageText(entry, config.language, config), unfurl_links: false });
         state.sent.push(now());
-        state.messages[code] = { channel, ts: posted.ts, status: terminalOnly(entry) ? 'terminal' : 'waiting', digest: entry.digest, postedAt: now() };
-        if (!terminalOnly(entry)) {
+        state.messages[code] = {
+          channel, ts: posted.ts, status: terminalOnly(entry) && !withCode ? 'terminal' : 'waiting',
+          digest: entry.digest, postedAt: now(), ...(withCode ? { needsCode: true, seen: [], failures: 0 } : {})
+        };
+        if (withCode) {
+          await slack.call('reactions.add', { channel, timestamp: posted.ts, name: REJECT }).catch(() => {});
+        } else if (!terminalOnly(entry)) {
           for (const name of [APPROVE, REJECT]) {
             await slack.call('reactions.add', { channel, timestamp: posted.ts, name }).catch(() => {});
           }
@@ -220,6 +357,7 @@ export function createSlackApprover({ store, slack, config, stateDir, now = () =
       }
 
       // Answers to waiting messages.
+      const codeReplies = [];
       for (const [code, record] of Object.entries(state.messages)) {
         if (record.status !== 'waiting') continue;
         const entry = pending.get(code);
@@ -232,6 +370,16 @@ export function createSlackApprover({ store, slack, config, stateDir, now = () =
         const by = (name) => (reactions.find((reaction) => reaction.name === name)?.users || []).includes(config.ownerUserId);
         if (by(REJECT)) {
           await finish(code, record, 'rejected', t.rejected);
+        } else if (record.needsCode) {
+          // ✅ never approves these; only a code reply from the owner does.
+          const thread = await slack.call('conversations.replies', { channel: record.channel, ts: record.ts, limit: 50 });
+          for (const message of thread.messages || []) {
+            if (message.ts === record.ts || record.seen.includes(message.ts)) continue;
+            if (message.user !== config.ownerUserId || message.bot_id || message.subtype || message.edited) continue;
+            const match = CODE_REPLY_RE.exec(String(message.text || ''));
+            if (!match) continue;
+            codeReplies.push({ code, record, ts: message.ts, digits: match[1] + match[2] });
+          }
         } else if (by(APPROVE)) {
           if (store.approve(code)) {
             log(`approved ${code} from Slack`);
@@ -239,6 +387,41 @@ export function createSlackApprover({ store, slack, config, stateDir, now = () =
           } else {
             await finish(code, record, 'closed', t.closed);
           }
+        }
+      }
+
+      // Code replies are checked oldest first across all threads, and each phone code
+      // is used once: a code copied from one thread into another arrives later and
+      // finds its time step already used.
+      codeReplies.sort((a, b) => Number(a.ts) - Number(b.ts));
+      state.codeFailures = state.codeFailures.filter((time) => time > hourAgo);
+      for (const reply of codeReplies) {
+        const { code, record } = reply;
+        if (record.status !== 'waiting') continue;
+        record.seen.push(reply.ts);
+        const sentAt = Number(reply.ts) * 1000;
+        if (!(sentAt > now() - CODE_REPLY_MAX_AGE_MS) || sentAt < record.postedAt - CODE_STEP_MS) {
+          await slack.call('chat.postMessage', { channel: record.channel, thread_ts: record.ts, text: t.codeOld }).catch(() => {});
+          continue;
+        }
+        const step = state.codeFailures.length >= CODE_FAILURES_PER_HOUR ? null : matchTotp(codeSecret, reply.digits, sentAt);
+        if (step === null || step <= state.lastCodeStep) {
+          record.failures += 1;
+          state.codeFailures.push(now());
+          log(`wrong code for ${code}`);
+          if (record.failures >= CODE_TRIES_PER_MESSAGE || state.codeFailures.length >= CODE_FAILURES_PER_HOUR) {
+            await finish(code, record, 'rejected', t.codeLocked);
+          } else {
+            await slack.call('chat.postMessage', { channel: record.channel, thread_ts: record.ts, text: t.codeWrong }).catch(() => {});
+          }
+          continue;
+        }
+        state.lastCodeStep = step;
+        if (store.approve(code)) {
+          log(`approved ${code} from Slack with a phone code`);
+          await finish(code, record, 'approved', t.approved);
+        } else {
+          await finish(code, record, 'closed', t.closed);
         }
       }
 
