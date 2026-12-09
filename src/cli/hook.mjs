@@ -11,6 +11,7 @@ import { guardPaths } from '../agent-guard.mjs';
 import { createApprovalStore, defaultStateDir } from '../approvals.mjs';
 import { CODE_FILE_NAME, createCodeSecret, createSlackApprover, parseApproverConfig, readCodeSecret, readToken, slackClient } from '../slack-approver.mjs';
 import { encodeQr, qrToTerminal } from '../qr.mjs';
+import { TERMINAL_TEXT, summaryLine, terminalLanguage } from './messages.mjs';
 import { TRUSTDEX_ROOT, readJson, getFlag, getFlags, hasFlag, label, setInspectExitCode } from './common.mjs';
 
 export const MAX_HOOK_INPUT_BYTES = 1024 * 1024;
@@ -177,7 +178,7 @@ export async function claudeHookCommand(args) {
 export async function slackApproverCommand(args) {
   const configPath = getFlag(args, '--config');
   if (!configPath) throw new Error('slack-approver requires --config <file>.');
-  const config = parseApproverConfig(JSON.parse(await fs.readFile(configPath, 'utf8')));
+  const config = parseApproverConfig(JSON.parse((await fs.readFile(configPath, 'utf8')).replace(/^\uFEFF/, '')));
   if (config.codeFile) {
     // The hook protects the code file only at this one place, next to the config
     // (and the install policy).
@@ -187,27 +188,28 @@ export async function slackApproverCommand(args) {
     }
   }
   if (hasFlag(args, '--setup-code')) {
-    if (!config.codeFile) throw new Error('Add "codeFile" to the approver config first.');
+    const t = TERMINAL_TEXT[terminalLanguage()];
+    if (!config.codeFile) throw new Error(t.setupNeedsCodeFile);
     // The secret is shown once; an agent that saw it could approve anything.
-    if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error('--setup-code must be run by a person in an interactive terminal.');
+    if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error(t.setupNotTerminal);
     const agentShell = agentShellVariable(process.env);
-    if (agentShell) throw new Error(`--setup-code must be run in your own terminal app, not in a shell an AI agent started (${agentShell} is set).`);
+    if (agentShell) throw new Error(t.setupAgentShell(agentShell));
     let secret;
     try {
       secret = createCodeSecret(config.codeFile, { replace: hasFlag(args, '--replace') });
     } catch (error) {
-      if (error.code === 'EEXIST') throw new Error('A code file already exists. Add --replace to make a new one (the old phone entry stops working).');
+      if (error.code === 'EEXIST') throw new Error(t.setupExists);
       throw error;
     }
     const link = `otpauth://totp/TrustDex:approver?secret=${secret}&issuer=TrustDex&algorithm=SHA1&digits=6&period=30`;
-    console.log('Scan this with your authenticator app (Google Authenticator, 1Password, ...):');
+    console.log(t.setupScan);
     console.log('');
     console.log(qrToTerminal(encodeQr(link)));
     console.log('');
-    console.log('Or add it by hand as a time-based code:');
-    console.log(`  Key: ${secret.replace(/(.{4})/g, '$1 ').trim()}`);
+    console.log(t.setupByHand);
+    console.log(`  ${t.setupKey}: ${secret.replace(/(.{4})/g, '$1 ').trim()}`);
     console.log('');
-    console.log('Then clear this terminal. Restart slack-approver so it loads the new key.');
+    console.log(t.setupDone);
     return;
   }
   const stateDir = getFlag(args, '--state-dir') || defaultStateDir();
@@ -232,61 +234,58 @@ export async function slackApproverCommand(args) {
 }
 
 export async function allowOnceCommand(args) {
+  const t = TERMINAL_TEXT[terminalLanguage()];
   const stateDir = getFlag(args, '--state-dir') || defaultStateDir();
   const store = createApprovalStore(stateDir);
   if (hasFlag(args, '--list')) {
     const pending = store.listPending();
-    if (!pending.length) console.log('No actions are waiting for approval.');
+    if (!pending.length) console.log(t.noneWaiting);
     for (const entry of pending) {
-      console.log(`${entry.code}  (expires ${new Date(entry.expiresAt).toLocaleTimeString()})`);
-      for (const item of entry.summary || []) console.log(`  - ${item.name}: ${(item.reasons || []).join(' ')}`);
+      console.log(`${entry.code}  (${t.expires(new Date(entry.expiresAt).toLocaleTimeString())})`);
+      for (const item of entry.summary || []) console.log(summaryLine(item, t));
     }
     return;
   }
   const code = String(args[1] || '').toUpperCase();
-  if (!/^[2-9A-HJ-NP-Z]{8}$/.test(code)) throw new Error('allow-once requires the 8-character code shown when TrustDex stopped the action.');
+  if (!/^[2-9A-HJ-NP-Z]{8}$/.test(code)) throw new Error(t.badCode);
   // Approval must come from a person. Agent shells are not interactive terminals.
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
-    throw new Error('allow-once must be run by a person in an interactive terminal.');
+    throw new Error(t.notTerminal);
   }
   // A terminal can be faked (script, expect, a pty library), so also refuse inside a
   // shell that an AI coding agent started. This is a speed bump, not a proof: the
   // hook separately stops agent commands that mention allow-once.
   const agentShell = agentShellVariable(process.env);
   if (agentShell) {
-    throw new Error(`allow-once must be run by a person in their own terminal app, not in a shell an AI agent started (${agentShell} is set).`);
+    throw new Error(t.agentShell(agentShell));
   }
   const entry = store.findPending(code);
-  if (!entry) throw new Error('No waiting action has this code (it may have expired after an hour).');
-  console.log('TrustDex stopped this action:');
-  for (const item of entry.summary || []) console.log(`  - ${item.name}: ${(item.reasons || []).join(' ')}`);
+  if (!entry) throw new Error(t.noSuchCode);
+  console.log(t.stopped);
+  for (const item of entry.summary || []) console.log(summaryLine(item, t));
   console.log('');
-  console.log('Approve only if you understand the risk and asked for this yourself.');
+  console.log(t.warning);
   const keys = Array.isArray(entry.itemKeys) ? entry.itemKeys : [];
   const itemScoped = keys.length > 0;
   const scope = [
-    ...(keys.some((key) => !key.startsWith('signal:')) ? ['these exact package versions for 24 hours'] : []),
-    ...(keys.includes('signal:persistence-change') ? ['startup-item and scheduled-job changes for 1 hour'] : []),
+    ...(keys.some((key) => !key.startsWith('signal:')) ? [t.scope.packages] : []),
+    ...(keys.includes('signal:persistence-change') ? [t.scope.persistence] : []),
     ...(keys.some((key) => key.startsWith('signal:remote-'))
-      ? [`reading secrets or changing settings over SSH on ${[...new Set(keys.filter((key) => key.startsWith('signal:remote-')).map((key) => key.split('@')[1]))].join(', ')} for 1 hour`]
+      ? [t.scope.remote([...new Set(keys.filter((key) => key.startsWith('signal:remote-')).map((key) => key.split('@')[1]))].join(', '))]
       : [])
-  ].join(' and ');
-  process.stdout.write(itemScoped
-    ? `Type "yes" to allow ${scope}: `
-    : 'Type "yes" to allow this exact action once within an hour: ');
+  ].join(t.scope.join);
+  process.stdout.write(itemScoped ? t.askScoped(scope) : t.askExact);
   const answer = await new Promise((resolve) => {
     process.stdin.setEncoding('utf8');
     process.stdin.once('data', (data) => resolve(String(data).trim()));
   });
   process.stdin.pause();
-  if (answer.toLowerCase() !== 'yes') {
-    console.log('Not approved.');
+  if (!t.yes.includes(answer.toLowerCase())) {
+    console.log(t.notApproved);
     process.exitCode = 1;
     return;
   }
   store.approve(code);
-  console.log(itemScoped
-    ? `Approved: ${scope}. Ask the agent to continue.`
-    : 'Approved once. Ask the agent to run the same action again.');
+  console.log(itemScoped ? t.approvedScoped(scope) : t.approvedExact);
   return;
 }
