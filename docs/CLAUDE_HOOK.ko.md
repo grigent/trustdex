@@ -84,6 +84,8 @@ If the user understands it and still wants it, they type this in their own termi
 
 에이전트는 자기 행동을 승인할 수 없습니다. 훅은 `allow-once`가 들어간 에이전트 명령을 모두 멈춥니다(`trustdex allow-once --list`만 예외). 터미널 흉내 도구로 감싸거나, 따옴표 안에 넣거나, 스크립트에 적어도 마찬가지입니다. `allow-once` 자체도 AI 에이전트가 띄운 셸에서는 실행을 거부합니다(`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CODEX_SANDBOX`, `GEMINI_CLI`를 확인). 둘 다 정적 검사라 스스로 승인하기를 어렵게 할 뿐 불가능하게 만들지는 않습니다. 에이전트 권한도 최소로 두세요.
 
+`allow-once`와 `slack-approver --setup-code`는 `TRUSTDEX_LANG=ko`를 설정하거나 시스템 언어가 한국어면 한글로 나옵니다(`TRUSTDEX_LANG=en`은 영어로 고정). 훅이 에이전트에게 보내는 메시지는 영어로 둡니다.
+
 패키지 경고는 평소 작업이 막히지 않도록 다르게 다룹니다.
 - 대상: 너무 최근 릴리스, 설치 스크립트, 새 패키지, 사용 중단·철회 버전, 처음 보는 게시자, 유명 이름 흉내
 - 더 안전한 방법 먼저: 너무 최근 릴리스면 대기 기간이 지난 가장 새로운 이전 버전을 알려 줍니다(예: `Use wrangler@4.160.1 instead`). 에이전트에게는 사용자에게 묻지 말고 그런 대안이나 `--ignore-scripts`를 쓰라고 안내합니다.

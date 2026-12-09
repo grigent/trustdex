@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- `allow-once` (including `--list`) and `slack-approver --setup-code` can print in Korean: set `TRUSTDEX_LANG=ko`, or leave it unset on a Korean system locale. Korean lines also name the kind of risk in Korean, and the confirmation also accepts "네" or "예". `TRUSTDEX_LANG=en` keeps English; the hook's messages to the agent stay English.
+
 ## 0.23.1 - 2026-12-09
 
 - `slack-approver --setup-code` now shows the authenticator key as a QR code in the terminal, so it can be scanned instead of typed. The QR encoder is built in (no new dependency).
