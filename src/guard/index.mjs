@@ -102,7 +102,7 @@ export function guardBashCommand(command, paths, options = {}) {
     commands.some((argv) => /^(?:xargs|script|expect|unbuffer)$/.test(programName(argv[0] || '')));
   for (const argv of commands) {
     const words = argv.map(substitute);
-    if (!words.some((word) => /allow-?once/i.test(word))) continue;
+    if (!words.some((word) => /allow-?once|setup-?code/i.test(word))) continue;
     const at = words.findIndex((word) => isTrustdexWord(word));
     const listsOnly = at >= 0 && words.length === at + 3 && /^allow-once$/i.test(words[at + 1]) && words[at + 2] === '--list';
     if (listsOnly) continue;
@@ -178,6 +178,10 @@ export function guardBashCommand(command, paths, options = {}) {
     const listsOnly = trustdexArgs.length === 2 && /^allow-once$/i.test(trustdexArgs[0]) && trustdexArgs[1] === '--list';
     if (trustdexIndex >= 0 && !listsOnly && trustdexArgs.some((word) => /^allow-once$/i.test(word))) {
       add('command:trustdex-approve', 'guard-tamper', 'Approvals must be given by a person in their own terminal, not by the agent.');
+    }
+    // Making the Slack approver's phone-code key: whoever sees the key can approve.
+    if (trustdexIndex >= 0 && trustdexArgs.some((word) => /^--setup-code$/i.test(word))) {
+      add('command:trustdex-approve', 'guard-tamper', 'Sets up the phone code for Slack approvals; a person runs this in their own terminal.');
     }
     // `trustdex init` installs, replaces or (--uninstall) removes the hook in the
     // agent's own settings. Only a dry run without --uninstall changes nothing.

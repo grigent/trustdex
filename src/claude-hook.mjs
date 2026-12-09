@@ -38,6 +38,26 @@ export function isSlackReactionTool(toolName) {
   return /react/i.test(tool) && !/(?:^|_)(?:get|list|read|search|remove|delete)(?:_|$)/i.test(tool);
 }
 
+export function isSlackTool(toolName) {
+  const match = /^mcp__(.+?)__(.+)$/i.exec(String(toolName || ''));
+  return Boolean(match && /slack/i.test(match[1] + match[2]));
+}
+
+// A Slack tool posting, as the user, a message that is only a 6-digit number: that
+// is how a phone code approves a stopped action in the Slack approver. Codes are
+// for the person to type.
+export function slackCodeMessage(toolName, toolInput) {
+  if (!isSlackTool(toolName) || /(?:^|_)(?:get|list|read|search)(?:_|$)/i.test(toolName)) return false;
+  const seen = new Set();
+  const visit = (value, depth) => {
+    if (typeof value === 'string') return /^\s*\d{3}\s?\d{3}\s*$/.test(value);
+    if (!value || typeof value !== 'object' || depth > 4 || seen.has(value)) return false;
+    seen.add(value);
+    return Object.values(value).some((item) => visit(item, depth + 1));
+  };
+  return visit(toolInput, 0);
+}
+
 // Grok Build (github.com/xai-org/grok-build) also runs the hooks in
 // ~/.claude/settings.json, for Claude Code compatibility. Its hook matcher maps
 // the Claude tool names above to its own tools
@@ -189,7 +209,7 @@ function reasonText(items, code, itemKeys) {
     next.push(
       'Do not retry it in another form or work around this check.',
       'Explain the risk to the user in plain words.',
-      `If the user understands it and still wants it, they type this in their own terminal app (not in this chat): trustdex allow-once ${code} (or react with ✅ to the TrustDex Slack message, if they set one up)`,
+      `If the user understands it and still wants it, they type this in their own terminal app (not in this chat): trustdex allow-once ${code} (or answer the TrustDex Slack message as it says, if they set one up)`,
       'That allows this exact action once within an hour; then run the identical action again.'
     );
   } else {
@@ -282,6 +302,10 @@ export async function evaluateToolCall(input, options = {}) {
     }
   } else if (isSlackReactionTool(tool)) {
     items.push(signalItem('mcp:slack-reaction', 'guard-tamper', 'Adds a reaction in Slack as the user; a ✅ there can approve an action TrustDex stopped. Reactions to approve are for the person only.'));
+  } else if (isSlackTool(tool)) {
+    if (slackCodeMessage(tool, toolInput)) {
+      items.push(signalItem('mcp:slack-code', 'guard-tamper', 'Posts a 6-digit number in Slack as the user; a phone code there can approve an action TrustDex stopped. Codes are for the person only.'));
+    }
   } else {
     items.push(...guardFileTool(tool, toolInput, paths, { cwd }));
   }
@@ -388,7 +412,7 @@ export function claudeHookFailure(rawInput = null, options = {}) {
   }
   if (input?.grok?.problem) return grokDenial(input.grok);
   if (input && typeof input === 'object' && typeof input.tool_name === 'string') {
-    if (!HOOK_TOOLS.includes(input.tool_name) && !isSlackReactionTool(input.tool_name)) return null;
+    if (!HOOK_TOOLS.includes(input.tool_name) && !isSlackReactionTool(input.tool_name) && !slackCodeMessage(input.tool_name, input.tool_input)) return null;
     const command = String(input.tool_input?.command || '');
     const bashRisky = /[~/]|\$HOME|security|launchctl|crontab|claude|codex|gemini|grok/i.test(command);
     const powershellRisky = /[~/\\:]|\$HOME|\$env:|\$profile|claude|codex|gemini|grok|trustdex|schtasks|scheduledtask|invoke-expression|\biex\b|-enc/i.test(command);
