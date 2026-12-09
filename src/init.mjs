@@ -15,7 +15,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const HOOK_MATCHER = 'Bash|PowerShell|Read|Grep|Glob|Write|Edit|MultiEdit|NotebookEdit';
+// mcp__.*[Ss]lack.* lets the hook stop Slack reactions made through an MCP connection
+// (see isSlackReactionTool in claude-hook.mjs); other Slack tools pass through silently.
+export const HOOK_MATCHER = 'Bash|PowerShell|Read|Grep|Glob|Write|Edit|MultiEdit|NotebookEdit|mcp__.*[Ss]lack.*';
 // Matches our hook with or without quoted paths.
 const HOOK_MARKER = /trustdex\.mjs['"]?\s+claude-hook/;
 const isTrustdexHook = (hook) => HOOK_MARKER.test(String(hook.command || ''));

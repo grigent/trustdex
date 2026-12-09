@@ -6,6 +6,7 @@ export const GUARD_SIGNAL_ACTIONS = Object.freeze({
   'agent-permission-bypass': 'block',
   'unparseable-guarded-command': 'block',
   'persistence-change': 'ask',
+  'unreviewed-script': 'ask',
   'remote-secret-access': 'ask',
   'remote-config-change': 'ask'
 });
