@@ -6,6 +6,8 @@
 
 ## 미출시
 
+## 0.24.0 - 2026-12-09
+
 - `slack-approver`가 Face ID로 허용할 수 있습니다. 폰 인증번호를 켜면 인증번호가 필요한 메시지에, 내 무료 Cloudflare Worker에 배포한 페이지(`examples/passkey-worker`) 링크가 함께 붙습니다. 폰은 그 메시지의 무작위 값에 패스키로 서명하고, Worker는 답을 전달만 하며, 검사는 `--setup-passkey`로 등록한 패스키로 내 컴퓨터가 합니다. 서명은 이 메시지의 것, 이 페이지에서 온 것, 등록된 패스키의 것, 사람이 확인한 것이어야 합니다. 인증번호는 예비로 남습니다. 에이전트가 `--setup-passkey`를 실행하면 훅이 멈추고, `slack-approver-passkeys.json`을 보호합니다. [Face ID / 패스키](docs/SLACK_APPROVER.ko.md#face-id--패스키-선택)를 보세요.
 
 ## 0.23.3 - 2026-12-09
