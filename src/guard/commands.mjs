@@ -6,6 +6,12 @@ import { sshRemote, isLoopbackHost } from './ssh-host.mjs';
 import { mentionsTrustdexInitInCode } from './trustdex-self.mjs';
 import { REMOVAL_CODE_RE } from './bulk.mjs';
 
+// Code that opens a pseudo-terminal can type into another program as if a person
+// sat at the keyboard, which is how a terminal-only approval would be faked.
+export const PTY_CODE_RE = /\bpty\s*\.\s*(?:spawn|fork|openpty)|\b(?:openpty|forkpty)\b|node-pty|\bpexpect\b|\bPTY\.spawn|\bIO\.pty\b|require\s*\(\s*['"]pty['"]|\bimport\s+pty\b|\bfrom\s+pty\s+import\b/;
+// Marker word added to a checked script's tokens when its code opens a pseudo-terminal.
+export const PTY_MARKER = '\u0000opens-pty';
+
 // Lex a command into simple commands, following `sh -c '...'`, `eval ...` and
 // `$(...)` substitutions up to a fixed depth.
 function collectCommands(fullText, depth = 0) {
@@ -22,6 +28,7 @@ function collectCommands(fullText, depth = 0) {
       if (mentionsTrustdexInitInCode(body.text)) extra.push('trustdex', 'init');
       // Lets the guard tell code that deletes or renames from code that only mentions paths.
       if (REMOVAL_CODE_RE.test(body.text)) extra.push('rmSync');
+      if (PTY_CODE_RE.test(body.text)) extra.push(PTY_MARKER);
       heredocCommands.push([program, ...extra]);
     }
   }
@@ -97,6 +104,28 @@ function withoutRedirections(words) {
     out.push(words[i]);
   }
   return out;
+}
+
+// Text that echo or printf prints when every word is given literally. printf
+// escapes (\\n, \\xHH, \\NNN) are decoded, so `printf '\\x63at ...' | sh` is read as the
+// shell would run it. Returns null when the output cannot be known.
+function literalOutput(argv) {
+  const words = withoutRedirections(stripWrappers(argv));
+  const program = programName(words[0] || '');
+  if (program !== 'echo' && program !== 'printf') return null;
+  const args = words.slice(1).filter((word) => !/^-[neE]+$/.test(word));
+  if (args.some((word) => /[$`]/.test(word))) return null;
+  const text = args.join(' ');
+  return text
+    .replace(/\\x([0-9a-fA-F]{1,2})/g, (whole, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/\\0?([0-7]{1,3})/g, (whole, oct) => String.fromCharCode(parseInt(oct, 8)))
+    .replace(/\\n/g, '\n').replace(/\\t/g, '\t');
+}
+
+// Code given as one command substitution, such as `sh -c "$(curl ...)"`: what runs is
+// that command's output, which the line does not show unless it prints a local file.
+function substitutionOnly(code) {
+  return /^\s*(?:\$\([^]*\)|`[^`]*`)\s*$/.test(String(code));
 }
 
 // Files a piped-from command prints: `cat x.sh`, `head -n 50 x.sh`, `< x.sh cat`.
@@ -183,10 +212,11 @@ function plannedFiles(commands, bodies = []) {
 // the line gives it, or by the file it is copied from. A script that runs but
 // cannot be read at all is reported through options.unreadScripts.
 function scriptFileCommands(commands, options, depth = 0, planned = null) {
-  if (typeof options.readScript !== 'function' || depth > 2) return [];
+  if (depth > 2) return [];
   const created = planned || plannedFiles(commands, options.heredocBodies || []);
   const extra = [];
   const readText = (file) => {
+    if (typeof options.readScript !== 'function') return null;
     try {
       const content = options.readScript(file, options.cwd, MAX_SCRIPT_BYTES);
       return typeof content === 'string' ? content : null;
@@ -219,6 +249,7 @@ function scriptFileCommands(commands, options, depth = 0, planned = null) {
       if (/setup-code/i.test(content) && /trustdex/i.test(content)) tokens.push('trustdex', '--setup-code');
       if (/setup-passkey/i.test(content) && /trustdex/i.test(content)) tokens.push('trustdex', '--setup-passkey');
       if (REMOVAL_CODE_RE.test(content)) tokens.push('rmSync');
+      if (PTY_CODE_RE.test(content)) tokens.push(PTY_MARKER);
       extra.push([program || 'script', ...tokens]);
       // Code that loads another local file runs that file too.
       for (const file of loadedFiles(content)) {
@@ -226,21 +257,64 @@ function scriptFileCommands(commands, options, depth = 0, planned = null) {
       }
     }
   };
+  // Code whose content the line does not show: a pipe from a program other than one
+  // printing local files or literal text, or a process substitution `<(...)`.
+  const unseen = (what) => {
+    if (Array.isArray(options.unreadScripts)) options.unreadScripts.push(what);
+  };
+  const processSubs = Array.isArray(options.processSubstitutions) ? options.processSubstitutions : [];
+  // What a command reads from standard input, checked like a script.
+  const checkStdin = (program, argv, words) => {
+    for (const file of inputRedirectionSources(words)) check(program, file, scriptText(file));
+    const hereString = words.indexOf('<<<');
+    if (hereString >= 0 && typeof words[hereString + 1] === 'string') check(program, '', words[hereString + 1]);
+    // `bash <(...)` and `sh < <(...)` lex to a lone `<`.
+    if (words.slice(1).includes('<') && !inputRedirectionSources(words).length) {
+      if (!processSubs.length) unseen('process-substitution');
+      for (const inner of processSubs) {
+        let innerCommands;
+        try {
+          innerCommands = collectCommands(inner, 1);
+        } catch {
+          innerCommands = [];
+        }
+        const files = innerCommands.length === 1 ? printedFiles(innerCommands[0]) : [];
+        if (!files.length) unseen('process-substitution');
+        for (const file of files) check(program, file, scriptText(file));
+      }
+    }
+    const from = argv.pipedFrom;
+    if (!from) return;
+    const files = printedFiles(from);
+    for (const file of files) check(program, file, scriptText(file));
+    if (files.length) return;
+    const literal = literalOutput(from);
+    if (literal !== null) {
+      check(program, '', literal);
+      return;
+    }
+    const producer = programName(stripWrappers(from)[0] || '');
+    const bodies = (options.heredocBodies || []).filter((body) => body.program === producer);
+    if (CONTENT_PRINTERS.has(producer) && bodies.length) {
+      for (const body of bodies) check(program, '', body.text);
+      return;
+    }
+    unseen(`pipe:${producer}`);
+  };
   for (const argv of commands) {
     const words = stripWrappers(argv);
     const program = programName(words[0] || '').replace(/\d+(?:\.\d+)*$/, '');
     const plain = withoutRedirections(words);
-    // The content a command reads from standard input: < file, or a pipe from cat file.
-    const stdinFiles = () => [...inputRedirectionSources(words), ...printedFiles(argv.pipedFrom)];
     if (program === 'eval') {
       for (const file of plain.slice(1).flatMap(substitutedFiles)) check('eval', file, scriptText(file));
+      if (plain.slice(1).some((word) => substitutionOnly(word) && !substitutedFiles(word).length)) unseen('substitution');
       continue;
     }
     if (program === 'source' || program === '.') {
       const script = plain[1];
-      if (/^\/dev\/(?:stdin|fd\/0)$/.test(script || '')) {
-        for (const file of stdinFiles()) check(program, file, scriptText(file));
-      } else if (script) {
+      if (!script || /^\/dev\/(?:stdin|fd\/0)$/.test(script)) {
+        checkStdin(program, argv, words);
+      } else {
         check(program, script, scriptText(script));
       }
       continue;
@@ -250,6 +324,7 @@ function scriptFileCommands(commands, options, depth = 0, planned = null) {
       const codeIndex = args.findIndex((word) => /^-[A-Za-z]*[ce]$/.test(word) || word === '--eval' || word === '-p' || word === '--print');
       if (codeIndex >= 0) {
         const code = args[codeIndex + 1] || '';
+        if (substitutionOnly(code) && !substitutedFiles(code).length) unseen('substitution');
         for (const file of substitutedFiles(code)) check(SHELLS.has(program) ? program : 'eval', file, scriptText(file));
         if (!SHELLS.has(program)) for (const file of loadedFiles(code)) check(program, file, scriptText(file));
         continue;
@@ -259,9 +334,7 @@ function scriptFileCommands(commands, options, depth = 0, planned = null) {
       if (SHELLS.has(program) && args.some((word) => /^-[A-Za-z]*n[A-Za-z]*$/.test(word))) continue;
       const script = args.find((word) => !word.startsWith('-'));
       const readsStdin = !script || args.includes('-') || (SHELLS.has(program) && args.some((word) => /^-[A-Za-z]*s[A-Za-z]*$/.test(word)));
-      if (readsStdin) {
-        for (const file of stdinFiles()) check(program, file, scriptText(file));
-      }
+      if (readsStdin) checkStdin(program, argv, words);
       if (script && !(SHELLS.has(program) && args.some((word) => /^-[A-Za-z]*s[A-Za-z]*$/.test(word)))) {
         check(program, script, scriptText(script));
       }

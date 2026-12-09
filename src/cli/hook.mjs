@@ -1,4 +1,4 @@
-import { closeSync, constants, fstatSync, openSync, readSync, statSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync as fs_lstat, openSync, readSync, statSync } from 'node:fs';
 import crypto, { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -9,7 +9,7 @@ import { evaluateInstallCommand, overallAction, parseInstallPolicy } from '../in
 import { claudeHookFailure, claudeHookResponse } from '../claude-hook.mjs';
 import { guardPaths } from '../agent-guard.mjs';
 import { createApprovalStore, defaultStateDir } from '../approvals.mjs';
-import { CODE_FILE_NAME, createCodeSecret, createSlackApprover, parseApproverConfig, readCodeSecret, readToken, slackClient } from '../slack-approver.mjs';
+import { CODE_FILE_NAME, TERMINAL_CODE_FAILURES_PER_HOUR, createCodeSecret, createSlackApprover, lastUsedCodeStep, matchTotp, parseApproverConfig, readCodeSecret, readTerminalCodeState, readToken, slackClient, writeTerminalCodeState } from '../slack-approver.mjs';
 import { encodeQr, qrToTerminal } from '../qr.mjs';
 import {
   PASSKEY_FILE_NAME, b64url, newChallenge, newRequestId, passkeyRelay, readPasskeys, registrationLink, verifyRegistration, writePasskeys
@@ -24,6 +24,37 @@ export const AGENT_SHELL_VARIABLES = ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'C
 
 export function agentShellVariable(env) {
   return AGENT_SHELL_VARIABLES.find((name) => typeof env[name] === 'string' && env[name] !== '') || null;
+}
+
+// The phone-code key a standard install keeps next to its install policy. Found from
+// the account's home folder (not $HOME, which the caller sets), so a changed
+// environment cannot hide it.
+export function terminalCodeFile(userInfo = os.userInfo) {
+  let home = null;
+  try {
+    home = userInfo().homedir;
+  } catch {
+    home = null;
+  }
+  if (!home) home = os.homedir();
+  return path.join(home, '.config', 'trustdex', CODE_FILE_NAME);
+}
+
+function codeKeyExists(file) {
+  try {
+    fs_lstat(file);
+    return true;
+  } catch (error) {
+    // Only a missing file means no phone codes were set up; anything else asks for one.
+    return error.code !== 'ENOENT';
+  }
+}
+
+async function readLine() {
+  return new Promise((resolve) => {
+    process.stdin.setEncoding('utf8');
+    process.stdin.once('data', (data) => resolve(String(data).trim()));
+  });
 }
 
 export async function readStdin(limit) {
@@ -335,16 +366,38 @@ export async function allowOnceCommand(args) {
       ? [t.scope.remote([...new Set(keys.filter((key) => key.startsWith('signal:remote-')).map((key) => key.split('@')[1]))].join(', '))]
       : [])
   ].join(t.scope.join);
-  process.stdout.write(itemScoped ? t.askScoped(scope) : t.askExact);
-  const answer = await new Promise((resolve) => {
-    process.stdin.setEncoding('utf8');
-    process.stdin.once('data', (data) => resolve(String(data).trim()));
-  });
-  process.stdin.pause();
-  if (!t.yes.includes(answer.toLowerCase())) {
-    console.log(t.notApproved);
-    process.exitCode = 1;
-    return;
+  // A terminal and the agent-shell check can both be faked by code the agent runs.
+  // Once phone codes are set up, a terminal approval also needs the current code from
+  // the person's phone, which the agent does not have.
+  const codeFile = terminalCodeFile();
+  if (codeKeyExists(codeFile)) {
+    const secret = readCodeSecret(codeFile);
+    const now = Date.now();
+    const codeState = readTerminalCodeState(stateDir);
+    codeState.failures = codeState.failures.filter((time) => time > now - 3_600_000);
+    if (codeState.failures.length >= TERMINAL_CODE_FAILURES_PER_HOUR) throw new Error(t.codeLocked);
+    process.stdout.write(itemScoped ? t.askCodeScoped(scope) : t.askCodeExact);
+    const answer = (await readLine()).replace(/\s+/g, '');
+    process.stdin.pause();
+    const step = /^\d{6}$/.test(answer) ? matchTotp(secret, answer, now) : null;
+    if (step === null || step <= lastUsedCodeStep(stateDir)) {
+      codeState.failures.push(now);
+      writeTerminalCodeState(stateDir, codeState);
+      console.log(t.codeWrong);
+      process.exitCode = 1;
+      return;
+    }
+    codeState.lastCodeStep = step;
+    writeTerminalCodeState(stateDir, codeState);
+  } else {
+    process.stdout.write(itemScoped ? t.askScoped(scope) : t.askExact);
+    const answer = await readLine();
+    process.stdin.pause();
+    if (!t.yes.includes(answer.toLowerCase())) {
+      console.log(t.notApproved);
+      process.exitCode = 1;
+      return;
+    }
   }
   store.approve(code);
   console.log(itemScoped ? t.approvedScoped(scope) : t.approvedExact);

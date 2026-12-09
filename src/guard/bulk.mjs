@@ -95,3 +95,80 @@ export function folderConfigReach(word, paths, pathOptions) {
 }
 
 export { holdsProtected, globFolder };
+
+// ------------------------------------------------------- copies and extraction into folders
+//
+// `cp -r x/. ~/.claude/`, `rsync -a x/ ~/`, `tar xzf a.tgz -C ~` or `unzip a.zip -d ~/.claude`
+// write files under a folder without naming them, so the files a protected path
+// names can be replaced through the folder around them.
+
+const COPIERS = new Set(['cp', 'gcp', 'rsync', 'ditto', 'install', 'scp', 'rclone']);
+
+function positionals(words, valueFlags = /^$/) {
+  const out = [];
+  let afterEnd = false;
+  for (let i = 1; i < words.length; i += 1) {
+    const word = words[i];
+    if (!afterEnd && word === '--') { afterEnd = true; continue; }
+    if (!afterEnd && word.startsWith('-')) {
+      if (valueFlags.test(word)) i += 1;
+      continue;
+    }
+    out.push(word);
+  }
+  return out;
+}
+
+function flagValue(words, short, long) {
+  for (let i = 1; i < words.length; i += 1) {
+    const word = words[i];
+    if (word === short || word === long) return words[i + 1] ?? null;
+    if (long && word.startsWith(`${long}=`)) return word.slice(long.length + 1);
+    if (short && word.startsWith(short) && word.length > short.length && !word.startsWith('--')) return word.slice(short.length);
+  }
+  return null;
+}
+
+// Where a copy or extraction writes. Each entry: { target, word, folder }, where
+// `folder` means files land anywhere under `target`, and `word` is the command
+// word naming the destination.
+export function copyDestinations(program, words, cwd = null) {
+  const out = [];
+  if (COPIERS.has(program)) {
+    if (program === 'rclone' && !/^(?:copy|sync|move|copyto|moveto)$/.test(words[1] || '')) return out;
+    const args = positionals(program === 'rclone' ? words.slice(1) : words, /^-(?:t|S|m|o|g|e|i|P|F|l)$|^--(?:target-directory|suffix|mode|owner|group|rsh|exclude|include|filter)$/);
+    const targetDir = program === 'rclone' ? null : flagValue(words, '-t', '--target-directory');
+    const dest = targetDir ?? (args.length >= 2 ? args[args.length - 1] : null);
+    if (!dest || (/^(?:scp|rsync|rclone)$/.test(program) && /^[^/:\s]+:/.test(dest))) return out;
+    const sources = targetDir ? args : args.slice(0, -1);
+    const recursive = /^(?:rsync|ditto|rclone)$/.test(program) || words.some((word) => /^-[A-Za-z]*[rRa]|^--(?:recursive|archive)$/.test(word));
+    const intoDir = targetDir !== null || /[\\/]$/.test(dest) || /^(?:~|\.|\.\.)$/.test(dest) || sources.length > 1;
+    for (const source of sources) {
+      const contents = /[\\/]\.?$/.test(source) && (program !== 'cp' || /[\\/]\.$/.test(source));
+      const name = String(source).replace(/[\\/]+\.?$/, '').split(/[\\/]/).pop();
+      if (!contents && name) out.push({ target: `${dest.replace(/[\\/]+$/, '')}/${name}`, word: dest, folder: recursive });
+      if (contents || !intoDir) out.push({ target: dest, word: dest, folder: recursive });
+    }
+    return out;
+  }
+  const here = cwd || '.';
+  if (/^(?:tar|gtar|bsdtar)$/.test(program)) {
+    const mode = words[1] && !words[1].startsWith('-') ? words[1] : words.filter((word) => /^-[A-Za-z]+$/.test(word)).join('');
+    if (!/x/.test(mode) && !words.includes('--extract') && !words.includes('--get')) return out;
+    const dir = flagValue(words, '-C', '--directory');
+    out.push({ target: dir ?? here, word: dir, folder: true });
+  } else if (program === 'unzip') {
+    if (words.some((word) => /^-[A-Za-z]*[lvtpz]/.test(word))) return out;
+    const dir = flagValue(words, '-d', null);
+    out.push({ target: dir ?? here, word: dir, folder: true });
+  } else if (/^(?:7z|7za|7zz)$/.test(program) && /^[xe]$/.test(words[1] || '')) {
+    const dir = flagValue(words, '-o', null);
+    out.push({ target: dir ?? here, word: dir, folder: true });
+  } else if (program === 'cpio' && words.some((word) => /^-[A-Za-z]*i|^--extract$/.test(word))) {
+    out.push({ target: flagValue(words, '-D', '--directory') ?? here, word: null, folder: true });
+  } else if (program === 'git' && words[1] === 'clone') {
+    const args = positionals(words.slice(1), /^-(?:b|o|c|u|j)$|^--(?:branch|origin|config|depth|reference|template|upload-pack|jobs|separate-git-dir)$/);
+    if (args.length >= 2) out.push({ target: args[args.length - 1], word: args[args.length - 1], folder: true });
+  }
+  return out;
+}

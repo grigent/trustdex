@@ -6,6 +6,11 @@
 
 ## Unreleased
 
+- Terminal approvals need the phone code once phone codes are set up: `trustdex allow-once` asks for the current 6-digit authenticator code instead of `yes`. A code is accepted once across the terminal and Slack, and repeated wrong codes lock terminal approvals for an hour.
+- The hook now checks every MCP tool, not only Slack ones: command fields are checked like Bash commands and local paths like file-tool paths, without reporting tool names or values. Run `trustdex init` again to update the hook matcher.
+- Code that a command line pipes, decodes, downloads, or substitutes into a shell or interpreter is read when the line shows it, and held for review (`unreviewed-script`, ASK) when it does not. Code that opens a pseudo-terminal is held for review too.
+- Copies and archive extraction into a folder that holds agent settings, TrustDex, startup items, or credential stores are checked like writes to those files. A plain copy into the home folder is no longer reported as reading credentials.
+
 ## 0.24.0 - 2026-12-09
 
 - `slack-approver` can approve with Face ID: with phone codes on, a message that needs a code also carries a link to a page you deploy on your own free Cloudflare Worker (`examples/passkey-worker`). The phone signs that message's random challenge with a passkey; the Worker only passes the answer on, and your computer checks the signature against the passkeys registered there with `--setup-passkey`. A signature must be for this message, from this page, by a registered passkey, with the person verified. The phone code stays as the backup. The hook stops agents from running `--setup-passkey` and protects `slack-approver-passkeys.json`. See [Face ID / passkey](docs/SLACK_APPROVER.md#face-id--passkey-optional).
