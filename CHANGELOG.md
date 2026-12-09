@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- Fixed a 0.22.11 false positive: running or editing ordinary code (`node app.js`, `python3 tool.py`, a `python3 - <<EOF` edit) was stopped as `guard-tamper` ("moves or deletes a folder that holds agent settings") or `secret-access` when the code contained `~`, `/`, or `..` as operators, regular expressions, or comments. Words taken from code are no longer treated as folders around agent settings or credential files; code is stopped only when it names an agent settings folder (`.claude`, `.codex`, ...) and deletes, moves, or renames something.
+
 ## 0.22.11 - 2026-12-09
 
 - `claude-hook` no longer lets an agent approve its own stopped action from a faked terminal. Any agent command that mentions `allow-once` is `guard-tamper` (only `trustdex allow-once --list` stays allowed), also inside quotes, terminal emulators, one-line code, and scripts the hook reads, and `allow-once` refuses to run in a shell started by an AI agent (`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CODEX_SANDBOX`, `GEMINI_CLI`). Before, wrapping the command so it was not a plain `trustdex allow-once` argument list passed the hook, and a pseudo-terminal passed the interactive-terminal check.

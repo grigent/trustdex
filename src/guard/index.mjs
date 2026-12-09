@@ -4,7 +4,7 @@ import os from 'node:os';
 import nodePath from 'node:path';
 
 import { CommandParseError, splitHeredocs } from '../install-command.mjs';
-import { folderConfigReach, folderSecretReach, holdsProtected, movesOrDeletes } from './bulk.mjs';
+import { REMOVAL_CODE_RE, folderConfigName, folderConfigReach, folderSecretReach, holdsProtected, movesOrDeletes } from './bulk.mjs';
 import { startsAgentWithoutGuardrails } from './agent-bypass.mjs';
 import { EXISTENCE_PROGRAMS, READ_ONLY_PROGRAMS, SCRIPT_INTERPRETERS, SHELLS, inputRedirectionSources, isRedirection, pathCandidates, programName, redirectionTargets, stripWrappers } from './command-words.mjs';
 import { collectCommands, scriptFileCommands } from './commands.mjs';
@@ -229,7 +229,14 @@ export function guardBashCommand(command, paths, options = {}) {
     // ~ and paths mean something else; they are checked by remoteFindings.
     // Paths echoed into xargs are arguments of the program xargs runs.
     const feedsXargs = commands.some((other) => programName(other[0] || '') === 'xargs');
-    const removes = movesOrDeletes(program, words) || (SCRIPT_INTERPRETERS.has(program.replace(/\d+(?:\.\d+)*$/, '')) && !readOnly);
+    // Words of code (one-line code, here-documents, script files) are not the paths a
+    // program is given: `~`, `/` or `..` there are operators, regular expressions or
+    // comments as often as paths. For code, only a named agent settings folder
+    // together with a call that deletes or renames counts, and folders around
+    // credential files are not inferred.
+    const isCode = SCRIPT_INTERPRETERS.has(program.replace(/\d+(?:\.\d+)*$/, ''));
+    const removes = !isCode && movesOrDeletes(program, words);
+    const codeRemoves = isCode && !readOnly && words.some((word) => REMOVAL_CODE_RE.test(word));
     const remote = program === 'ssh' ? sshRemote(words) : null;
     const localWords = remote ? argv.slice(0, argv.length - words.length + remote.hostIndex + 1) : argv;
     for (const [wordIndex, word] of localWords.entries()) {
@@ -246,11 +253,11 @@ export function guardBashCommand(command, paths, options = {}) {
         if (redirectTargets.includes(candidate) || inputSources.includes(candidate)) continue;
         const kinds = classifyPath(candidate, paths, pathOptions);
         const echoedToXargs = feedsXargs && (program === 'echo' || program === 'printf');
-        if ((kinds.includes('secret') || (!remoteSpec && folderSecretReach(candidate, program, words, paths, pathOptions))) &&
+        if ((kinds.includes('secret') || (!remoteSpec && !isCode && folderSecretReach(candidate, program, words, paths, pathOptions))) &&
             (!existenceOnly || echoedToXargs) && !keyArgument) {
           add('command:credential-store', 'secret-access', 'Reads or copies a credential store such as an SSH key, token file, keychain, or browser login data.');
         }
-        if (removes && candidate !== words[0] && folderConfigReach(candidate, paths, pathOptions)) {
+        if (candidate !== words[0] && ((removes && folderConfigReach(candidate, paths, pathOptions)) || (codeRemoves && folderConfigName(candidate)))) {
           add('command:agent-or-gate-config', 'guard-tamper', 'Moves or deletes a folder that holds agent settings or TrustDex itself; a removed gate can no longer protect you.');
         }
         if (kinds.includes('config') && !readOnly) {
