@@ -1,5 +1,5 @@
 import { closeSync, constants, fstatSync, openSync, readSync, statSync } from 'node:fs';
-import { createHash } from 'node:crypto';
+import crypto, { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,6 +11,9 @@ import { guardPaths } from '../agent-guard.mjs';
 import { createApprovalStore, defaultStateDir } from '../approvals.mjs';
 import { CODE_FILE_NAME, createCodeSecret, createSlackApprover, parseApproverConfig, readCodeSecret, readToken, slackClient } from '../slack-approver.mjs';
 import { encodeQr, qrToTerminal } from '../qr.mjs';
+import {
+  PASSKEY_FILE_NAME, b64url, newChallenge, newRequestId, passkeyRelay, readPasskeys, registrationLink, verifyRegistration, writePasskeys
+} from '../passkey.mjs';
 import { TERMINAL_TEXT, summaryLine, terminalLanguage } from './messages.mjs';
 import { TRUSTDEX_ROOT, readJson, getFlag, getFlags, hasFlag, label, setInspectExitCode } from './common.mjs';
 
@@ -151,6 +154,9 @@ export async function claudeHookCommand(args) {
       secretPaths: [...(policy.secretPaths || []), ...(codeFile ? [codeFile] : [])]
     });
     if (codeFile) paths.config.push(paths.secrets[paths.secrets.length - 1]);
+    // The registered passkeys decide whose Face ID can approve; an agent that added
+    // its own key could approve anything, so the file is protected like the config.
+    if (policyPath) paths.config.push(path.resolve(path.dirname(policyPath), PASSKEY_FILE_NAME));
     // The Slack approver config next to the policy decides who may approve, so it
     // is protected like the policy itself.
     const approverConfigs = policyPath ? [path.join(path.dirname(policyPath), 'slack-approver.json')] : [];
@@ -187,6 +193,16 @@ export async function slackApproverCommand(args) {
       throw new Error(`codeFile must be ${expected}, next to the approver config, where the hook protects it.`);
     }
   }
+  if (config.passkeyFile) {
+    const expected = path.resolve(path.dirname(path.resolve(configPath)), PASSKEY_FILE_NAME);
+    if (path.resolve(config.passkeyFile) !== expected) {
+      throw new Error(`passkeyFile must be ${expected}, next to the approver config, where the hook protects it.`);
+    }
+  }
+  if (hasFlag(args, '--setup-passkey')) {
+    await setupPasskey(config, args);
+    return;
+  }
   if (hasFlag(args, '--setup-code')) {
     const t = TERMINAL_TEXT[terminalLanguage()];
     if (!config.codeFile) throw new Error(t.setupNeedsCodeFile);
@@ -216,7 +232,12 @@ export async function slackApproverCommand(args) {
   const store = createApprovalStore(stateDir);
   const log = (message) => console.error(`${new Date().toISOString()} ${message}`);
   const codeSecret = config.approveWith !== 'reaction' ? readCodeSecret(config.codeFile) : null;
-  const approver = createSlackApprover({ store, slack: slackClient(readToken(config.tokenFile)), config, stateDir, codeSecret, log });
+  const passkeys = config.passkey ? readPasskeys(config.passkeyFile) : [];
+  if (config.passkey && !passkeys.length) log('no passkeys registered yet; run --setup-passkey in your own terminal');
+  const relay = config.passkey ? passkeyRelay(config.passkey.origin) : null;
+  const approver = createSlackApprover({
+    store, slack: slackClient(readToken(config.tokenFile)), config, stateDir, codeSecret, passkeys, relay, log
+  });
   await approver.start();
   if (hasFlag(args, '--once')) {
     await approver.tick();
@@ -231,6 +252,46 @@ export async function slackApproverCommand(args) {
     }
     await new Promise((resolve) => setTimeout(resolve, config.pollSeconds * 1000));
   }
+}
+
+// Registers a phone passkey: shows a QR code for the setup page, waits for the
+// phone to make the passkey with Face ID, checks it, and saves its public key.
+async function setupPasskey(config, args, { fetchImpl = globalThis.fetch, waitMs = 5 * 60 * 1000 } = {}) {
+  const t = TERMINAL_TEXT[terminalLanguage()];
+  if (!config.passkey) throw new Error(t.passkeyNeedsConfig);
+  // Whoever registers a passkey can approve anything, so a person does it.
+  if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error(t.passkeyNotTerminal);
+  const agentShell = agentShellVariable(process.env);
+  if (agentShell) throw new Error(t.passkeyAgentShell(agentShell));
+  const existing = readPasskeys(config.passkeyFile);
+  const name = String(getFlag(args, '--name') || { darwin: 'Mac', win32: 'Windows' }[process.platform] || 'computer').replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 30) || 'computer';
+  const requestId = newRequestId();
+  const challenge = newChallenge();
+  const userId = b64url(crypto.randomBytes(16));
+  const link = registrationLink(config.passkey.origin, { requestId, challenge, userId, name });
+  console.log(t.passkeyScan);
+  console.log('');
+  console.log(qrToTerminal(encodeQr(link)));
+  console.log('');
+  console.log(t.passkeyWaiting);
+  const relay = passkeyRelay(config.passkey.origin, fetchImpl);
+  const deadline = Date.now() + waitMs;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    let result;
+    try {
+      result = await relay.fetchResult(requestId);
+    } catch {
+      continue;
+    }
+    if (!result) continue;
+    const added = verifyRegistration(result, { challenge, origin: config.passkey.origin, rpId: config.passkey.rpId });
+    if (existing.some((key) => key.credentialId === added.credentialId)) throw new Error(t.passkeyDuplicate);
+    writePasskeys(config.passkeyFile, [...existing, { ...added, name, addedAt: Date.now() }]);
+    console.log(t.passkeyDone(name));
+    return;
+  }
+  throw new Error(t.passkeyTimeout);
 }
 
 export async function allowOnceCommand(args) {

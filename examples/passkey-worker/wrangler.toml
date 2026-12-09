@@ -1,0 +1,16 @@
+# Deploy with your own free Cloudflare account: npx wrangler deploy
+# The page address (https://<name>.<your-subdomain>.workers.dev) goes in
+# passkeyOrigin in slack-approver.json on each computer, never in this repository.
+name = "trustdex-passkey"
+main = "worker.js"
+compatibility_date = "2025-06-01"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "MAILBOX"
+class_name = "Mailbox"
+
+# SQLite-backed Durable Objects are on the free plan.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Mailbox"]
