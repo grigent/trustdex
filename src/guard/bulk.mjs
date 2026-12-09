@@ -52,6 +52,14 @@ function holdsProtected(folder, patterns, pathOptions) {
 
 const CONFIG_FOLDER_NAMES = /(?:^|\/)\.(?:claude|codex|gemini|grok|cursor)\/?$/i;
 
+// Calls in code that delete, move, or rename files and folders.
+export const REMOVAL_CODE_RE = /\b(?:rmSync|rmdirSync|rm|rmdir|unlinkSync|unlink|renameSync|rename|rmtree|removedirs|remove|move|replace|cpSync|trash|send2trash|delete_folder|FileUtils\.rm_r|rm_rf)\b/i;
+
+// A word that names an agent settings folder itself (.claude, ~/.codex, ...).
+export function folderConfigName(word) {
+  return CONFIG_FOLDER_NAMES.test(toPosix(String(word)).replace(/^['"]|['"]$/g, ''));
+}
+
 export function readsWholeFolder(program, words) {
   if (RECURSIVE_READERS.has(program)) {
     // git only reads whole folders with add/commit/archive/bundle and similar.

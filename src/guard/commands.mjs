@@ -4,6 +4,7 @@ import { lexShell, splitHeredocs } from '../install-command.mjs';
 import { SHELLS, SCRIPT_INTERPRETERS, BODY_PATH_RE, inputRedirectionSources, isRedirection, programName, redirectionTargets, stripWrappers } from './command-words.mjs';
 import { sshRemote, isLoopbackHost } from './ssh-host.mjs';
 import { mentionsTrustdexInitInCode } from './trustdex-self.mjs';
+import { REMOVAL_CODE_RE } from './bulk.mjs';
 
 // Lex a command into simple commands, following `sh -c '...'`, `eval ...` and
 // `$(...)` substitutions up to a fixed depth.
@@ -19,6 +20,8 @@ function collectCommands(fullText, depth = 0) {
       // that may write, so protected files are still recognised.
       const extra = [...(body.text.match(BODY_PATH_RE) || [])];
       if (mentionsTrustdexInitInCode(body.text)) extra.push('trustdex', 'init');
+      // Lets the guard tell code that deletes or renames from code that only mentions paths.
+      if (REMOVAL_CODE_RE.test(body.text)) extra.push('rmSync');
       heredocCommands.push([program, ...extra]);
     }
   }
@@ -213,6 +216,7 @@ function scriptFileCommands(commands, options, depth = 0, planned = null) {
       const tokens = [...(content.match(BODY_PATH_RE) || [])];
       if (mentionsTrustdexInitInCode(content)) tokens.push('trustdex', 'init');
       if (/allow-once/i.test(content) && /trustdex/i.test(content)) tokens.push('trustdex', 'allow-once');
+      if (REMOVAL_CODE_RE.test(content)) tokens.push('rmSync');
       extra.push([program || 'script', ...tokens]);
       // Code that loads another local file runs that file too.
       for (const file of loadedFiles(content)) {
