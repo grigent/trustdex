@@ -91,6 +91,7 @@ TrustDex is early-stage. This roadmap communicates direction and is not a releas
 - TrustDex 0.22.10 names Grok Build in the npm package description and keywords.
 - TrustDex 0.22.11 closes guard gaps: self-approval from a faked terminal, scripts fed through standard input, folders and globs around credential stores, moving the agent settings folder, and Slack reactions made through MCP.
 - TrustDex 0.22.12 fixes a 0.22.11 false positive on ordinary code containing `~`, `/`, or `..`.
+- TrustDex 0.23.0 lets the Slack approver take a one-time phone code (TOTP), so changes that were terminal-only can be approved away from the computer.
 
 ## Now: harden the boundary
 
