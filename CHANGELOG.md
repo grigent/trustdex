@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+## 0.23.1 - 2026-12-09
+
 - `slack-approver --setup-code` now shows the authenticator key as a QR code in the terminal, so it can be scanned instead of typed. The QR encoder is built in (no new dependency).
 
 ## 0.23.0 - 2026-12-09
