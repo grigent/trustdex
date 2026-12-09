@@ -54,6 +54,7 @@ const TEXT = {
       'agent-permission-bypass': '안전장치를 끈 AI 실행',
       'obfuscated-execution': '숨긴 내용을 풀어서 실행',
       'persistence-change': '자동 실행·예약 작업 변경',
+      'unreviewed-script': '내용을 볼 수 없는 스크립트 실행',
       'remote-secret-access': '서버의 비밀값 읽기',
       'remote-config-change': '서버 설정 변경',
       'unparseable-guarded-command': '보호 파일 근처의 해석 못 한 명령'
