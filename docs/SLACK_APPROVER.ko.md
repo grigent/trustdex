@@ -38,6 +38,37 @@
 
 폰 인증번호를 쓰면, 숫자 6자리만 보내는 슬랙 MCP 도구도 훅이 멈춥니다(`guard-tamper`). 나로서 동작하는 슬랙 연결을 가진 에이전트가 읽은 번호를 대신 쳐 넣을 수 없습니다.
 
+## Face ID / 패스키 (선택)
+
+폰 인증번호를 켜면, 인증번호가 필요한 메시지에 링크도 함께 넣을 수 있습니다. 폰에서 링크를 누르고 Face ID(또는 Touch ID, 기기 암호)로 확인하면 허용됩니다. 숫자를 칠 필요가 없습니다. 폰 인증번호는 예비로 그대로 쓸 수 있습니다.
+
+안전한 이유:
+
+- 링크는 **내가 직접 배포한** 무료 Cloudflare Worker의 작은 페이지를 엽니다([`examples/passkey-worker`](../examples/passkey-worker)). 남의 것을 쓰지 마세요.
+- 페이지는 폰에게 그 메시지 하나에만 쓰이는 무작위 값에 서명해 달라고 합니다. Worker는 서명을 전달만 하고, **검사는 내 컴퓨터가** 그 컴퓨터에 등록한 패스키(`slack-approver-passkeys.json`)로 합니다. Worker가 거짓말을 해도 답을 잃어버리게 할 수는 있지만, 검사를 통과하는 답을 만들 수는 없습니다.
+- 서명은 이 메시지의 값에 대한 것이고, 이 페이지·사이트에서 왔고, 등록된 패스키로 했고, 사람이 Face ID·Touch ID·암호로 확인했다고(눌렀다는 것만이 아니라) 적혀 있을 때만 인정됩니다. 링크 하나는 한 번만 답할 수 있습니다. 검사를 통과하지 못한 답이 오면 그 링크는 끝나고, 인증번호나 터미널로 허용하면 됩니다.
+- 링크의 `#` 뒷부분(무작위 값, 패스키 ID, 작업 코드)은 폰 브라우저 안에만 있고, Worker는 무엇이 멈췄는지 볼 수 없습니다. 답은 15분만 보관하고, 주소별·전체 요청 수를 제한합니다.
+- 에이전트가 `--setup-passkey`를 실행하거나 패스키 파일을 바꾸면 훅이 멈춥니다. 인증 키 파일과 같습니다.
+
+설정(한 번):
+
+1. 무료 Cloudflare 계정을 만듭니다. TrustDex의 `examples/passkey-worker` 폴더에서, 내 터미널로 `npx wrangler login`, 이어서 `npx wrangler deploy`를 실행합니다. `https://trustdex-passkey.<내-서브도메인>.workers.dev` 같은 페이지 주소가 나옵니다. 무료 플랜만 씁니다(Worker와 SQLite Durable Object).
+2. `slack-approver.json`에 두 줄을 넣습니다(`approveWith`는 `reaction+code`나 `code`). `passkeyFile`은 같은 폴더의 `slack-approver-passkeys.json`이어야 합니다.
+
+```json
+  "passkeyOrigin": "https://trustdex-passkey.example.workers.dev",
+  "passkeyFile": "/Users/you/.config/trustdex/slack-approver-passkeys.json"
+```
+
+3. 내 터미널 앱에서 `trustdex slack-approver --config ~/.config/trustdex/slack-approver.json --setup-passkey --name Mac`을 실행합니다. 폰 카메라로 QR 코드를 찍고, 버튼을 누르고 Face ID로 확인합니다. 터미널에 저장했다고 나오면 `slack-approver`를 다시 켭니다.
+4. 컴퓨터마다 3번을 합니다. 컴퓨터마다 자기 패스키 목록을 따로 두고, 링크에는 그 컴퓨터의 패스키만 들어갑니다.
+
+한계:
+
+- iCloud 키체인(또는 다른 비밀번호 관리자)으로 동기화된 패스키는 내 다른 기기에도 있습니다. 거기 브라우저로도 쓸 수 있지만, Face ID·Touch ID·기기 암호를 거쳐야 합니다. 내 패스키를 열 수 있는 기기에서 에이전트가 브라우저를 조작하게 두지 마세요.
+- Worker가 멈췄거나 무료 하루 사용량을 넘으면 링크가 동작하지 않습니다. 인증번호를 쓰세요.
+- 직접 시킨 일만 허용하세요. 페이지에는 작업 코드가, 슬랙 메시지에는 무엇이 멈췄는지가 나옵니다.
+
 ## 하지 않는 일
 
 - 폰 인증번호를 켜지 않았다면(위 참고) 다음은 허용하지 않습니다. 메시지에 터미널에서만 허용할 수 있다고 적어 줍니다.
