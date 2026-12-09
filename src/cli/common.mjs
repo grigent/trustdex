@@ -64,7 +64,8 @@ export async function readInputText(file) {
 }
 
 export async function readJson(file) {
-  const text = await readInputText(file);
+  // Windows PowerShell 5.1 writes UTF-8 files with a byte order mark.
+  const text = (await readInputText(file)).replace(/^\uFEFF/, '');
   try {
     return parseStrictJson(text);
   } catch (error) {

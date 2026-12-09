@@ -679,6 +679,9 @@ test('install policy files are validated strictly', () => {
   assert.throws(() => parseInstallPolicy({ version: 2 }), /version must be 1/);
   assert.deepEqual(parseInstallPolicy({ secretPaths: ['~/.config/app/token', '/opt/key.pem'] }).secretPaths, ['/opt/key.pem', '~/.config/app/token']);
   assert.throws(() => parseInstallPolicy({ secretPaths: ['relative/path'] }), /secretPaths/);
+  // Windows paths, as written in a policy on Windows.
+  assert.equal(parseInstallPolicy({ secretPaths: ['C:\\Users\\me\\.config\\app\\token', 'D:/keys/a.pem', '~\\.config\\b'] }).secretPaths.length, 3);
+  assert.throws(() => parseInstallPolicy({ secretPaths: ['C:relative'] }), /secretPaths/);
 });
 
 function runCli(args, input) {
