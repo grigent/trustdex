@@ -286,7 +286,8 @@ export async function slackApproverCommand(args) {
     try {
       const manifest = JSON.parse(await fs.readFile(path.join(TRUSTDEX_ROOT, 'package.json'), 'utf8'));
       updater = createUpdater({
-        home, version: VERSION, sourceRoot: TRUSTDEX_ROOT, packageName: manifest.name,
+        // Updates come only from the npm package named trustdex.
+        home, version: VERSION, sourceRoot: TRUSTDEX_ROOT, packageName: 'trustdex',
         repository: manifest.repository?.url ?? manifest.repository, gitBash: windows ? findGitBash() : null, settingsPath, log
       });
     } catch (error) {

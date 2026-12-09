@@ -178,7 +178,7 @@ test('an approved update installs only the package whose digest matches, through
 
   const result = await createUpdater(base).apply({ kind: 'update', version: '0.25.0', integrity: integrityOf(bytes), strict: true });
   assert.equal(result.ok, true, result.reason);
-  assert.equal(result.entry, path.join(home, '.local', 'share', 'trustdex', '0.25.0', 'bin', 'trustdex.mjs'));
+  assert.equal(result.entry, path.posix.join(home, '.local', 'share', 'trustdex', '0.25.0', 'bin', 'trustdex.mjs'));
   assert.equal(inits[0].options.strict, true);
   // The unpacked package is removed afterwards.
   assert.deepEqual(fs.readdirSync(path.join(home, '.local', 'share', 'trustdex')).sort(), ['0.24.1', '0.25.0']);
@@ -278,7 +278,7 @@ test('an update is offered in the DM and installed only after a phone code, neve
   await approver.tick();
   const [offer] = posts(slack);
   assert.match(offer.text, /TrustDex 0\.25\.0/);
-  assert.match(offer.text, /github\.com\/example\/trustdex/);
+  assert.ok(offer.text.includes('github.com/example/trustdex/releases'));
   // Only ❌ is added; ✅ installs nothing.
   assert.deepEqual(slack.calls.filter((c) => c.method === 'reactions.add').map((c) => c.name), [REJECT]);
   slack.react(offer.ts ?? '1001.000100', APPROVE, 'U0OWNER001');
