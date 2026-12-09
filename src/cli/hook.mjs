@@ -9,7 +9,7 @@ import { evaluateInstallCommand, overallAction, parseInstallPolicy } from '../in
 import { claudeHookFailure, claudeHookResponse } from '../claude-hook.mjs';
 import { guardPaths } from '../agent-guard.mjs';
 import { createApprovalStore, defaultStateDir } from '../approvals.mjs';
-import { createSlackApprover, parseApproverConfig, readToken, slackClient } from '../slack-approver.mjs';
+import { CODE_FILE_NAME, createCodeSecret, createSlackApprover, parseApproverConfig, readCodeSecret, readToken, slackClient } from '../slack-approver.mjs';
 import { TRUSTDEX_ROOT, readJson, getFlag, getFlags, hasFlag, label, setInspectExitCode } from './common.mjs';
 
 export const MAX_HOOK_INPUT_BYTES = 1024 * 1024;
@@ -146,8 +146,14 @@ export async function claudeHookCommand(args) {
       secretPaths: policy.secretPaths
     });
     // The Slack approver config next to the policy decides who may approve, so it
-    // is protected like the policy itself.
+    // is protected like the policy itself. Its phone-code secret must not be read
+    // or replaced either: an agent that knew it could approve anything.
     const approverConfigs = policyPath ? [path.join(path.dirname(policyPath), 'slack-approver.json')] : [];
+    if (policyPath) {
+      const codeFile = path.resolve(path.dirname(policyPath), CODE_FILE_NAME);
+      paths.config.push(codeFile);
+      paths.secrets.push(codeFile);
+    }
     for (const extra of [...approverConfigs, ...getFlags(args, '--protect')]) {
       const expanded = extra.replace(/^~(?=[\\/])/, process.env.HOME || os.homedir());
       // Keep POSIX absolute paths as written; resolve others natively.
@@ -173,10 +179,40 @@ export async function slackApproverCommand(args) {
   const configPath = getFlag(args, '--config');
   if (!configPath) throw new Error('slack-approver requires --config <file>.');
   const config = parseApproverConfig(JSON.parse(await fs.readFile(configPath, 'utf8')));
+  if (config.codeFile) {
+    // The hook protects the code file only at this one place, next to the config
+    // (and the install policy).
+    const expected = path.resolve(path.dirname(path.resolve(configPath)), CODE_FILE_NAME);
+    if (path.resolve(config.codeFile) !== expected) {
+      throw new Error(`codeFile must be ${expected}, next to the approver config, where the hook protects it.`);
+    }
+  }
+  if (hasFlag(args, '--setup-code')) {
+    if (!config.codeFile) throw new Error('Add "codeFile" to the approver config first.');
+    // The secret is shown once; an agent that saw it could approve anything.
+    if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error('--setup-code must be run by a person in an interactive terminal.');
+    const agentShell = agentShellVariable(process.env);
+    if (agentShell) throw new Error(`--setup-code must be run in your own terminal app, not in a shell an AI agent started (${agentShell} is set).`);
+    let secret;
+    try {
+      secret = createCodeSecret(config.codeFile, { replace: hasFlag(args, '--replace') });
+    } catch (error) {
+      if (error.code === 'EEXIST') throw new Error('A code file already exists. Add --replace to make a new one (the old phone entry stops working).');
+      throw error;
+    }
+    console.log('Add this to your authenticator app (Google Authenticator, 1Password, ...) as a time-based code:');
+    console.log('');
+    console.log(`  Key:     ${secret.replace(/(.{4})/g, '$1 ').trim()}`);
+    console.log(`  Or link: otpauth://totp/TrustDex:approver?secret=${secret}&issuer=TrustDex&algorithm=SHA1&digits=6&period=30`);
+    console.log('');
+    console.log('Then clear this terminal. Restart slack-approver so it loads the new key.');
+    return;
+  }
   const stateDir = getFlag(args, '--state-dir') || defaultStateDir();
   const store = createApprovalStore(stateDir);
   const log = (message) => console.error(`${new Date().toISOString()} ${message}`);
-  const approver = createSlackApprover({ store, slack: slackClient(readToken(config.tokenFile)), config, stateDir, log });
+  const codeSecret = config.approveWith !== 'reaction' ? readCodeSecret(config.codeFile) : null;
+  const approver = createSlackApprover({ store, slack: slackClient(readToken(config.tokenFile)), config, stateDir, codeSecret, log });
   await approver.start();
   if (hasFlag(args, '--once')) {
     await approver.tick();
