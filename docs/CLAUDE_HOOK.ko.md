@@ -47,7 +47,7 @@
 - 키를 드러내지 않고 쓰는 SSH 도구(`ssh -i`, `scp -i`)
 - 평범한 프로젝트 수정
 
-검사하는 도구는 `Bash`, `PowerShell`, `Read`, `Grep`, `Glob`, `Write`, `Edit`, `MultiEdit`, `NotebookEdit`와 슬랙 MCP 도구(`mcp__.*[Ss]lack.*`)입니다. 반응을 다는 슬랙 도구는 `guard-tamper`입니다. 내 계정의 ✅가 [슬랙 승인](SLACK_APPROVER.ko.md)에서 멈춘 행동을 허용하기 때문입니다. 다른 슬랙 도구는 조용히 지나갑니다. 그 밖의 MCP 도구는 검사하지 않습니다. 파일을 읽거나 명령을 실행하는 MCP 서버는 훅이 보는 범위 밖입니다.
+검사하는 도구는 `Bash`, `PowerShell`, `Read`, `Grep`, `Glob`, `Write`, `Edit`, `MultiEdit`, `NotebookEdit`와 모든 MCP 도구(`mcp__.*`)입니다. 반응을 달거나 6자리 숫자를 보내는 슬랙 도구는 `guard-tamper`입니다. 내 계정의 ✅나 인증번호가 [슬랙 승인](SLACK_APPROVER.ko.md)에서 멈춘 행동을 허용하기 때문입니다. 모든 MCP 도구에서, 명령처럼 이름 붙은 칸(`command`, `cmd`, `script` 등)은 Bash 명령처럼 검사하고, 로컬 경로처럼 보이는 글은 파일 도구 경로처럼 검사합니다. 이름이 읽기만 하는 도구(`read_file`, `list_directory`, `search` 등)는 에이전트 설정을 읽을 수 있고, 그 밖의 도구는 쓸 수 있는 도구로 봅니다. MCP 도구 이름, 칸 이름, 값은 출력하지 않습니다. 이 변경 전에 설치했다면 슬랙 MCP 도구만 검사하니 `trustdex init`을 다시 실행해 matcher를 바꿔 주세요.
 
 폴더와 글롭도 그 안의 파일처럼 봅니다. 자격 증명 저장소가 든 폴더를 복사·압축·동기화하거나 재귀 검색하는 것(`cp -r ~/.ssh`, `tar ~/.aws`, `grep -r ~/.ssh`, `cat ~/.ssh/*`, 그런 폴더나 홈 폴더에 쓰는 `Grep` 도구)은 `secret-access`이고, 에이전트 설정이나 TrustDex가 든 폴더를 옮기거나 지우는 것(`mv ~/.claude ...`, `rm -rf .claude`)은 `guard-tamper`입니다. `scp`나 `sftp`로 복사하려고 넘긴 자격 증명 파일은 `secret-access`이고, `-i`로 넘긴 키만 예외입니다.
 
@@ -77,12 +77,12 @@ If the user understands it and still wants it, they type this in their own termi
 `trustdex allow-once K7M2QX9P`는 다음 순서로 동작합니다.
 
 1. 무엇을 왜 멈췄는지 보여 줍니다.
-2. `yes`를 입력하라고 합니다.
+2. `yes`를 입력하라고 합니다. [휴대폰 인증번호](SLACK_APPROVER.ko.md)를 설정했다면(`~/.config/trustdex/slack-approver-code`가 있으면) `yes` 대신 인증 앱의 현재 6자리 숫자를 입력해야 합니다. 숫자는 터미널과 슬랙을 통틀어 한 번만 쓸 수 있고, 1시간에 5번 틀리면 그 시간 동안 터미널 승인이 잠깁니다.
 3. 한 번짜리 승인을 기록합니다.
 
 승인은 그 도구 호출의 SHA-256 다이제스트에 묶입니다. Bash는 명령이 실제로 시작되는 폴더와 앞쪽 `cd`를 뺀 나머지 명령에 묶이고(Claude Code가 현재 폴더로 가는 앞쪽 `cd`를 지우기도 하므로), 그 명령이 실행하고 훅이 읽는 로컬 스크립트 파일(`bash x.sh`, `python3 x.py`, `source x`, `./x.sh`, 크기와 상관없이)의 SHA-256에도 묶입니다. 그래서 승인 뒤 스크립트를 바꾸면 다른 행동이 됩니다. 파일 도구는 같은 파일과 내용에 묶입니다. 1시간 뒤 만료되고, 처음 일치하는 호출에 한 번 쓰이면 사라집니다. 코드도 1시간 뒤 만료됩니다.
 
-에이전트는 자기 행동을 승인할 수 없습니다. 훅은 `allow-once`가 들어간 에이전트 명령을 모두 멈춥니다(`trustdex allow-once --list`만 예외). 터미널 흉내 도구로 감싸거나, 따옴표 안에 넣거나, 스크립트에 적어도 마찬가지입니다. `allow-once` 자체도 AI 에이전트가 띄운 셸에서는 실행을 거부합니다(`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CODEX_SANDBOX`, `GEMINI_CLI`를 확인). 둘 다 정적 검사라 스스로 승인하기를 어렵게 할 뿐 불가능하게 만들지는 않습니다. 에이전트 권한도 최소로 두세요.
+에이전트는 자기 행동을 승인할 수 없습니다. 훅은 `allow-once`가 들어간 에이전트 명령을 모두 멈춥니다(`trustdex allow-once --list`만 예외). 터미널 흉내 도구로 감싸거나, 따옴표 안에 넣거나, 스크립트에 적어도 마찬가지입니다. `allow-once` 자체도 AI 에이전트가 띄운 셸에서는 실행을 거부합니다(`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CODEX_SANDBOX`, `GEMINI_CLI`를 확인). 둘 다 정적 검사라 스스로 승인하기를 어렵게 할 뿐 불가능하게 만들지는 않습니다. 에이전트가 만들 수 없는 것은 휴대폰 인증번호이므로, 슬랙을 쓰지 않더라도 설정해 두세요. 에이전트가 실행한 코드도 내 계정으로 돌아 키 파일을 읽을 수는 있으니, 에이전트 권한은 최소로 두고 Claude Code 샌드박스도 함께 쓰세요.
 
 `allow-once`와 `slack-approver --setup-code`는 `TRUSTDEX_LANG=ko`를 설정하거나 시스템 언어가 한국어면 한글로 나옵니다(`TRUSTDEX_LANG=en`은 영어로 고정). 훅이 에이전트에게 보내는 메시지는 영어로 둡니다.
 
@@ -122,7 +122,7 @@ macOS, Linux, 윈도우에서는 `npx trustdex@<버전> init`이 아래 단계�
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|PowerShell|Read|Grep|Glob|Write|Edit|MultiEdit|NotebookEdit|mcp__.*[Ss]lack.*",
+        "matcher": "Bash|PowerShell|Read|Grep|Glob|Write|Edit|MultiEdit|NotebookEdit|mcp__.*",
         "hooks": [
           {
             "type": "command",
@@ -164,7 +164,7 @@ PowerShell에서 `trustdex allow-once`를 치려면 실행 파일 폴더를 사�
 
 ```json
 {
-  "matcher": "Bash|PowerShell|Read|Grep|Glob|Write|Edit|MultiEdit|NotebookEdit|mcp__.*[Ss]lack.*",
+  "matcher": "Bash|PowerShell|Read|Grep|Glob|Write|Edit|MultiEdit|NotebookEdit|mcp__.*",
   "hooks": [
     {
       "type": "command",

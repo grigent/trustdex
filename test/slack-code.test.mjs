@@ -10,8 +10,9 @@ import { fileURLToPath } from 'node:url';
 import { createApprovalStore } from '../src/approvals.mjs';
 import {
   APPROVE, REJECT, CODE_FILE_NAME, base32Decode, base32Encode, createCodeSecret, createSlackApprover,
-  matchTotp, messageText, parseApproverConfig, readCodeSecret, totpCode
+  lastUsedCodeStep, matchTotp, messageText, parseApproverConfig, readCodeSecret, readTerminalCodeState, totpCode, writeTerminalCodeState
 } from '../src/slack-approver.mjs';
+import { terminalCodeFile } from '../src/cli/hook.mjs';
 import { guardBashCommand, guardPaths } from '../src/agent-guard.mjs';
 import { claudeHookFailure, claudeHookResponse, slackCodeMessage } from '../src/claude-hook.mjs';
 
@@ -287,4 +288,33 @@ test('a code sent straight to the DM answers the one waiting request; with sever
   assert.ok(slack.calls.some((c) => c.method === 'chat.postMessage' && !c.thread_ts && /여러 개예요/.test(c.text)));
   await approver.tick();
   assert.equal(slack.calls.filter((c) => /여러 개예요/.test(c.text || '')).length, 1, 'asked once per message');
+});
+
+test('a phone code used in a terminal approval is not accepted again in Slack', async (t) => {
+  const { store, slack, approver, clock } = await setup(t);
+  store.recordPending('d1', SECRET);
+  await approver.tick();
+  // The person typed this moment's code into `trustdex allow-once` first.
+  writeTerminalCodeState(store.stateDir, { lastCodeStep: Math.floor((START + 10_000) / 30_000), failures: [] });
+  slack.reply('1001.000100', codeReply(clock, 10));
+  clock.now = START + 12_000;
+  await approver.tick();
+  assert.equal(store.consume('d1'), false);
+  assert.equal(lastUsedCodeStep(store.stateDir), Math.floor((START + 10_000) / 30_000));
+});
+
+test('terminal code state: a damaged file keeps every code used, and the key is found from the account home', (t) => {
+  const dir = tempDir(t);
+  assert.deepEqual(readTerminalCodeState(dir), { lastCodeStep: 0, failures: [] });
+  fs.writeFileSync(path.join(dir, 'terminal-code.json'), '{not json');
+  assert.equal(readTerminalCodeState(dir).lastCodeStep, Number.MAX_SAFE_INTEGER);
+  // $HOME is set by whoever starts the command; the account's home folder is not.
+  const file = terminalCodeFile(() => ({ homedir: '/home/person' }));
+  assert.equal(file, path.join('/home/person', '.config', 'trustdex', CODE_FILE_NAME));
+  const source = fs.readFileSync(fileURLToPath(new URL('../src/cli/hook.mjs', import.meta.url)), 'utf8');
+  const allowOnce = source.slice(source.indexOf('export async function allowOnceCommand'));
+  // The phone code is asked after the terminal and agent-shell checks, before approving.
+  assert.ok(allowOnce.indexOf('codeKeyExists(codeFile)') > allowOnce.indexOf('agentShellVariable(process.env)'));
+  assert.ok(allowOnce.indexOf('codeKeyExists(codeFile)') < allowOnce.indexOf('store.approve(code)'));
+  assert.ok(allowOnce.indexOf('step <= lastUsedCodeStep(stateDir)') > 0);
 });

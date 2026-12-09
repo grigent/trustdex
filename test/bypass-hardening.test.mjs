@@ -147,7 +147,10 @@ test('Slack reactions made through an MCP connection are stopped; other Slack to
   const matcher = new RegExp(`^(?:${HOOK_MATCHER})$`);
   assert.ok(matcher.test('mcp__claude_ai_Slack__slack_add_reaction'));
   assert.ok(matcher.test('Bash'));
-  assert.ok(!matcher.test('mcp__github__add_reaction'));
+  // Every MCP tool is checked, not only Slack ones.
+  assert.ok(matcher.test('mcp__github__add_reaction'));
+  assert.ok(matcher.test('mcp__filesystem__write_file'));
+  assert.ok(!matcher.test('WebFetch'));
 });
 
 test('allow-once refuses to run in a shell an AI agent started, even in a terminal', () => {
