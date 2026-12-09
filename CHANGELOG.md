@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- `slack-approver` offers TrustDex updates in the DM, so a new version no longer needs `trustdex init` in a terminal. About every six hours it asks npm for the latest TrustDex and offers it only when npm's signed build provenance says it was built from the package's own repository by its publish workflow. You approve with the phone code or Face ID (never ✅); it then downloads that exact package, checks the registry digest, runs that version's own `init --yes` (keeping `--strict`), and hands over to the new copy. It also offers to set the hook up again when it no longer matches the running version. ❌ skips a version. Needs phone codes; turn it off with `"updates": "off"`. See [Updates from Slack](docs/SLACK_APPROVER.md#updates-from-slack).
+
 ## 0.24.1 - 2026-12-09
 
 - Terminal approvals need the phone code once phone codes are set up: `trustdex allow-once` asks for the current 6-digit authenticator code instead of `yes`. A code is accepted once across the terminal and Slack, and repeated wrong codes lock terminal approvals for an hour.
