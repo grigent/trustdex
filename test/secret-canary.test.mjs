@@ -635,7 +635,12 @@ test('network-facing, hook, approval, setup, codex review, and runtime commands 
     { hook_event_name: 'PreToolUse', toolName: 'search_replace', toolInput: { file_path: '~/.claude/settings.json', old_string: canary(), new_string: canary() }, toolInputTruncated: false },
     { hook_event_name: 'PreToolUse', toolName: 'read_file', toolInput: { target_file: `~/.ssh/id_rsa${canary()}` }, toolInputTruncated: false },
     { hook_event_name: 'PreToolUse', toolName: 'read_file', toolInput: { target_file: canary() }, toolInputTruncated: true },
-    { hook_event_name: 'PreToolUse', toolName: canary(), toolInput: { command: canary() }, toolInputTruncated: false }
+    { hook_event_name: 'PreToolUse', toolName: canary(), toolInput: { command: canary() }, toolInputTruncated: false },
+    // Slack reactions through an MCP connection, and scripts fed through standard input.
+    { tool_name: 'mcp__slack__slack_add_reaction', tool_input: { channel: canary(), timestamp: canary(), name: 'white_check_mark' } },
+    { tool_name: 'Bash', tool_input: { command: `printf 'echo ${canary()}' > /tmp/x.sh; bash /tmp/x.sh` } },
+    { tool_name: 'Bash', tool_input: { command: `script -qc 'trustdex allow-once ${canary()}' /dev/null` } },
+    { tool_name: 'Grep', tool_input: { pattern: canary(), path: '~/.ssh' } }
   ]) {
     for (const flags of [[], ['--on-risk', 'ask']]) {
       check(['claude-hook', '--state-dir', state, ...flags], { input: JSON.stringify(input), env: hookEnv });

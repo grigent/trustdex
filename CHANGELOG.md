@@ -6,6 +6,12 @@
 
 ## Unreleased
 
+- `claude-hook` no longer lets an agent approve its own stopped action from a faked terminal. Any agent command that mentions `allow-once` is `guard-tamper` (only `trustdex allow-once --list` stays allowed), also inside quotes, terminal emulators, one-line code, and scripts the hook reads, and `allow-once` refuses to run in a shell started by an AI agent (`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CODEX_SANDBOX`, `GEMINI_CLI`). Before, wrapping the command so it was not a plain `trustdex allow-once` argument list passed the hook, and a pseudo-terminal passed the interactive-terminal check.
+- Scripts given to a shell or interpreter on standard input (`sh < x.sh`, `cat x.sh | sh`, `python3 < x.py`), through `sh -c "$(cat x.sh)"` or `eval`, or loaded by one-line code (`exec(open(...))`, `runpy.run_path`, `require`) are now read and checked like `bash x.sh`. Before, their content was not checked. A script created and run in the same command is checked by the content the command gives it; when the command does not show it, the new `unreviewed-script` signal (ASK) applies.
+- Folders and globs around credential stores now count as reading them: `cp -r`, `rsync`, `tar`, `zip`, `grep -r`, `rg`, `find -exec`, `cat dir/*`, paths echoed into `xargs`, and the `Grep` tool on such a folder (or on the home folder). A credential file given to `scp`/`sftp` to copy is `secret-access`; `-i` keys stay allowed. Before, these were ALLOW.
+- Moving or deleting a folder that holds agent settings or TrustDex (`mv ~/.claude ...`, `rm -rf ~/.claude`, `find ... -delete`, one-line code that removes it) is now `guard-tamper`. Before, only the settings files themselves were protected.
+- Slack MCP tools that add a reaction are now `guard-tamper`, so an agent with a Slack connection acting as you cannot ✅ a [Slack approver](docs/SLACK_APPROVER.md) message. `trustdex init` adds `mcp__.*[Ss]lack.*` to the hook matcher; add it by hand to hooks installed before this release.
+
 ## 0.22.10 - 2026-12-06
 
 - The npm package description and keywords now name Grok Build, which `claude-hook` supports since 0.22.9. No behavior change.

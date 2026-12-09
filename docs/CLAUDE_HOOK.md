@@ -27,6 +27,7 @@ So by default the hook does not turn a risky action into a dialog. It denies the
 | `agent-permission-bypass` | BLOCK | `claude --dangerously-skip-permissions`, `--permission-mode bypassPermissions`, `codex --dangerously-bypass-approvals-and-sandbox` / `--yolo` / `-s danger-full-access` / `approval_policy=never`, `gemini --yolo` / `-y`, `cursor-agent --force`, `aider --yes-always`, `q chat --trust-all-tools`, `amp --dangerously-allow-all` |
 | package install signals | BLOCK / ASK | see [Pre-install package checks](INSTALL_CHECK.md) |
 | `persistence-change` | ASK | launch agents and daemons, `launchctl load/bootstrap`, `crontab`, login items, shell startup files such as `~/.zshrc`, git hooks (`.git/hooks/*`, `git config core.hooksPath`); on Windows, `Run`/`RunOnce` registry keys, scheduled tasks (`schtasks /create`, `Register-ScheduledTask`), new services, the Startup folder, and PowerShell profiles (`$PROFILE`) |
+| `unreviewed-script` | ASK | a script the same command creates and runs when the command does not show its content (`curl -o x.sh ... && bash x.sh`, `gen > x.sh; sh x.sh`) |
 | `obfuscated-execution` | BLOCK | decoding hidden content and running it: `base64 -d \| sh`, `xxd -r \| python3`, `gunzip \| sh`, `eval "$(... base64 -d)"` |
 | `remote-secret-access` | ASK | over SSH: reading files that usually hold secrets (`.env`, `*.env`, `*.pem`, `*.key`, `id_*`, `credentials`, `*token*`, `*secret*`, `*password*`, `*api_key*`), printing environment variables (`env`, `docker exec ... printenv`), `kubectl get secret`, or copying such files off a server with `scp`/`rsync` |
 | `remote-config-change` | ASK | over SSH: changing or overwriting those files, server settings under `/etc`, `~/.ssh/authorized_keys`, shell startup files, or scheduled jobs (`crontab`) |
@@ -46,7 +47,9 @@ The following stay allowed:
 - SSH tools that use a key without revealing it (`ssh -i`, `scp -i`)
 - ordinary project edits
 
-The hook covers `Bash`, `PowerShell`, `Read`, `Grep`, `Glob`, `Write`, `Edit`, `MultiEdit`, and `NotebookEdit`.
+The hook covers `Bash`, `PowerShell`, `Read`, `Grep`, `Glob`, `Write`, `Edit`, `MultiEdit`, and `NotebookEdit`, plus Slack MCP tools (`mcp__.*[Ss]lack.*`): a Slack tool that adds a reaction is `guard-tamper`, because a ✅ from your account approves a stopped action in the [Slack approver](SLACK_APPROVER.md). Other Slack tools pass through silently. Other MCP tools are not checked; an MCP server that can read files or run commands is outside what the hook sees.
+
+Folders and globs count like the files in them: copying, archiving, syncing, or recursively searching a folder that holds a credential store (`cp -r ~/.ssh`, `tar ~/.aws`, `grep -r ~/.ssh`, `cat ~/.ssh/*`, the `Grep` tool on such a folder or on the home folder) is `secret-access`, and moving or deleting a folder that holds agent settings or TrustDex (`mv ~/.claude ...`, `rm -rf .claude`) is `guard-tamper`. A credential file given to `scp` or `sftp` to copy is `secret-access`; only `-i` keys are exempt.
 
 On Windows, Claude Code can run commands with its `PowerShell` tool instead of Bash. The hook reads those commands too:
 - Cmdlets and their aliases (`Get-Content`/`gc`/`cat`, `Copy-Item`, `Set-Content`, `Out-File`, redirection, `[IO.File]::ReadAllText` and similar .NET calls) and paths built from `$HOME`, `$env:USERPROFILE`, `$env:APPDATA`, `$env:LOCALAPPDATA`, `Join-Path`, or a variable assigned earlier in the same command are checked like the Bash equivalents. Checking that a path exists (`Test-Path`, `Get-Item`) stays quiet.
@@ -60,6 +63,8 @@ For Bash commands, the hook also looks inside some content that is not written o
 - Nested `sh -c '...'`, `eval`, and `$(...)` are followed.
 - Here-documents are treated as data when they go to programs such as `git` or `cat`, and checked when a shell or interpreter runs them.
 - Local script files run directly (`bash x.sh`, `python3 x.py`, `source x`, `./x.sh`) are read, up to 1 MiB and two levels of nesting, and checked the same way.
+- So are scripts given to a shell or interpreter on standard input (`sh < x.sh`, `cat x.sh | sh`, `python3 < x.py`), through substitution (`sh -c "$(cat x.sh)"`, `eval "$(cat x.sh)"`), or loaded by one-line code (`exec(open('x.py').read())`, `runpy.run_path`, `require('./x.js')`).
+- A script the same command creates and then runs is checked by the content the command gives it (a here-document or `printf ... >`) or by the file it is copied from. When the command does not show the content (for example it is downloaded or produced by another program), the action is `unreviewed-script` (ASK): write the script in one step and run it in the next.
 
 ## Allowing a stopped action once
 
@@ -76,6 +81,8 @@ Running `trustdex allow-once K7M2QX9P` works like this:
 3. It records a one-time approval.
 
 The approval is bound to the SHA-256 digest of that exact tool call: for Bash, the directory the command effectively starts in plus the command after any leading `cd` (Claude Code may drop a leading `cd` to the current directory), plus a SHA-256 of every local script file the command runs that the hook reads (`bash x.sh`, `python3 x.py`, `source x`, `./x.sh`, of any size), so changing the script after approval makes it a different action; for file tools, the same file and content. It expires after an hour and is used up by the first matching call. Codes also expire after an hour.
+
+An agent cannot approve its own action: the hook stops any agent command that mentions `allow-once` (other than `trustdex allow-once --list`), also when it is wrapped in a terminal emulator, quoted, or written into a script, and `allow-once` itself refuses to run in a shell started by an AI agent (it checks `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CODEX_SANDBOX`, and `GEMINI_CLI`). Both are static checks that make self-approval hard, not impossible; run agents with least privilege as well.
 
 Package findings work differently, to keep everyday work smooth.
 - Covered findings: a release that is too recent, install scripts, a new package, a deprecated or yanked version, a first-time publisher, or a look-alike name.
@@ -113,7 +120,7 @@ On macOS, Linux, and Windows, `npx trustdex@<version> init` does the steps below
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|PowerShell|Read|Grep|Glob|Write|Edit|MultiEdit|NotebookEdit",
+        "matcher": "Bash|PowerShell|Read|Grep|Glob|Write|Edit|MultiEdit|NotebookEdit|mcp__.*[Ss]lack.*",
         "hooks": [
           {
             "type": "command",
@@ -155,7 +162,7 @@ To type `trustdex allow-once` from PowerShell, add the wrapper folder to your us
 
 ```json
 {
-  "matcher": "Bash|PowerShell|Read|Grep|Glob|Write|Edit|MultiEdit|NotebookEdit",
+  "matcher": "Bash|PowerShell|Read|Grep|Glob|Write|Edit|MultiEdit|NotebookEdit|mcp__.*[Ss]lack.*",
   "hooks": [
     {
       "type": "command",

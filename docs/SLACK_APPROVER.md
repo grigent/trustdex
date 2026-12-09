@@ -48,6 +48,6 @@ node /opt/trustdex/bin/trustdex.mjs slack-approver --config ~/.config/trustdex/s
 
 ## Limits
 
-- Anyone who can react as you in Slack can approve. Keep Slack behind two-factor sign-in, lock your phone, and do not give agents a Slack connection that acts as you (a user token or a connector signed in as you). The hook cannot tell your tap from such a connection.
+- Anyone who can react as you in Slack can approve. Keep Slack behind two-factor sign-in, lock your phone, and do not give agents a Slack connection that acts as you (a user token or a connector signed in as you). The approver cannot tell your tap from such a connection. The Claude Code hook stops Slack MCP tools that add a reaction (`guard-tamper`) when its matcher includes `mcp__.*[Ss]lack.*`, as `trustdex init` now writes; add it to a hook you installed by hand. A connection the hook does not see, such as a script with a user token, is not covered.
 - The message shows the same summary as `allow-once`: item names, the kind of risk and the reason, never the command text. If that is not enough to decide, refuse and check on the computer.
 - A tap is easier than typing a code. Approve only what you asked for yourself.

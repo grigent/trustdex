@@ -1,7 +1,7 @@
 // Collecting the simple commands a command line runs: nested shells, here-documents, script files.
 
 import { lexShell, splitHeredocs } from '../install-command.mjs';
-import { SHELLS, SCRIPT_INTERPRETERS, BODY_PATH_RE, programName, stripWrappers } from './command-words.mjs';
+import { SHELLS, SCRIPT_INTERPRETERS, BODY_PATH_RE, inputRedirectionSources, isRedirection, programName, redirectionTargets, stripWrappers } from './command-words.mjs';
 import { sshRemote, isLoopbackHost } from './ssh-host.mjs';
 import { mentionsTrustdexInitInCode } from './trustdex-self.mjs';
 
@@ -23,10 +23,24 @@ function collectCommands(fullText, depth = 0) {
     }
   }
   let current = [];
-  const flush = () => { if (current.length) commands.push(current); current = []; };
+  // A command that reads its standard input from a pipe remembers the command
+  // before it, so `cat x.sh | sh` can be judged by what x.sh contains.
+  let pipedFrom = null;
+  const flush = () => {
+    if (current.length) {
+      if (pipedFrom) Object.defineProperty(current, 'pipedFrom', { value: pipedFrom, enumerable: false });
+      commands.push(current);
+    }
+    const previous = current.length ? current : null;
+    current = [];
+    return previous;
+  };
   for (const token of lexShell(text)) {
     if (token.type === 'word') current.push(token.value);
-    else flush();
+    else {
+      const previous = flush();
+      pipedFrom = token.value === '|' || token.value === '|&' ? previous : null;
+    }
   }
   flush();
   if (depth >= 4) return commands;
@@ -65,31 +79,128 @@ function collectCommands(fullText, depth = 0) {
 // checked. An unreadable or oversized script yields nothing extra.
 const MAX_SCRIPT_BYTES = 1024 * 1024;
 
-function scriptFileCommands(commands, options, depth = 0) {
-  if (typeof options.readScript !== 'function' || depth > 2) return [];
-  const extra = [];
+// Programs whose output is the content of the files they name, so `cat x.sh | sh`
+// runs x.sh.
+const CONTENT_PRINTERS = new Set(['cat', 'tac', 'head', 'tail', 'more', 'less', 'nl', 'cut', 'tr', 'sed', 'awk', 'grep', 'egrep', 'fgrep', 'dd', 'tee']);
+
+// Command words that are not redirections or their targets.
+function withoutRedirections(words) {
+  const out = [];
+  for (let i = 0; i < words.length; i += 1) {
+    if (isRedirection(words[i])) {
+      if (/^(\d*|&)(>>?|>\||<)&?$/.test(words[i])) i += 1;
+      continue;
+    }
+    out.push(words[i]);
+  }
+  return out;
+}
+
+// Files a piped-from command prints: `cat x.sh`, `head -n 50 x.sh`, `< x.sh cat`.
+function printedFiles(argv) {
+  if (!argv) return [];
+  const words = stripWrappers(argv);
+  const program = programName(words[0] || '');
+  const files = [...inputRedirectionSources(words)];
+  if (CONTENT_PRINTERS.has(program)) {
+    for (const word of withoutRedirections(words).slice(1)) {
+      if (!word.startsWith('-') && !/^\d+$/.test(word)) files.push(word.replace(/^if=/, ''));
+    }
+  }
+  return files;
+}
+
+// Files named by $(cat f), $(< f) or `cat f` inside a word: `sh -c "$(cat x.sh)"`.
+function substitutedFiles(word) {
+  const files = [];
+  for (const match of String(word).matchAll(/\$\(\s*(?:cat\s+|<\s*)([^()\s;|&]+)\s*\)|`\s*cat\s+([^`\s;|&]+)\s*`/g)) {
+    files.push(match[1] || match[2]);
+  }
+  return files;
+}
+
+// Local files that one-line code loads and runs: exec(open('x.py').read()),
+// runpy.run_path('x.py'), execfile('x.py'), require('./x'), import('./x'),
+// load 'x.rb', do 'x.pl'.
+const CODE_LOADS_RE = /(?:\bexec\s*\(\s*open|\brunpy\.run_path|\bexecfile|\brequire|\bimport|\bload|\brequire_relative|\bdo)\s*\(?\s*(['"])([^'"\s]+)\1/g;
+
+function loadedFiles(code) {
+  const files = [];
+  for (const match of String(code).matchAll(CODE_LOADS_RE)) {
+    const file = match[2];
+    // Package names (require('fs')) are not local files.
+    if (!/^(?:\.{0,2}\/|~\/|[A-Za-z]:[\\/])/.test(file) && !/\.(?:py|js|mjs|cjs|rb|pl|sh)$/.test(file)) continue;
+    files.push(file);
+  }
+  return files;
+}
+
+// Files the command line creates and, when the line shows it, what they will
+// contain: `cat > x.sh <<EOF ... EOF`, `printf '...' > x.sh`, `cp a.sh x.sh`.
+// A script run later in the same line does not exist yet when the hook reads it.
+function plannedFiles(commands, bodies = []) {
+  const planned = new Map();
+  for (const body of bodies) {
+    const targets = redirectionTargets(body.args || []);
+    if (body.program === 'tee') targets.push(...(body.args || []).filter((word) => !word.startsWith('-') && !isRedirection(word)));
+    for (const target of targets) planned.set(target, { content: body.text });
+  }
   for (const argv of commands) {
     const words = stripWrappers(argv);
-    const program = programName(words[0] || '').replace(/\d+(?:\.\d+)*$/, '');
-    let script = null;
-    if (program === 'source' || program === '.') script = words[1];
-    else if (SHELLS.has(program) || SCRIPT_INTERPRETERS.has(program)) {
-      if (words.slice(1).some((word) => /^-[A-Za-z]*[cem]$/.test(word) || word === '-')) continue;
-      // bash -n only checks syntax; the script does not run.
-      if (SHELLS.has(program) && words.slice(1).some((word) => /^-[A-Za-z]*n[A-Za-z]*$/.test(word))) continue;
-      script = words.slice(1).find((word) => !word.startsWith('-'));
-    } else if (/^\.{0,2}\//.test(words[0] || '') && /\.(?:sh|bash|zsh|py|js|mjs|cjs|rb|pl)$/.test(words[0])) {
-      script = words[0];
+    const program = programName(words[0] || '');
+    const targets = redirectionTargets(words);
+    const plain = withoutRedirections(words);
+    if ((program === 'echo' || program === 'printf') && targets.length) {
+      const text = plain.slice(1).filter((word) => !/^-[neE]+$/.test(word)).join(' ').replace(/\\n/g, '\n');
+      for (const target of targets) planned.set(target, { content: text });
+      continue;
     }
-    if (!script) continue;
-    let content;
+    if (['cp', 'mv', 'ln', 'install', 'ditto', 'rsync'].includes(program)) {
+      const positional = plain.slice(1).filter((word) => !word.startsWith('-'));
+      if (positional.length >= 2) {
+        const dest = positional[positional.length - 1];
+        planned.set(dest, { source: positional[0] });
+      }
+      continue;
+    }
+    for (const target of targets) if (!planned.has(target)) planned.set(target, { unknown: true });
+    if (program === 'tee') for (const word of plain.slice(1)) if (!word.startsWith('-')) planned.set(word, { unknown: true });
+    for (let i = 1; i < plain.length; i += 1) {
+      if (/^(?:curl|wget)$/.test(program) && /^(?:-o|--output|-O|--output-document)$/.test(plain[i]) && plain[i + 1]) planned.set(plain[i + 1], { unknown: true });
+    }
+  }
+  return planned;
+}
+
+// When a command runs a local script file (bash x.sh, python3 x.py, source x,
+// sh < x.sh, cat x.sh | sh, sh -c "$(cat x.sh)", python3 -c "exec(open('x.py').read())"),
+// read that file through options.readScript and check it like a here-document:
+// shell scripts are parsed, other interpreters have their mentioned paths
+// checked. A script that the same command line creates is checked by the content
+// the line gives it, or by the file it is copied from. A script that runs but
+// cannot be read at all is reported through options.unreadScripts.
+function scriptFileCommands(commands, options, depth = 0, planned = null) {
+  if (typeof options.readScript !== 'function' || depth > 2) return [];
+  const created = planned || plannedFiles(commands, options.heredocBodies || []);
+  const extra = [];
+  const readText = (file) => {
     try {
-      content = options.readScript(script, options.cwd, MAX_SCRIPT_BYTES);
+      const content = options.readScript(file, options.cwd, MAX_SCRIPT_BYTES);
+      return typeof content === 'string' ? content : null;
     } catch {
-      content = null;
+      return null;
     }
-    if (typeof content !== 'string') continue;
-    const isShell = SHELLS.has(program) || program === 'source' || program === '.' || /\.(?:sh|bash|zsh)$/.test(script);
+  };
+  const scriptText = (file) => {
+    const entry = created.get(file);
+    if (entry && typeof entry.content === 'string') return entry.content;
+    const content = entry && entry.source ? scriptText(entry.source) : readText(file);
+    if (content === null && entry && Array.isArray(options.unreadScripts)) options.unreadScripts.push(file);
+    return content;
+  };
+  const check = (program, script, content) => {
+    if (typeof content !== 'string') return;
+    const isShell = SHELLS.has(program) || program === 'source' || program === '.' || program === 'eval' || /\.(?:sh|bash|zsh)$/.test(script);
     if (isShell) {
       let nested;
       try {
@@ -97,15 +208,64 @@ function scriptFileCommands(commands, options, depth = 0) {
       } catch {
         nested = [[program, ...(content.match(BODY_PATH_RE) || [])]];
       }
-      extra.push(...nested, ...scriptFileCommands(nested, options, depth + 1));
+      extra.push(...nested, ...scriptFileCommands(nested, options, depth + 1, created));
     } else {
       const tokens = [...(content.match(BODY_PATH_RE) || [])];
       if (mentionsTrustdexInitInCode(content)) tokens.push('trustdex', 'init');
+      if (/allow-once/i.test(content) && /trustdex/i.test(content)) tokens.push('trustdex', 'allow-once');
       extra.push([program || 'script', ...tokens]);
+      // Code that loads another local file runs that file too.
+      for (const file of loadedFiles(content)) {
+        if (file !== script) check(program, file, scriptText(file));
+      }
+    }
+  };
+  for (const argv of commands) {
+    const words = stripWrappers(argv);
+    const program = programName(words[0] || '').replace(/\d+(?:\.\d+)*$/, '');
+    const plain = withoutRedirections(words);
+    // The content a command reads from standard input: < file, or a pipe from cat file.
+    const stdinFiles = () => [...inputRedirectionSources(words), ...printedFiles(argv.pipedFrom)];
+    if (program === 'eval') {
+      for (const file of plain.slice(1).flatMap(substitutedFiles)) check('eval', file, scriptText(file));
+      continue;
+    }
+    if (program === 'source' || program === '.') {
+      const script = plain[1];
+      if (/^\/dev\/(?:stdin|fd\/0)$/.test(script || '')) {
+        for (const file of stdinFiles()) check(program, file, scriptText(file));
+      } else if (script) {
+        check(program, script, scriptText(script));
+      }
+      continue;
+    }
+    if (SHELLS.has(program) || SCRIPT_INTERPRETERS.has(program)) {
+      const args = plain.slice(1);
+      const codeIndex = args.findIndex((word) => /^-[A-Za-z]*[ce]$/.test(word) || word === '--eval' || word === '-p' || word === '--print');
+      if (codeIndex >= 0) {
+        const code = args[codeIndex + 1] || '';
+        for (const file of substitutedFiles(code)) check(SHELLS.has(program) ? program : 'eval', file, scriptText(file));
+        if (!SHELLS.has(program)) for (const file of loadedFiles(code)) check(program, file, scriptText(file));
+        continue;
+      }
+      if (args.some((word) => /^-[A-Za-z]*m$/.test(word))) continue;
+      // bash -n only checks syntax; the script does not run.
+      if (SHELLS.has(program) && args.some((word) => /^-[A-Za-z]*n[A-Za-z]*$/.test(word))) continue;
+      const script = args.find((word) => !word.startsWith('-'));
+      const readsStdin = !script || args.includes('-') || (SHELLS.has(program) && args.some((word) => /^-[A-Za-z]*s[A-Za-z]*$/.test(word)));
+      if (readsStdin) {
+        for (const file of stdinFiles()) check(program, file, scriptText(file));
+      }
+      if (script && !(SHELLS.has(program) && args.some((word) => /^-[A-Za-z]*s[A-Za-z]*$/.test(word)))) {
+        check(program, script, scriptText(script));
+      }
+      continue;
+    }
+    if (/^\.{0,2}\//.test(words[0] || '') && /\.(?:sh|bash|zsh|py|js|mjs|cjs|rb|pl)$/.test(words[0])) {
+      check(program, words[0], scriptText(words[0]));
     }
   }
   return extra;
 }
 
-
-export { collectCommands, scriptFileCommands };
+export { collectCommands, scriptFileCommands, plannedFiles };
