@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- `slack-approver --setup-code` now shows the authenticator key as a QR code in the terminal, so it can be scanned instead of typed. The QR encoder is built in (no new dependency).
+
 ## 0.23.0 - 2026-12-09
 
 - `slack-approver` can take a 6-digit code from an authenticator app on your phone (standard TOTP) instead of a ✅, chosen with `approveWith`: `reaction` (default, unchanged), `reaction+code` (✅ for everyday actions, a code for changes to agent settings or TrustDex itself, which were terminal-only), or `code` (a code for everything). The code is a reply in the message's thread; each code is accepted once, only from the owner and only for 2 minutes. A browser or desktop control acting as you can tap ✅ but cannot read your phone. Set it up with `trustdex slack-approver --config ... --setup-code` in your own terminal; the hook protects the key file (`slack-approver-code` next to the install policy) and stops agents from running `--setup-code`. See [Phone codes](docs/SLACK_APPROVER.md#phone-codes-optional).

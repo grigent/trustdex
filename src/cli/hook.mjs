@@ -10,6 +10,7 @@ import { claudeHookFailure, claudeHookResponse } from '../claude-hook.mjs';
 import { guardPaths } from '../agent-guard.mjs';
 import { createApprovalStore, defaultStateDir } from '../approvals.mjs';
 import { CODE_FILE_NAME, createCodeSecret, createSlackApprover, parseApproverConfig, readCodeSecret, readToken, slackClient } from '../slack-approver.mjs';
+import { encodeQr, qrToTerminal } from '../qr.mjs';
 import { TRUSTDEX_ROOT, readJson, getFlag, getFlags, hasFlag, label, setInspectExitCode } from './common.mjs';
 
 export const MAX_HOOK_INPUT_BYTES = 1024 * 1024;
@@ -198,10 +199,13 @@ export async function slackApproverCommand(args) {
       if (error.code === 'EEXIST') throw new Error('A code file already exists. Add --replace to make a new one (the old phone entry stops working).');
       throw error;
     }
-    console.log('Add this to your authenticator app (Google Authenticator, 1Password, ...) as a time-based code:');
+    const link = `otpauth://totp/TrustDex:approver?secret=${secret}&issuer=TrustDex&algorithm=SHA1&digits=6&period=30`;
+    console.log('Scan this with your authenticator app (Google Authenticator, 1Password, ...):');
     console.log('');
-    console.log(`  Key:     ${secret.replace(/(.{4})/g, '$1 ').trim()}`);
-    console.log(`  Or link: otpauth://totp/TrustDex:approver?secret=${secret}&issuer=TrustDex&algorithm=SHA1&digits=6&period=30`);
+    console.log(qrToTerminal(encodeQr(link)));
+    console.log('');
+    console.log('Or add it by hand as a time-based code:');
+    console.log(`  Key: ${secret.replace(/(.{4})/g, '$1 ').trim()}`);
     console.log('');
     console.log('Then clear this terminal. Restart slack-approver so it loads the new key.');
     return;
