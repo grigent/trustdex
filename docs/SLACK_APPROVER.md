@@ -34,7 +34,7 @@ Setup:
 
 1. Give the Slack app the extra scope `im:history` (to read thread replies) and reinstall it.
 2. Add `"codeFile"` and `"approveWith"` to `slack-approver.json`. `codeFile` must be `slack-approver-code` in the same folder; the hook protects that path from agent reads and writes.
-3. In your own terminal app (not in an agent's shell), run `trustdex slack-approver --config ~/.config/trustdex/slack-approver.json --setup-code` and add the key it prints to your authenticator app. Then clear the terminal and restart `slack-approver`. `--replace` makes a new key; the old phone entry then stops working. The hook stops agents from running `--setup-code`.
+3. In your own terminal app (not in an agent's shell), run `trustdex slack-approver --config ~/.config/trustdex/slack-approver.json --setup-code` and scan the QR code it shows with your authenticator app (or type the key printed under it). Then clear the terminal and restart `slack-approver`. `--replace` makes a new key; the old phone entry then stops working. The hook stops agents from running `--setup-code`.
 
 With phone codes on, the hook also stops Slack MCP tools that post a message that is only 6 digits (`guard-tamper`), so an agent with a Slack connection acting as you cannot type a code it read.
 

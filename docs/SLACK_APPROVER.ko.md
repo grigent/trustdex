@@ -34,7 +34,7 @@
 
 1. 슬랙 앱에 스레드 답글을 읽는 `im:history` 권한을 더하고 다시 설치합니다.
 2. `slack-approver.json`에 `"codeFile"`과 `"approveWith"`를 넣습니다. `codeFile`은 같은 폴더의 `slack-approver-code`여야 합니다. 훅이 이 경로를 에이전트의 읽기·쓰기에서 보호합니다.
-3. 에이전트의 셸이 아닌 내 터미널 앱에서 `trustdex slack-approver --config ~/.config/trustdex/slack-approver.json --setup-code`를 실행하고, 나온 키를 폰 인증앱에 추가합니다. 그 뒤 터미널 화면을 지우고 `slack-approver`를 다시 켭니다. `--replace`는 새 키를 만들고, 그러면 폰에 있던 예전 항목은 더 이상 맞지 않습니다. 에이전트가 `--setup-code`를 실행하면 훅이 멈춥니다.
+3. 에이전트의 셸이 아닌 내 터미널 앱에서 `trustdex slack-approver --config ~/.config/trustdex/slack-approver.json --setup-code`를 실행하고, 화면에 나온 QR 코드를 폰 인증앱으로 찍습니다(또는 아래 적힌 키를 직접 입력합니다). 그 뒤 터미널 화면을 지우고 `slack-approver`를 다시 켭니다. `--replace`는 새 키를 만들고, 그러면 폰에 있던 예전 항목은 더 이상 맞지 않습니다. 에이전트가 `--setup-code`를 실행하면 훅이 멈춥니다.
 
 폰 인증번호를 쓰면, 숫자 6자리만 보내는 슬랙 MCP 도구도 훅이 멈춥니다(`guard-tamper`). 나로서 동작하는 슬랙 연결을 가진 에이전트가 읽은 번호를 대신 쳐 넣을 수 없습니다.
 
