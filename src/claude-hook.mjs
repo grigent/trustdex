@@ -18,7 +18,7 @@ import { evaluateInstallCommand, overallAction } from './install-check.mjs';
 import crypto from 'node:crypto';
 import nodePath from 'node:path';
 
-import { guardBashCommand, guardFileTool, guardPaths, signalItem, toPosix } from './agent-guard.mjs';
+import { guardBashCommand, guardFileTool, guardMcpTool, guardPaths, signalItem, toPosix } from './agent-guard.mjs';
 import { actionDigest } from './approvals.mjs';
 import { mentionsPackageTool } from './install-command.mjs';
 import { guardPowerShellCommand } from './powershell-guard.mjs';
@@ -36,6 +36,10 @@ export function isSlackReactionTool(toolName) {
   if (!match || !/slack/i.test(match[1] + match[2])) return false;
   const tool = match[2];
   return /react/i.test(tool) && !/(?:^|_)(?:get|list|read|search|remove|delete)(?:_|$)/i.test(tool);
+}
+
+export function isMcpTool(toolName) {
+  return /^mcp__.+?__.+$/i.test(String(toolName || ''));
 }
 
 export function isSlackTool(toolName) {
@@ -108,6 +112,18 @@ export function normalizeHookInput(input, { platform = process.platform } = {}) 
     return input;
   }
   const grokTool = input.toolName;
+  // Grok Build MCP tools keep their mcp__server__tool name and their own input fields.
+  if (/^mcp__.+?__.+$/i.test(grokTool)) {
+    const raw = input.toolInput && typeof input.toolInput === 'object' && !Array.isArray(input.toolInput) ? input.toolInput : null;
+    const truncated = input.toolInputTruncated !== false && input.toolInputTruncated !== undefined;
+    const cwd = typeof input.cwd === 'string' ? input.cwd : typeof input.workspaceRoot === 'string' ? input.workspaceRoot : undefined;
+    return {
+      tool_name: grokTool,
+      tool_input: raw ?? {},
+      ...(cwd !== undefined ? { cwd } : {}),
+      grok: { tool: grokTool, problem: !raw ? 'missing-input' : truncated ? 'truncated-input' : null, powershellToo: false }
+    };
+  }
   const spec = Object.hasOwn(GROK_TOOLS, grokTool) ? GROK_TOOLS[grokTool] : null;
   const raw = input.toolInput && typeof input.toolInput === 'object' && !Array.isArray(input.toolInput) ? input.toolInput : null;
   const cwd = typeof input.cwd === 'string' ? input.cwd : typeof input.workspaceRoot === 'string' ? input.workspaceRoot : undefined;
@@ -302,10 +318,14 @@ export async function evaluateToolCall(input, options = {}) {
     }
   } else if (isSlackReactionTool(tool)) {
     items.push(signalItem('mcp:slack-reaction', 'guard-tamper', 'Adds a reaction in Slack as the user; a ✅ there can approve an action TrustDex stopped. Reactions to approve are for the person only.'));
-  } else if (isSlackTool(tool)) {
+  } else if (isMcpTool(tool)) {
     if (slackCodeMessage(tool, toolInput)) {
       items.push(signalItem('mcp:slack-code', 'guard-tamper', 'Posts a 6-digit number in Slack as the user; a phone code there can approve an action TrustDex stopped. Codes are for the person only.'));
     }
+    // Any other MCP tool may read or write files or run commands.
+    const guarded = guardMcpTool(tool, toolInput, paths, { cwd, readScript: options.readScript, allowStartupItems: options.policy?.allowStartupItems });
+    items.push(...guarded.items);
+    for (const command of guarded.commands) items.push(...(await evaluateInstallCommand(command, options)).items);
   } else {
     items.push(...guardFileTool(tool, toolInput, paths, { cwd }));
   }
@@ -412,7 +432,18 @@ export function claudeHookFailure(rawInput = null, options = {}) {
   }
   if (input?.grok?.problem) return grokDenial(input.grok);
   if (input && typeof input === 'object' && typeof input.tool_name === 'string') {
-    if (!HOOK_TOOLS.includes(input.tool_name) && !isSlackReactionTool(input.tool_name) && !slackCodeMessage(input.tool_name, input.tool_input)) return null;
+    if (isMcpTool(input.tool_name) && !isSlackReactionTool(input.tool_name) && !slackCodeMessage(input.tool_name, input.tool_input)) {
+      // An MCP call that names no path, command, or approval cannot touch what the guard protects.
+      let text = '';
+      try {
+        text = JSON.stringify(input.tool_input ?? null) || '';
+      } catch {
+        text = '~';
+      }
+      if (!/[~/]|\\\\|\$HOME|allow-?once|setup-?code|"(?:command|cmd|commands|script|shell)"\s*:/i.test(text)) return null;
+    } else if (!HOOK_TOOLS.includes(input.tool_name) && !isSlackReactionTool(input.tool_name) && !slackCodeMessage(input.tool_name, input.tool_input)) {
+      return null;
+    }
     const command = String(input.tool_input?.command || '');
     const bashRisky = /[~/]|\$HOME|security|launchctl|crontab|claude|codex|gemini|grok/i.test(command);
     const powershellRisky = /[~/\\:]|\$HOME|\$env:|\$profile|claude|codex|gemini|grok|trustdex|schtasks|scheduledtask|invoke-expression|\biex\b|-enc/i.test(command);
