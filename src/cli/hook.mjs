@@ -139,21 +139,19 @@ export async function claudeHookCommand(args) {
     const policy = await loadInstallPolicy(args);
     const policyPath = getFlag(args, '--install-policy');
     const stateDir = getFlag(args, '--state-dir') || defaultStateDir();
+    // The Slack approver's phone-code key next to the policy must not be read or
+    // replaced: an agent that knew it could approve anything.
+    const codeFile = policyPath ? path.resolve(path.dirname(policyPath), CODE_FILE_NAME) : null;
     const paths = guardPaths({
       trustdexRoot: TRUSTDEX_ROOT,
       policyPath,
       stateDir,
-      secretPaths: policy.secretPaths
+      secretPaths: [...(policy.secretPaths || []), ...(codeFile ? [codeFile] : [])]
     });
+    if (codeFile) paths.config.push(paths.secrets[paths.secrets.length - 1]);
     // The Slack approver config next to the policy decides who may approve, so it
-    // is protected like the policy itself. Its phone-code secret must not be read
-    // or replaced either: an agent that knew it could approve anything.
+    // is protected like the policy itself.
     const approverConfigs = policyPath ? [path.join(path.dirname(policyPath), 'slack-approver.json')] : [];
-    if (policyPath) {
-      const codeFile = path.resolve(path.dirname(policyPath), CODE_FILE_NAME);
-      paths.config.push(codeFile);
-      paths.secrets.push(codeFile);
-    }
     for (const extra of [...approverConfigs, ...getFlags(args, '--protect')]) {
       const expanded = extra.replace(/^~(?=[\\/])/, process.env.HOME || os.homedir());
       // Keep POSIX absolute paths as written; resolve others natively.
