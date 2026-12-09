@@ -226,9 +226,11 @@ test('the hook protects the code key next to the install policy from reads and w
   for (const input of [
     { tool_name: 'Read', tool_input: { file_path: path.join(dir, CODE_FILE_NAME) } },
     { tool_name: 'Write', tool_input: { file_path: path.join(dir, CODE_FILE_NAME), content: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ' } },
-    { tool_name: 'Bash', tool_input: { command: `cat ${path.join(dir, CODE_FILE_NAME)}` } }
+    // Forward slashes: in a shell command a backslash is an escape, on Windows too.
+    { tool_name: 'Bash', tool_input: { command: `cat '${path.join(dir, CODE_FILE_NAME).replace(/\\/g, '/')}'` } }
   ]) {
     const out = spawnSync(process.execPath, [cli, 'claude-hook', '--install-policy', policy, '--state-dir', path.join(dir, 'state')], { input: JSON.stringify(input), encoding: 'utf8' });
+    assert.ok(out.stdout.trim(), `${input.tool_name} was not stopped`);
     assert.equal(JSON.parse(out.stdout).hookSpecificOutput.permissionDecision, 'deny', input.tool_name);
   }
 });
