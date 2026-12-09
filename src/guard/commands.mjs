@@ -217,6 +217,7 @@ function scriptFileCommands(commands, options, depth = 0, planned = null) {
       if (mentionsTrustdexInitInCode(content)) tokens.push('trustdex', 'init');
       if (/allow-once/i.test(content) && /trustdex/i.test(content)) tokens.push('trustdex', 'allow-once');
       if (/setup-code/i.test(content) && /trustdex/i.test(content)) tokens.push('trustdex', '--setup-code');
+      if (/setup-passkey/i.test(content) && /trustdex/i.test(content)) tokens.push('trustdex', '--setup-passkey');
       if (REMOVAL_CODE_RE.test(content)) tokens.push('rmSync');
       extra.push([program || 'script', ...tokens]);
       // Code that loads another local file runs that file too.
