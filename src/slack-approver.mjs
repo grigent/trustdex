@@ -433,3 +433,5 @@ export function createSlackApprover({ store, slack, config, stateDir, codeSecret
     }
   };
 }
+
+export const SIGNAL_LABELS = { ko: TEXT.ko.signals };
