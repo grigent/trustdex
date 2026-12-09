@@ -89,6 +89,7 @@ TrustDex is early-stage. This roadmap communicates direction and is not a releas
 - TrustDex 0.22.9 checks Grok Build sessions with the Claude Code hook and protects
   Grok Build settings, hooks, and folder trust files from agent edits.
 - TrustDex 0.22.10 names Grok Build in the npm package description and keywords.
+- TrustDex 0.22.11 closes guard gaps: self-approval from a faked terminal, scripts fed through standard input, folders and globs around credential stores, moving the agent settings folder, and Slack reactions made through MCP.
 
 ## Now: harden the boundary
 
