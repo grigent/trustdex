@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+## 0.24.0 - 2026-12-09
+
 - `slack-approver` can approve with Face ID: with phone codes on, a message that needs a code also carries a link to a page you deploy on your own free Cloudflare Worker (`examples/passkey-worker`). The phone signs that message's random challenge with a passkey; the Worker only passes the answer on, and your computer checks the signature against the passkeys registered there with `--setup-passkey`. A signature must be for this message, from this page, by a registered passkey, with the person verified. The phone code stays as the backup. The hook stops agents from running `--setup-passkey` and protects `slack-approver-passkeys.json`. See [Face ID / passkey](docs/SLACK_APPROVER.md#face-id--passkey-optional).
 
 ## 0.23.3 - 2026-12-09
