@@ -246,3 +246,13 @@ test('the approver refuses a code file anywhere but next to its config, and setu
   assert.match(out.stderr, /interactive terminal/);
   assert.equal(fs.existsSync(path.join(dir, CODE_FILE_NAME)), false);
 });
+
+test('on Windows, shell commands that name a credential file by drive letter are stopped', () => {
+  const home = 'C:\\Users\\me';
+  const paths = guardPaths({ home, platform: 'win32', secretPaths: ['D:\\keys\\slack-approver-code'] });
+  for (const command of ['cat C:/Users/me/.npmrc', "cat 'C:\\Users\\me\\.npmrc'", 'cat D:/keys/slack-approver-code', 'cp --target=D:/keys/slack-approver-code x']) {
+    const kinds = guardBashCommand(command, paths, { cwd: 'D:\\work', home, platform: 'win32' }).flatMap((item) => item.signals);
+    assert.ok(kinds.includes('secret-access'), command);
+  }
+  assert.deepEqual(guardBashCommand('cat C:/Users/me/notes.txt', paths, { cwd: 'D:\\work', home, platform: 'win32' }), []);
+});
