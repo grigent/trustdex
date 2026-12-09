@@ -705,8 +705,14 @@ test('network-facing, hook, approval, setup, codex review, and runtime commands 
   const sent = fs.readFileSync(net.logFile, 'utf8');
   assert.ok(sent.split('\n').some((line) => line && JSON.parse(line).url === 'https://slack.com/api/chat.postMessage'),
     'slack-approver did not post the stopped action');
-  assert.ok(sent.includes('https://approve.example.invalid/r/'), 'slack-approver did not fetch the passkey answer');
-  assert.ok(sent.includes('approve.example.invalid%2Fapprove%23r%3D'), 'slack-approver did not post a passkey link');
+  const requests = sent.split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  assert.ok(requests.some(({ url }) => {
+    const parsed = new URL(url);
+    return parsed.origin === 'https://approve.example.invalid' && /^\/r\/[A-Za-z0-9_-]{22}$/.test(parsed.pathname);
+  }), 'slack-approver did not fetch the passkey answer');
+  assert.ok(requests.some(({ url, body }) => url === 'https://slack.com/api/chat.postMessage' &&
+    /^https:\/\/approve\.example\.invalid\/approve#r=/m.test(new URLSearchParams(body).get('text')?.replace(/^.*?<(?=https:)/s, '') || '')),
+  'slack-approver did not post a passkey link');
   assert.deepEqual(leaked(sent), [], `requests carried ${leaked(sent).join(', ')}`);
 
   // Codex review workflow.

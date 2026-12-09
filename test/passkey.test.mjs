@@ -372,7 +372,7 @@ test('the example page is strict: CSP, no inline script, and its script parses',
   const html = await page.text();
   assert.match(page.headers.get('Content-Security-Policy'), /script-src 'self'/);
   assert.match(page.headers.get('Content-Security-Policy'), /frame-ancestors 'none'/);
-  assert.doesNotMatch(html, /<script>[^<]/);
+  assert.deepEqual([...html.matchAll(/<script\b([^>]*)>/gi)].map((m) => m[1].trim()), ['src="/app.js"'], 'only the external script');
   const js = await (await worker.fetch(new Request(`${ORIGIN}/app.js`), {})).text();
   assert.doesNotThrow(() => new Function(js));
   assert.equal((await worker.fetch(new Request('http://approve.example.com/approve'), {})).status, 400);
