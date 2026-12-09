@@ -69,6 +69,21 @@ Limits:
 - If the Worker is down or over the free daily allowance, the link does not work; use the code.
 - Approve only what you asked for yourself. The page shows the action code; the Slack message shows what was stopped.
 
+## Updates from Slack
+
+With phone codes on, the approver also keeps TrustDex itself up to date, so you do not have to run `trustdex init` in a terminal for each new version.
+
+1. About every six hours it asks npm for the latest TrustDex. It offers a version only when it is newer than the one running and npm's signed build provenance (checked against the pinned Sigstore trust root) says it was built from this package's own GitHub repository by its publish workflow.
+2. The DM names the new version and links the release notes. Send the phone code, or use the Face ID link, to install it. ✅ does nothing; ❌ skips that version.
+3. It downloads exactly that version from `registry.npmjs.org`, checks it against the registry's digest, unpacks only plain files, and runs that version's own `init --yes`, the same as `npx trustdex@<version> init` (keeping `--strict` if you used it). If a folder for that version already exists and differs from the package, it stops.
+4. It hands over to the new copy and keeps running. New Claude Code sessions use the new hook.
+
+It also notices when the TrustDex hook no longer matches the running version (for example an older matcher) and offers to set it up again the same way.
+
+What it will not do: take a version, address, or command from Slack; install anything older; offer anything without phone codes. Turn offers off with `"updates": "off"`. Run the approver through the `trustdex` command (`~/.local/bin/trustdex slack-approver …`) or from an installed copy, so that after a restart it follows the copy the hook uses.
+
+The first version with this feature has to be installed once from a terminal as before.
+
 ## What it will not do
 
 - Approve changes to agent settings, MCP configuration or TrustDex itself (`guard-tamper`), or unparsed commands near protected files, unless phone codes are on (see above). Otherwise the message says these can only be allowed in the terminal.

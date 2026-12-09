@@ -44,6 +44,10 @@ const CODE_STEP_MS = 30_000;
 const CODE_REPLY_MAX_AGE_MS = 120_000;
 const CODE_TRIES_PER_MESSAGE = 3;
 const CODE_FAILURES_PER_HOUR = 10;
+const UPDATE_CHECK_MS = 6 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+// What the passkey page shows as the "code" for an update or repair offer.
+const UPDATE_LINK_CODE = 'UPDATE';
 
 const TEXT = {
   en: {
@@ -62,6 +66,17 @@ const TEXT = {
     rejected: 'Refused ❌',
     closed: 'No longer waiting (expired or decided elsewhere).',
     tooMany: 'TrustDex stopped more actions than it will message about in an hour. Check `trustdex allow-once --list` on the computer.',
+    updateHead: (to, from) => `TrustDex ${to} is out (this computer runs ${from})`,
+    updateWhy: (repo) => `npm's signed build record says it was built from github.com/${repo} by its publish workflow. Changes: https://github.com/${repo}/releases`,
+    repairHead: (version) => `The Claude Code hook does not match TrustDex ${version} on this computer`,
+    repairWhy: 'Setting it up again is what `trustdex init` does: it rewrites only the TrustDex hook (settings are backed up first).',
+    updateCode: 'To install it and set up Claude Code, send the 6-digit code from your authenticator app in this DM. ❌ skips it. It is never done with ✅.',
+    repairCode: 'To set it up again, send the 6-digit code from your authenticator app in this DM. ❌ skips it. It is never done with ✅.',
+    updated: (version) => `Done ✅ TrustDex ${version} is installed and set up. New Claude Code sessions use it.`,
+    repaired: 'Done ✅ The hook is set up again. New Claude Code sessions use it.',
+    updateFailed: (version, reason) => `Could not finish (${reason}). Nothing else was changed. In your own terminal: npx trustdex@${version} init`,
+    updateSkipped: 'Skipped ❌',
+    updateExpired: 'No answer within a day; it will be offered again later.',
     signals: {}
   },
   ko: {
@@ -80,6 +95,17 @@ const TEXT = {
     rejected: '거절했어요 ❌',
     closed: '더 기다리지 않아요(만료됐거나 다른 곳에서 정해짐).',
     tooMany: '한 시간에 보내는 알림 수를 넘었어요. 컴퓨터에서 `trustdex allow-once --list`로 확인해 주세요.',
+    updateHead: (to, from) => `TrustDex ${to}이 나왔어요 (이 컴퓨터는 ${from})`,
+    updateWhy: (repo) => `npm의 서명된 빌드 기록으로 github.com/${repo}의 배포 작업에서 만든 것임을 확인했어요. 바뀐 내용: https://github.com/${repo}/releases`,
+    repairHead: (version) => `Claude Code 훅이 이 컴퓨터의 TrustDex ${version}과 달라요`,
+    repairWhy: '다시 맞추는 건 `trustdex init`과 같아요. TrustDex 훅만 다시 쓰고, 설정은 먼저 백업해요.',
+    updateCode: '설치하고 Claude Code 설정까지 맞추려면 폰 인증앱의 6자리 숫자를 이 DM에 보내 주세요. ❌는 건너뛰기예요. ✅로는 설치되지 않아요.',
+    repairCode: '다시 맞추려면 폰 인증앱의 6자리 숫자를 이 DM에 보내 주세요. ❌는 건너뛰기예요. ✅로는 바뀌지 않아요.',
+    updated: (version) => `끝났어요 ✅ TrustDex ${version}을 설치하고 설정을 맞췄어요. 새로 여는 Claude Code 세션부터 적용돼요.`,
+    repaired: '끝났어요 ✅ 훅을 다시 맞췄어요. 새로 여는 Claude Code 세션부터 적용돼요.',
+    updateFailed: (version, reason) => `끝내지 못했어요(${reason}). 다른 것은 바꾸지 않았어요. 내 터미널에서: npx trustdex@${version} init`,
+    updateSkipped: '건너뛰었어요 ❌',
+    updateExpired: '하루 동안 답이 없어서 닫았어요. 나중에 다시 물어볼게요.',
     signals: {
       'guard-tamper': '에이전트·트러스트덱스 설정 변경',
       'secret-access': '비밀값·인증 정보 읽기',
@@ -96,7 +122,7 @@ const TEXT = {
 
 export function parseApproverConfig(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Slack approver config must be a JSON object.');
-  const allowed = new Set(['tokenFile', 'teamId', 'botUserId', 'ownerUserId', 'pollSeconds', 'maxMessagesPerHour', 'language', 'codeFile', 'approveWith', 'passkeyOrigin', 'passkeyFile']);
+  const allowed = new Set(['tokenFile', 'teamId', 'botUserId', 'ownerUserId', 'pollSeconds', 'maxMessagesPerHour', 'language', 'codeFile', 'approveWith', 'passkeyOrigin', 'passkeyFile', 'updates']);
   for (const key of Object.keys(value)) if (!allowed.has(key)) throw new Error(`Unsupported Slack approver key: ${key}`);
   for (const key of ['teamId', 'botUserId', 'ownerUserId']) {
     if (!ID_RE.test(String(value[key] || ''))) throw new Error(`Slack approver ${key} must be a Slack id.`);
@@ -115,6 +141,8 @@ export function parseApproverConfig(value) {
   const approveWith = value.approveWith ?? 'reaction';
   if (!['reaction', 'reaction+code', 'code'].includes(approveWith)) throw new Error('approveWith must be "reaction", "reaction+code" or "code".');
   if (approveWith !== 'reaction' && value.codeFile === undefined) throw new Error(`approveWith "${approveWith}" needs a codeFile.`);
+  const updates = value.updates ?? 'offer';
+  if (!['offer', 'off'].includes(updates)) throw new Error('updates must be "offer" or "off".');
   let passkey = null;
   if (value.passkeyOrigin !== undefined || value.passkeyFile !== undefined) {
     if (typeof value.passkeyFile !== 'string' || !path.isAbsolute(value.passkeyFile)) throw new Error('Slack approver passkeyFile must be an absolute path.');
@@ -122,7 +150,7 @@ export function parseApproverConfig(value) {
     // Passkeys stand in for the phone code, which stays as the backup.
     if (approveWith === 'reaction') throw new Error('Passkeys need approveWith "reaction+code" or "code"; the phone code stays as the backup.');
   }
-  return { ...value, pollSeconds, maxMessagesPerHour, language, approveWith, ...(passkey ? { passkey } : {}) };
+  return { ...value, pollSeconds, maxMessagesPerHour, language, approveWith, updates, ...(passkey ? { passkey } : {}) };
 }
 
 export function readToken(file) {
@@ -296,7 +324,7 @@ function readState(file) {
   try {
     fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
   } catch (error) {
-    if (error.code === 'ENOENT') return { messages: {}, sent: [], lastCodeStep: 0, codeFailures: [], dmSeen: [], signCounts: {} };
+    if (error.code === 'ENOENT') return { messages: {}, sent: [], lastCodeStep: 0, codeFailures: [], dmSeen: [], signCounts: {}, lastUpdateCheck: 0, updates: {} };
     throw error;
   }
   try {
@@ -309,7 +337,9 @@ function readState(file) {
       lastCodeStep: Number(data.lastCodeStep) || 0,
       dmSeen: Array.isArray(data.dmSeen) ? data.dmSeen : [],
       codeFailures: Array.isArray(data.codeFailures) ? data.codeFailures : [],
-      signCounts: data.signCounts && typeof data.signCounts === 'object' && !Array.isArray(data.signCounts) ? data.signCounts : {}
+      signCounts: data.signCounts && typeof data.signCounts === 'object' && !Array.isArray(data.signCounts) ? data.signCounts : {},
+      lastUpdateCheck: Number(data.lastUpdateCheck) || 0,
+      updates: data.updates && typeof data.updates === 'object' && !Array.isArray(data.updates) ? data.updates : {}
     };
   } finally {
     fs.closeSync(fd);
@@ -354,13 +384,16 @@ export function messageText(entry, language = 'en', config = null, link = null) 
 }
 
 export function createSlackApprover({
-  store, slack, config, stateDir, codeSecret = null, passkeys = [], relay = null, now = () => Date.now(), log = () => {}
+  store, slack, config, stateDir, codeSecret = null, passkeys = [], relay = null, updater = null, now = () => Date.now(), log = () => {}
 }) {
   const file = path.join(stateDir, STATE_FILE);
   if (config.approveWith !== 'reaction' && !codeSecret) throw new Error('Phone codes are on but no code secret was loaded.');
   const t = TEXT[config.language];
   const usePasskeys = Boolean(config.passkey && relay && passkeys.length);
+  // Updates and repairs change TrustDex itself, so they are offered only with phone codes.
+  const offerUpdates = Boolean(updater && config.updates !== 'off' && config.approveWith !== 'reaction' && codeSecret);
   let channel = null;
+  let handoffEntry = null;
 
   async function finish(code, record, status, text) {
     record.status = status;
@@ -369,6 +402,68 @@ export function createSlackApprover({
     } catch (error) {
       log(`update failed for ${code}: ${error.message}`);
     }
+  }
+
+  // Records the approval: a one-time approval for a stopped action, or for an
+  // update offer, installing that version (only what the offer named).
+  async function grant(code, record, state, how) {
+    if (record.kind !== 'update') {
+      if (store.approve(code)) {
+        log(`approved ${code} from Slack ${how}`);
+        await finish(code, record, 'approved', t.approved);
+      } else {
+        await finish(code, record, 'closed', t.closed);
+      }
+      return;
+    }
+    const { offer } = record;
+    log(`${offer.kind} to ${offer.version} approved from Slack ${how}`);
+    let result;
+    try {
+      result = await updater.apply(offer);
+    } catch (error) {
+      result = { ok: false, reason: error.message };
+    }
+    state.updates[record.offerId] = result.ok ? 'done' : 'failed';
+    if (result.ok) {
+      log(`${offer.kind} to ${offer.version} finished`);
+      if (offer.kind === 'update' && result.entry) handoffEntry = result.entry;
+      await finish(code, record, 'approved', offer.kind === 'update' ? t.updated(offer.version) : t.repaired);
+    } else {
+      log(`${offer.kind} to ${offer.version} failed: ${result.reason}`);
+      await finish(code, record, 'failed', t.updateFailed(offer.version, escapeSlack(String(result.reason || '?')).slice(0, 200)));
+    }
+  }
+
+  async function offerUpdate(state) {
+    if (Object.values(state.messages).some((record) => record.kind === 'update' && record.status === 'waiting')) return;
+    if (now() - state.lastUpdateCheck < UPDATE_CHECK_MS || state.sent.length >= config.maxMessagesPerHour) return;
+    state.lastUpdateCheck = now();
+    let offer = null;
+    try {
+      offer = await updater.check();
+    } catch (error) {
+      log(`update check failed: ${error.message}`);
+    }
+    if (!offer || !['update', 'repair'].includes(offer.kind) || !/^\d+\.\d+\.\d+$/.test(String(offer.version))) return;
+    const offerId = `${offer.kind}-${offer.version}`;
+    if (['declined', 'done', 'failed', 'offered'].includes(state.updates[offerId])) return;
+    const passkey = usePasskeys ? { requestId: newRequestId(), challenge: newChallenge() } : null;
+    const link = passkey
+      ? approvalLink(config.passkey.origin, { ...passkey, credentialIds: passkeys.map((key) => key.credentialId), code: UPDATE_LINK_CODE })
+      : null;
+    const lines = offer.kind === 'update'
+      ? [`*${t.updateHead(offer.version, offer.from)}*`, t.updateWhy(updater.repository), t.updateCode]
+      : [`*${t.repairHead(offer.version)}*`, t.repairWhy, t.repairCode];
+    if (link) lines.push(t.passkey(link));
+    const posted = await slack.call('chat.postMessage', { channel, text: lines.join('\n'), unfurl_links: false, unfurl_media: false });
+    state.sent.push(now());
+    state.updates[offerId] = 'offered';
+    state.messages[`update:${offerId}`] = {
+      kind: 'update', offerId, offer, channel, ts: posted.ts, status: 'waiting', postedAt: now(),
+      needsCode: true, seen: [], failures: 0, ...(passkey ? { passkey } : {})
+    };
+    await slack.call('reactions.add', { channel, timestamp: posted.ts, name: REJECT }).catch(() => {});
   }
 
   // Fetches and checks what the passkey page left for this message. Returns true
@@ -395,16 +490,16 @@ export function createSlackApprover({
       return false;
     }
     state.signCounts[signer.credentialId] = signer.signCount;
-    if (store.approve(code)) {
-      log(`approved ${code} from Slack with a passkey`);
-      await finish(code, record, 'approved', t.approved);
-    } else {
-      await finish(code, record, 'closed', t.closed);
-    }
+    await grant(code, record, state, 'with a passkey');
     return true;
   }
 
   return {
+    // Set after an update is installed: the new copy's entry, for the command to hand over to.
+    get handoffEntry() {
+      return handoffEntry;
+    },
+
     async start() {
       const auth = await slack.call('auth.test');
       if (auth.team_id !== config.teamId || auth.user_id !== config.botUserId) throw new Error('Slack workspace or bot does not match the configuration.');
@@ -454,20 +549,31 @@ export function createSlackApprover({
         }
       }
 
+      if (offerUpdates) await offerUpdate(state);
+
       // Answers to waiting messages.
       const codeReplies = [];
       for (const [code, record] of Object.entries(state.messages)) {
         if (record.status !== 'waiting') continue;
-        const entry = pending.get(code);
-        if (!entry || entry.digest !== record.digest) {
-          await finish(code, record, 'closed', t.closed);
-          continue;
+        if (record.kind === 'update') {
+          if (now() - record.postedAt > DAY_MS) {
+            state.updates[record.offerId] = 'expired';
+            await finish(code, record, 'closed', t.updateExpired);
+            continue;
+          }
+        } else {
+          const entry = pending.get(code);
+          if (!entry || entry.digest !== record.digest) {
+            await finish(code, record, 'closed', t.closed);
+            continue;
+          }
         }
         const reply = await slack.call('reactions.get', { channel: record.channel, timestamp: record.ts, full: true });
         const reactions = reply.message?.reactions || [];
         const by = (name) => (reactions.find((reaction) => reaction.name === name)?.users || []).includes(config.ownerUserId);
         if (by(REJECT)) {
-          await finish(code, record, 'rejected', t.rejected);
+          if (record.kind === 'update') state.updates[record.offerId] = 'declined';
+          await finish(code, record, 'rejected', record.kind === 'update' ? t.updateSkipped : t.rejected);
         } else if (record.needsCode && record.passkey && !record.passkey.done && await passkeyApproved(code, record, state)) {
           continue;
         } else if (record.needsCode) {
@@ -542,12 +648,7 @@ export function createSlackApprover({
           continue;
         }
         state.lastCodeStep = step;
-        if (store.approve(code)) {
-          log(`approved ${code} from Slack with a phone code`);
-          await finish(code, record, 'approved', t.approved);
-        } else {
-          await finish(code, record, 'closed', t.closed);
-        }
+        await grant(code, record, state, 'with a phone code');
       }
 
       // Forget finished messages after a day.
