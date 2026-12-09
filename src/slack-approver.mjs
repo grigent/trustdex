@@ -49,7 +49,8 @@ const TEXT = {
     head: (code) => `TrustDex stopped an action (code ${code})`,
     approve: 'React with ✅ to allow it, ❌ to refuse. Only approve what you asked for yourself.',
     terminal: 'This kind of action can only be allowed in your own terminal: trustdex allow-once',
-    code: 'To allow it, reply in this thread with the 6-digit code from your authenticator app. ❌ refuses. Only approve what you asked for yourself.',
+    code: 'To allow it, send the 6-digit code from your authenticator app in this DM (or in this thread, when several are waiting). ❌ refuses. Only approve what you asked for yourself.',
+    codeWhich: 'Several actions are waiting for a code. Reply with the code in the thread of the one you mean.',
     codeWrong: 'That code did not match.',
     codeLocked: 'Refused ❌ — too many wrong codes.',
     codeOld: 'That code reply arrived too late; send a fresh code.',
@@ -64,7 +65,8 @@ const TEXT = {
     head: (code) => `TrustDex가 작업을 멈췄어요 (코드 ${code})`,
     approve: '✅를 누르면 이 작업을 허용하고, ❌는 거절해요. 직접 시킨 일이 아니면 누르지 마세요.',
     terminal: '이 종류는 컴퓨터 터미널에서만 허용할 수 있어요: trustdex allow-once',
-    code: '허용하려면 폰 인증앱의 6자리 숫자를 이 메시지 스레드에 답글로 보내 주세요. ❌는 거절해요. 직접 시킨 일이 아니면 보내지 마세요.',
+    code: '허용하려면 폰 인증앱의 6자리 숫자를 이 DM에 그냥 보내 주세요(기다리는 요청이 여러 개면 이 메시지 스레드에 답글로). ❌는 거절해요. 직접 시킨 일이 아니면 보내지 마세요.',
+    codeWhich: '인증번호를 기다리는 요청이 여러 개예요. 허용할 메시지의 스레드에 답글로 보내 주세요.',
     codeWrong: '인증번호가 맞지 않아요.',
     codeLocked: '인증번호가 여러 번 틀려서 거절했어요 ❌',
     codeOld: '답글이 너무 늦게 도착했어요. 새 숫자로 다시 보내 주세요.',
@@ -248,7 +250,7 @@ function readState(file) {
   try {
     fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
   } catch (error) {
-    if (error.code === 'ENOENT') return { messages: {}, sent: [], lastCodeStep: 0, codeFailures: [] };
+    if (error.code === 'ENOENT') return { messages: {}, sent: [], lastCodeStep: 0, codeFailures: [], dmSeen: [] };
     throw error;
   }
   try {
@@ -259,6 +261,7 @@ function readState(file) {
       sent: Array.isArray(data.sent) ? data.sent : [],
       warned: Number(data.warned) || 0,
       lastCodeStep: Number(data.lastCodeStep) || 0,
+      dmSeen: Array.isArray(data.dmSeen) ? data.dmSeen : [],
       codeFailures: Array.isArray(data.codeFailures) ? data.codeFailures : []
     };
   } finally {
@@ -388,6 +391,31 @@ export function createSlackApprover({ store, slack, config, stateDir, codeSecret
             await finish(code, record, 'closed', t.closed);
           }
         }
+      }
+
+      // A code sent straight to the DM, not in a thread, answers the one waiting
+      // request that needs a code. With several waiting, it is ambiguous, so the
+      // owner is asked to reply in the right thread instead.
+      const codeWaiting = Object.values(state.messages).filter((record) => record.status === 'waiting' && record.needsCode);
+      if (codeWaiting.length && channel) {
+        const oldest = codeWaiting.reduce((min, record) => (Number(record.ts) < Number(min) ? record.ts : min), codeWaiting[0].ts);
+        const history = await slack.call('conversations.history', { channel, oldest, limit: 50 });
+        for (const message of history.messages || []) {
+          if (state.dmSeen.includes(message.ts)) continue;
+          if (message.thread_ts && message.thread_ts !== message.ts) continue;
+          if (message.user !== config.ownerUserId || message.bot_id || message.subtype || message.edited) continue;
+          const match = CODE_REPLY_RE.exec(String(message.text || ''));
+          if (!match) continue;
+          state.dmSeen.push(message.ts);
+          const targets = codeWaiting.filter((record) => Number(record.ts) < Number(message.ts));
+          if (targets.length === 1) {
+            const [code] = Object.entries(state.messages).find(([, record]) => record === targets[0]);
+            codeReplies.push({ code, record: targets[0], ts: message.ts, digits: match[1] + match[2] });
+          } else if (targets.length > 1) {
+            await slack.call('chat.postMessage', { channel, text: t.codeWhich }).catch(() => {});
+          }
+        }
+        state.dmSeen = state.dmSeen.slice(-200);
       }
 
       // Code replies are checked oldest first across all threads, and each phone code
