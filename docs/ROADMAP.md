@@ -98,6 +98,7 @@ TrustDex is early-stage. This roadmap communicates direction and is not a releas
 - TrustDex 0.24.0 lets the Slack approver approve with Face ID (a passkey) through a page you deploy on your own free Cloudflare Worker; the phone code stays as the backup.
 - TrustDex 0.24.1 asks for the phone code in terminal approvals, checks every MCP tool, reads piped and downloaded code, and checks copies into protected folders.
 - TrustDex 0.25.0 lets the Slack approver offer and install verified TrustDex updates after a phone code or Face ID, so a new version no longer needs `trustdex init` in a terminal.
+- TrustDex 0.25.1 stops reading git commit and tag messages as file paths, so an ordinary commit whose message contains "~" or " / " is no longer stopped.
 
 ## Now: harden the boundary
 
