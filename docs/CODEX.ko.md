@@ -206,3 +206,5 @@ TrustDex는 사용자에게 적용하도록 요청하는 것과 동일한 신뢰
 - Codex는 릴리스 자격 증명을 보유하지 않습니다. npm 게시는 유지관리자가 트리거하는 `.github/workflows/publish.yml`에서 Sigstore 출처가 포함된 Trusted Publisher OIDC를 사용합니다.
 
 Codex 또는 다른 코딩 에이전트로 기여하는 경우 변경 사항에도 동일한 AGENTS.md 규칙이 적용됩니다.
+
+Codex 등 다른 코딩 에이전트로 TrustDex 유지보수를 이어갈 때는 [유지보수 인계](HANDOFF.ko.md)부터 보세요. 코드 구성, 테스트와 CI, 릴리스 절차, 최근 작업, 남은 일이 정리되어 있습니다.

@@ -241,3 +241,5 @@ TrustDex uses Codex as a reviewer and maintainer assistant, with the same trust 
 - Codex does not hold release credentials. npm publication uses Trusted Publisher OIDC with Sigstore provenance from `.github/workflows/publish.yml`, triggered by a maintainer.
 
 If you contribute with Codex or another coding agent, the same AGENTS.md rules apply to your changes.
+
+To continue maintaining TrustDex with Codex or another coding agent, start from the [maintainer handoff](HANDOFF.md): code map, tests and CI, release steps, recent work and open items.
