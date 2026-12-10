@@ -53,6 +53,7 @@ How it stays safe:
 Setup (once):
 
 1. Make a free Cloudflare account. In the `examples/passkey-worker` folder of TrustDex, in your own terminal, run `npx wrangler login` and then `npx wrangler deploy`. It prints the page address, such as `https://trustdex-passkey.<your-subdomain>.workers.dev`. This uses only the free plan (a Worker and a SQLite Durable Object).
+   If you instead connect the repository in Cloudflare (Workers Builds), open the Worker's **Settings > Build** and set **Root directory** to `examples/passkey-worker` and **Build watch paths** (include) to `examples/passkey-worker/*`. Leave the build command empty and the deploy command as `npx wrangler deploy`. Without the root directory the build runs at the repository top, finds no Wrangler configuration and fails; without the watch paths every TrustDex commit starts a build.
 2. Add two keys to `slack-approver.json` (with `approveWith` `reaction+code` or `code`). `passkeyFile` must be `slack-approver-passkeys.json` in the same folder:
 
 ```json
