@@ -53,7 +53,7 @@
 설정(한 번):
 
 1. 무료 Cloudflare 계정을 만듭니다. TrustDex의 `examples/passkey-worker` 폴더에서, 내 터미널로 `npx wrangler login`, 이어서 `npx wrangler deploy`를 실행합니다. `https://trustdex-passkey.<내-서브도메인>.workers.dev` 같은 페이지 주소가 나옵니다. 무료 플랜만 씁니다(Worker와 SQLite Durable Object).
-   터미널 대신 Cloudflare에서 저장소를 연결해(Workers Builds) 배포한다면, Worker의 **Settings > Build**에서 **Root directory**를 `examples/passkey-worker`로, **Build watch paths**(include)를 `examples/passkey-worker/*`로 지정합니다. 빌드 명령은 비워 두고 배포 명령은 `npx wrangler deploy` 그대로 둡니다. Root directory가 없으면 저장소 맨 위에서 빌드해 Wrangler 설정을 찾지 못하고 실패하며, watch paths가 없으면 TrustDex 커밋마다 빌드가 돕니다.
+   터미널 대신 Cloudflare에서 저장소를 연결해(Workers Builds) 배포한다면, Worker의 **Settings > Build**에서 **Root directory**를 `examples/passkey-worker`로, **Build watch paths**(include)를 `examples/passkey-worker/*`로 지정합니다. 빌드 명령은 비워 두고 배포 명령은 `npx wrangler deploy` 그대로 둡니다. Root directory가 없으면 저장소 맨 위에서 빌드해 Wrangler 설정을 찾지 못하고 실패하며, watch paths가 없으면 TrustDex 커밋마다 빌드가 돕니다. 빌드가 "Initializing build environment" 직후 빌드 토큰이 삭제되었거나 교체되었다며 멈추면, **Settings > Build > API token**에서 쓸 수 있는 토큰을 고른 뒤 빌드를 다시 시도합니다.
 2. `slack-approver.json`에 두 줄을 넣습니다(`approveWith`는 `reaction+code`나 `code`). `passkeyFile`은 같은 폴더의 `slack-approver-passkeys.json`이어야 합니다.
 
 ```json

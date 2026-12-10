@@ -81,6 +81,6 @@ npm run check     # 모든 소스 파일에 node --check
 
 - **0.25.0 npm 게시가 대기 중**입니다. 유지보수자가 `npm` 환경을 승인해야 합니다. 그 전까지 npm 최신은 0.24.1이고, 슬랙 업데이트 제안도 0.25.0을 보지 못합니다. (0.24.0은 GitHub 릴리스로만 있습니다. npm 게시는 일부러 취소했고 0.24.1이 대신합니다.)
 - **유지보수자 컴퓨터마다 한 번씩 할 일**(0.25.0이 npm에 올라간 뒤): 터미널에서 `trustdex init`을 한 번 실행(슬랙 업데이트가 들어간 첫 버전은 직접 설치해야 함), 패스키 Worker를 아직 배포하지 않았다면 배포, 컴퓨터마다 `--setup-passkey`로 패스키 등록. 모두 소유자만 할 수 있습니다.
-- **`main`에서 Cloudflare Workers Builds 검사가 실패합니다.** 필수 검사가 아니라 머지를 막지 않습니다. 패스키 Worker용 선택적 Git 연동에서 나온 것이므로, 빌드 경로를 `examples/passkey-worker`로 지정하거나 연동을 끄면 됩니다. Worker 자체는 그 폴더에서 `npx wrangler deploy`로 배포합니다.
+- **`main`에서 Cloudflare Workers Builds 검사가 실패합니다.** 필수 검사가 아니라 머지를 막지 않습니다. 패스키 Worker용 선택적 Git 연동에서 나온 것이므로, 루트 디렉터리는 이미 `examples/passkey-worker`이고, 실패 원인은 연동의 빌드 토큰이 삭제되었거나 교체된 것입니다. Cloudflare 대시보드(Worker **Settings > Build > API token**에서 토큰을 고른 뒤 다시 시도)에서 고치거나 연동을 끄면 됩니다. Worker 자체는 그 폴더에서 `npx wrangler deploy`로 배포합니다.
 - **열린 PR:** #181(작업 중이던 패스키 초안)은 #182로 대체되어 닫아도 됩니다. #168(Dependabot `actions/setup-node` 업데이트)은 `.github/` 변경이라 리뷰가 필요합니다. #90(Sponsors 버튼)은 유지보수자 판단 대기입니다.
 - **로드맵:** [ROADMAP.ko.md](ROADMAP.ko.md)의 "현재: 경계 강화" 항목(적대적 테스트 픽스처, 출력에 비밀 값 없음 확인, 경로 정규화)과 이슈 #7(변경 불가능한 레지스트리 산출물 검증)부터 이어갑니다.
