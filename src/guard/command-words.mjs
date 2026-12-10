@@ -32,6 +32,40 @@ function programName(word) {
 const SCRIPT_INTERPRETERS = new Set(['python', 'node', 'perl', 'ruby', 'php', 'osascript', 'swift']);
 const BODY_PATH_RE = /(?:~|\$HOME|\$\{HOME\}|\/)[^\s'"`,;()[\]{}<>|]*|\.(?:claude|mcp\.json|ssh|aws|npmrc|config)[^\s'"`,;()[\]{}<>|]*/g;
 
+// git options whose value is free text written into the repository (a commit,
+// tag or stash message, a trailer, an author name), not a file git reads. Such
+// text often holds "~" ("steps 1~3") or " / ", which must not be read as paths.
+// -F/--file (a message read from a file) stays a path.
+const GIT_GLOBAL_VALUE_OPTIONS = /^(?:-C|-c|--git-dir|--work-tree|--namespace|--exec-path|--config-env|--super-prefix)$/;
+const GIT_MESSAGE_SUBCOMMANDS = /^(?:commit|tag|merge|stash|notes)$/;
+const GIT_TEXT_OPTIONS = /^--(?:message|trailer|author)$/;
+const GIT_TEXT_OPTION_INLINE = /^--(?:message|trailer|author)=/;
+// Short flags that take no value, followed by -m: -m, -am, -qam.
+const GIT_SHORT_MESSAGE = /^-[aqvsn]*m$/;
+const GIT_SHORT_MESSAGE_INLINE = /^-[aqvsn]*m./s;
+
+// Indexes in `words` (a git command, wrappers removed) that are message text.
+function gitMessageIndexes(words) {
+  const out = new Set();
+  if (programName(words[0] || '') !== 'git') return out;
+  let i = 1;
+  while (i < words.length && words[i].startsWith('-')) {
+    i += GIT_GLOBAL_VALUE_OPTIONS.test(words[i]) ? 2 : 1;
+  }
+  if (!GIT_MESSAGE_SUBCOMMANDS.test(words[i] || '')) return out;
+  for (i += 1; i < words.length; i += 1) {
+    const word = words[i];
+    if (word === '--') break;
+    if (GIT_TEXT_OPTIONS.test(word) || GIT_SHORT_MESSAGE.test(word)) {
+      if (i + 1 < words.length) out.add(i + 1);
+      i += 1;
+    } else if (GIT_TEXT_OPTION_INLINE.test(word) || GIT_SHORT_MESSAGE_INLINE.test(word)) {
+      out.add(i);
+    }
+  }
+  return out;
+}
+
 function stripWrappers(argv) {
   let i = 0;
   while (i < argv.length) {
@@ -131,6 +165,7 @@ export {
   BODY_PATH_RE,
   programName,
   stripWrappers,
+  gitMessageIndexes,
   pathCandidates,
   isRedirection,
   redirectionTargets,
