@@ -1,5 +1,5 @@
-import { closeSync, constants, fstatSync, openSync, readSync, statSync } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { closeSync, constants, fstatSync, lstatSync as fs_lstat, openSync, readSync, statSync } from 'node:fs';
+import crypto, { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,10 +9,55 @@ import { evaluateInstallCommand, overallAction, parseInstallPolicy } from '../in
 import { claudeHookFailure, claudeHookResponse } from '../claude-hook.mjs';
 import { guardPaths } from '../agent-guard.mjs';
 import { createApprovalStore, defaultStateDir } from '../approvals.mjs';
-import { createSlackApprover, parseApproverConfig, readToken, slackClient } from '../slack-approver.mjs';
-import { TRUSTDEX_ROOT, readJson, getFlag, getFlags, hasFlag, label, setInspectExitCode } from './common.mjs';
+import { CODE_FILE_NAME, TERMINAL_CODE_FAILURES_PER_HOUR, createCodeSecret, createSlackApprover, lastUsedCodeStep, matchTotp, parseApproverConfig, readCodeSecret, readTerminalCodeState, readToken, slackClient, writeTerminalCodeState } from '../slack-approver.mjs';
+import { encodeQr, qrToTerminal } from '../qr.mjs';
+import { createUpdater, newerInstalledEntry } from '../self-update.mjs';
+import { findGitBash } from './init.mjs';
+import {
+  PASSKEY_FILE_NAME, b64url, newChallenge, newRequestId, passkeyRelay, readPasskeys, registrationLink, verifyRegistration, writePasskeys
+} from '../passkey.mjs';
+import { TERMINAL_TEXT, summaryLine, terminalLanguage } from './messages.mjs';
+import { TRUSTDEX_ROOT, VERSION, readJson, getFlag, getFlags, hasFlag, label, setInspectExitCode } from './common.mjs';
 
 export const MAX_HOOK_INPUT_BYTES = 1024 * 1024;
+
+// Environment variables that AI coding agents set in the shells they run commands in.
+export const AGENT_SHELL_VARIABLES = ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CODEX_SANDBOX', 'GEMINI_CLI'];
+
+export function agentShellVariable(env) {
+  return AGENT_SHELL_VARIABLES.find((name) => typeof env[name] === 'string' && env[name] !== '') || null;
+}
+
+// The phone-code key a standard install keeps next to its install policy. Found from
+// the account's home folder (not $HOME, which the caller sets), so a changed
+// environment cannot hide it.
+export function terminalCodeFile(userInfo = os.userInfo) {
+  let home = null;
+  try {
+    home = userInfo().homedir;
+  } catch {
+    home = null;
+  }
+  if (!home) home = os.homedir();
+  return path.join(home, '.config', 'trustdex', CODE_FILE_NAME);
+}
+
+function codeKeyExists(file) {
+  try {
+    fs_lstat(file);
+    return true;
+  } catch (error) {
+    // Only a missing file means no phone codes were set up; anything else asks for one.
+    return error.code !== 'ENOENT';
+  }
+}
+
+async function readLine() {
+  return new Promise((resolve) => {
+    process.stdin.setEncoding('utf8');
+    process.stdin.once('data', (data) => resolve(String(data).trim()));
+  });
+}
 
 export async function readStdin(limit) {
   const chunks = [];
@@ -132,12 +177,19 @@ export async function claudeHookCommand(args) {
     const policy = await loadInstallPolicy(args);
     const policyPath = getFlag(args, '--install-policy');
     const stateDir = getFlag(args, '--state-dir') || defaultStateDir();
+    // The Slack approver's phone-code key next to the policy must not be read or
+    // replaced: an agent that knew it could approve anything.
+    const codeFile = policyPath ? path.resolve(path.dirname(policyPath), CODE_FILE_NAME) : null;
     const paths = guardPaths({
       trustdexRoot: TRUSTDEX_ROOT,
       policyPath,
       stateDir,
-      secretPaths: policy.secretPaths
+      secretPaths: [...(policy.secretPaths || []), ...(codeFile ? [codeFile] : [])]
     });
+    if (codeFile) paths.config.push(paths.secrets[paths.secrets.length - 1]);
+    // The registered passkeys decide whose Face ID can approve; an agent that added
+    // its own key could approve anything, so the file is protected like the config.
+    if (policyPath) paths.config.push(path.resolve(path.dirname(policyPath), PASSKEY_FILE_NAME));
     // The Slack approver config next to the policy decides who may approve, so it
     // is protected like the policy itself.
     const approverConfigs = policyPath ? [path.join(path.dirname(policyPath), 'slack-approver.json')] : [];
@@ -165,11 +217,86 @@ export async function claudeHookCommand(args) {
 export async function slackApproverCommand(args) {
   const configPath = getFlag(args, '--config');
   if (!configPath) throw new Error('slack-approver requires --config <file>.');
-  const config = parseApproverConfig(JSON.parse(await fs.readFile(configPath, 'utf8')));
+  const config = parseApproverConfig(JSON.parse((await fs.readFile(configPath, 'utf8')).replace(/^\uFEFF/, '')));
+  if (config.codeFile) {
+    // The hook protects the code file only at this one place, next to the config
+    // (and the install policy).
+    const expected = path.resolve(path.dirname(path.resolve(configPath)), CODE_FILE_NAME);
+    if (path.resolve(config.codeFile) !== expected) {
+      throw new Error(`codeFile must be ${expected}, next to the approver config, where the hook protects it.`);
+    }
+  }
+  if (config.passkeyFile) {
+    const expected = path.resolve(path.dirname(path.resolve(configPath)), PASSKEY_FILE_NAME);
+    if (path.resolve(config.passkeyFile) !== expected) {
+      throw new Error(`passkeyFile must be ${expected}, next to the approver config, where the hook protects it.`);
+    }
+  }
+  if (hasFlag(args, '--setup-passkey')) {
+    await setupPasskey(config, args);
+    return;
+  }
+  if (hasFlag(args, '--setup-code')) {
+    const t = TERMINAL_TEXT[terminalLanguage()];
+    if (!config.codeFile) throw new Error(t.setupNeedsCodeFile);
+    // The secret is shown once; an agent that saw it could approve anything.
+    if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error(t.setupNotTerminal);
+    const agentShell = agentShellVariable(process.env);
+    if (agentShell) throw new Error(t.setupAgentShell(agentShell));
+    let secret;
+    try {
+      secret = createCodeSecret(config.codeFile, { replace: hasFlag(args, '--replace') });
+    } catch (error) {
+      if (error.code === 'EEXIST') throw new Error(t.setupExists);
+      throw error;
+    }
+    const link = `otpauth://totp/TrustDex:approver?secret=${secret}&issuer=TrustDex&algorithm=SHA1&digits=6&period=30`;
+    console.log(t.setupScan);
+    console.log('');
+    console.log(qrToTerminal(encodeQr(link)));
+    console.log('');
+    console.log(t.setupByHand);
+    console.log(`  ${t.setupKey}: ${secret.replace(/(.{4})/g, '$1 ').trim()}`);
+    console.log('');
+    console.log(t.setupDone);
+    return;
+  }
+  const log = (message) => console.error(`${new Date().toISOString()} ${message}`);
+  // Claude Code on Windows keeps its settings under %USERPROFILE%, as in init.
+  const windows = process.platform === 'win32';
+  const home = windows ? os.homedir() : process.env.HOME || os.homedir();
+  const settingsPath = path.join(home, '.claude', 'settings.json');
+  // When the hook already runs a newer installed copy (after an update), run that one.
+  if (!hasFlag(args, '--once')) {
+    const newer = newerInstalledEntry({ home, version: VERSION, settingsPath });
+    if (newer) {
+      log(`handing over to the installed ${newer}`);
+      await handOver(newer);
+      return;
+    }
+  }
   const stateDir = getFlag(args, '--state-dir') || defaultStateDir();
   const store = createApprovalStore(stateDir);
-  const log = (message) => console.error(`${new Date().toISOString()} ${message}`);
-  const approver = createSlackApprover({ store, slack: slackClient(readToken(config.tokenFile)), config, stateDir, log });
+  const codeSecret = config.approveWith !== 'reaction' ? readCodeSecret(config.codeFile) : null;
+  const passkeys = config.passkey ? readPasskeys(config.passkeyFile) : [];
+  if (config.passkey && !passkeys.length) log('no passkeys registered yet; run --setup-passkey in your own terminal');
+  const relay = config.passkey ? passkeyRelay(config.passkey.origin) : null;
+  let updater = null;
+  if (codeSecret && config.updates !== 'off') {
+    try {
+      const manifest = JSON.parse(await fs.readFile(path.join(TRUSTDEX_ROOT, 'package.json'), 'utf8'));
+      updater = createUpdater({
+        // Updates come only from the npm package named trustdex.
+        home, version: VERSION, sourceRoot: TRUSTDEX_ROOT, packageName: 'trustdex',
+        repository: manifest.repository?.url ?? manifest.repository, gitBash: windows ? findGitBash() : null, settingsPath, log
+      });
+    } catch (error) {
+      log(`update offers are off: ${error.message}`);
+    }
+  }
+  const approver = createSlackApprover({
+    store, slack: slackClient(readToken(config.tokenFile)), config, stateDir, codeSecret, passkeys, relay, updater, log
+  });
   await approver.start();
   if (hasFlag(args, '--once')) {
     await approver.tick();
@@ -182,59 +309,146 @@ export async function slackApproverCommand(args) {
     } catch (error) {
       log(`tick failed: ${error.message}`);
     }
+    if (approver.handoffEntry) {
+      log(`updated; handing over to ${approver.handoffEntry}`);
+      await handOver(approver.handoffEntry);
+      return;
+    }
     await new Promise((resolve) => setTimeout(resolve, config.pollSeconds * 1000));
   }
 }
 
+// Runs the approver from another installed copy with the same arguments and waits
+// for it, so whatever started this one (a launch agent, a scheduled task) keeps
+// one approver running and sees it stop when that one stops.
+async function handOver(entry) {
+  const { spawn } = await import('node:child_process');
+  const child = spawn(process.execPath, [entry, ...process.argv.slice(2)], { stdio: 'inherit', windowsHide: true });
+  const forward = (signal) => child.kill(signal);
+  process.on('SIGINT', forward);
+  process.on('SIGTERM', forward);
+  const code = await new Promise((resolve) => {
+    child.on('error', () => resolve(1));
+    child.on('close', (status) => resolve(status ?? 1));
+  });
+  process.exitCode = code;
+}
+
+// Registers a phone passkey: shows a QR code for the setup page, waits for the
+// phone to make the passkey with Face ID, checks it, and saves its public key.
+async function setupPasskey(config, args, { fetchImpl = globalThis.fetch, waitMs = 5 * 60 * 1000 } = {}) {
+  const t = TERMINAL_TEXT[terminalLanguage()];
+  if (!config.passkey) throw new Error(t.passkeyNeedsConfig);
+  // Whoever registers a passkey can approve anything, so a person does it.
+  if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error(t.passkeyNotTerminal);
+  const agentShell = agentShellVariable(process.env);
+  if (agentShell) throw new Error(t.passkeyAgentShell(agentShell));
+  const existing = readPasskeys(config.passkeyFile);
+  const name = String(getFlag(args, '--name') || { darwin: 'Mac', win32: 'Windows' }[process.platform] || 'computer').replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 30) || 'computer';
+  const requestId = newRequestId();
+  const challenge = newChallenge();
+  const userId = b64url(crypto.randomBytes(16));
+  const link = registrationLink(config.passkey.origin, { requestId, challenge, userId, name });
+  console.log(t.passkeyScan);
+  console.log('');
+  console.log(qrToTerminal(encodeQr(link)));
+  console.log('');
+  console.log(t.passkeyWaiting);
+  const relay = passkeyRelay(config.passkey.origin, fetchImpl);
+  const deadline = Date.now() + waitMs;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    let result;
+    try {
+      result = await relay.fetchResult(requestId);
+    } catch {
+      continue;
+    }
+    if (!result) continue;
+    const added = verifyRegistration(result, { challenge, origin: config.passkey.origin, rpId: config.passkey.rpId });
+    if (existing.some((key) => key.credentialId === added.credentialId)) throw new Error(t.passkeyDuplicate);
+    writePasskeys(config.passkeyFile, [...existing, { ...added, name, addedAt: Date.now() }]);
+    console.log(t.passkeyDone(name));
+    return;
+  }
+  throw new Error(t.passkeyTimeout);
+}
+
 export async function allowOnceCommand(args) {
+  const t = TERMINAL_TEXT[terminalLanguage()];
   const stateDir = getFlag(args, '--state-dir') || defaultStateDir();
   const store = createApprovalStore(stateDir);
   if (hasFlag(args, '--list')) {
     const pending = store.listPending();
-    if (!pending.length) console.log('No actions are waiting for approval.');
+    if (!pending.length) console.log(t.noneWaiting);
     for (const entry of pending) {
-      console.log(`${entry.code}  (expires ${new Date(entry.expiresAt).toLocaleTimeString()})`);
-      for (const item of entry.summary || []) console.log(`  - ${item.name}: ${(item.reasons || []).join(' ')}`);
+      console.log(`${entry.code}  (${t.expires(new Date(entry.expiresAt).toLocaleTimeString())})`);
+      for (const item of entry.summary || []) console.log(summaryLine(item, t));
     }
     return;
   }
   const code = String(args[1] || '').toUpperCase();
-  if (!/^[2-9A-HJ-NP-Z]{8}$/.test(code)) throw new Error('allow-once requires the 8-character code shown when TrustDex stopped the action.');
+  if (!/^[2-9A-HJ-NP-Z]{8}$/.test(code)) throw new Error(t.badCode);
   // Approval must come from a person. Agent shells are not interactive terminals.
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
-    throw new Error('allow-once must be run by a person in an interactive terminal.');
+    throw new Error(t.notTerminal);
+  }
+  // A terminal can be faked (script, expect, a pty library), so also refuse inside a
+  // shell that an AI coding agent started. This is a speed bump, not a proof: the
+  // hook separately stops agent commands that mention allow-once.
+  const agentShell = agentShellVariable(process.env);
+  if (agentShell) {
+    throw new Error(t.agentShell(agentShell));
   }
   const entry = store.findPending(code);
-  if (!entry) throw new Error('No waiting action has this code (it may have expired after an hour).');
-  console.log('TrustDex stopped this action:');
-  for (const item of entry.summary || []) console.log(`  - ${item.name}: ${(item.reasons || []).join(' ')}`);
+  if (!entry) throw new Error(t.noSuchCode);
+  console.log(t.stopped);
+  for (const item of entry.summary || []) console.log(summaryLine(item, t));
   console.log('');
-  console.log('Approve only if you understand the risk and asked for this yourself.');
+  console.log(t.warning);
   const keys = Array.isArray(entry.itemKeys) ? entry.itemKeys : [];
   const itemScoped = keys.length > 0;
   const scope = [
-    ...(keys.some((key) => !key.startsWith('signal:')) ? ['these exact package versions for 24 hours'] : []),
-    ...(keys.includes('signal:persistence-change') ? ['startup-item and scheduled-job changes for 1 hour'] : []),
+    ...(keys.some((key) => !key.startsWith('signal:')) ? [t.scope.packages] : []),
+    ...(keys.includes('signal:persistence-change') ? [t.scope.persistence] : []),
     ...(keys.some((key) => key.startsWith('signal:remote-'))
-      ? [`reading secrets or changing settings over SSH on ${[...new Set(keys.filter((key) => key.startsWith('signal:remote-')).map((key) => key.split('@')[1]))].join(', ')} for 1 hour`]
+      ? [t.scope.remote([...new Set(keys.filter((key) => key.startsWith('signal:remote-')).map((key) => key.split('@')[1]))].join(', '))]
       : [])
-  ].join(' and ');
-  process.stdout.write(itemScoped
-    ? `Type "yes" to allow ${scope}: `
-    : 'Type "yes" to allow this exact action once within an hour: ');
-  const answer = await new Promise((resolve) => {
-    process.stdin.setEncoding('utf8');
-    process.stdin.once('data', (data) => resolve(String(data).trim()));
-  });
-  process.stdin.pause();
-  if (answer.toLowerCase() !== 'yes') {
-    console.log('Not approved.');
-    process.exitCode = 1;
-    return;
+  ].join(t.scope.join);
+  // A terminal and the agent-shell check can both be faked by code the agent runs.
+  // Once phone codes are set up, a terminal approval also needs the current code from
+  // the person's phone, which the agent does not have.
+  const codeFile = terminalCodeFile();
+  if (codeKeyExists(codeFile)) {
+    const secret = readCodeSecret(codeFile);
+    const now = Date.now();
+    const codeState = readTerminalCodeState(stateDir);
+    codeState.failures = codeState.failures.filter((time) => time > now - 3_600_000);
+    if (codeState.failures.length >= TERMINAL_CODE_FAILURES_PER_HOUR) throw new Error(t.codeLocked);
+    process.stdout.write(itemScoped ? t.askCodeScoped(scope) : t.askCodeExact);
+    const answer = (await readLine()).replace(/\s+/g, '');
+    process.stdin.pause();
+    const step = /^\d{6}$/.test(answer) ? matchTotp(secret, answer, now) : null;
+    if (step === null || step <= lastUsedCodeStep(stateDir)) {
+      codeState.failures.push(now);
+      writeTerminalCodeState(stateDir, codeState);
+      console.log(t.codeWrong);
+      process.exitCode = 1;
+      return;
+    }
+    codeState.lastCodeStep = step;
+    writeTerminalCodeState(stateDir, codeState);
+  } else {
+    process.stdout.write(itemScoped ? t.askScoped(scope) : t.askExact);
+    const answer = await readLine();
+    process.stdin.pause();
+    if (!t.yes.includes(answer.toLowerCase())) {
+      console.log(t.notApproved);
+      process.exitCode = 1;
+      return;
+    }
   }
   store.approve(code);
-  console.log(itemScoped
-    ? `Approved: ${scope}. Ask the agent to continue.`
-    : 'Approved once. Ask the agent to run the same action again.');
+  console.log(itemScoped ? t.approvedScoped(scope) : t.approvedExact);
   return;
 }

@@ -101,8 +101,8 @@ export function parseInstallPolicy(value) {
     policy.manifestInstall = value.manifestInstall;
   }
   if (value.secretPaths !== undefined) {
-    if (!Array.isArray(value.secretPaths) || value.secretPaths.some((entry) => typeof entry !== 'string' || !/^(?:~\/|\/)/.test(entry))) {
-      throw new Error('Install policy secretPaths must be an array of absolute or ~/ paths.');
+    if (!Array.isArray(value.secretPaths) || value.secretPaths.some((entry) => typeof entry !== 'string' || !/^(?:~[\\/]|[\\/]|[A-Za-z]:[\\/])/.test(entry))) {
+      throw new Error('Install policy secretPaths must be an array of absolute (/..., C:\\...) or ~/ paths.');
     }
     policy.secretPaths = [...new Set(value.secretPaths)].sort();
   }

@@ -6,6 +6,53 @@
 
 ## Unreleased
 
+## 0.25.0 - 2026-12-09
+
+- `slack-approver` offers TrustDex updates in the DM, so a new version no longer needs `trustdex init` in a terminal. About every six hours it asks npm for the latest TrustDex and offers it only when npm's signed build provenance says it was built from the package's own repository by its publish workflow. You approve with the phone code or Face ID (never ✅); it then downloads that exact package, checks the registry digest, runs that version's own `init --yes` (keeping `--strict`), and hands over to the new copy. It also offers to set the hook up again when it no longer matches the running version. ❌ skips a version. Needs phone codes; turn it off with `"updates": "off"`. See [Updates from Slack](docs/SLACK_APPROVER.md#updates-from-slack).
+
+## 0.24.1 - 2026-12-09
+
+- Terminal approvals need the phone code once phone codes are set up: `trustdex allow-once` asks for the current 6-digit authenticator code instead of `yes`. A code is accepted once across the terminal and Slack, and repeated wrong codes lock terminal approvals for an hour.
+- The hook now checks every MCP tool, not only Slack ones: command fields are checked like Bash commands and local paths like file-tool paths, without reporting tool names or values. Run `trustdex init` again to update the hook matcher.
+- Code that a command line pipes, decodes, downloads, or substitutes into a shell or interpreter is read when the line shows it, and held for review (`unreviewed-script`, ASK) when it does not. Code that opens a pseudo-terminal is held for review too.
+- Copies and archive extraction into a folder that holds agent settings, TrustDex, startup items, or credential stores are checked like writes to those files. A plain copy into the home folder is no longer reported as reading credentials.
+
+## 0.24.0 - 2026-12-09
+
+- `slack-approver` can approve with Face ID: with phone codes on, a message that needs a code also carries a link to a page you deploy on your own free Cloudflare Worker (`examples/passkey-worker`). The phone signs that message's random challenge with a passkey; the Worker only passes the answer on, and your computer checks the signature against the passkeys registered there with `--setup-passkey`. A signature must be for this message, from this page, by a registered passkey, with the person verified. The phone code stays as the backup. The hook stops agents from running `--setup-passkey` and protects `slack-approver-passkeys.json`. See [Face ID / passkey](docs/SLACK_APPROVER.md#face-id--passkey-optional).
+
+## 0.23.3 - 2026-12-09
+
+- The Slack approver now takes a phone code sent straight to the DM, without a thread reply, when only one request is waiting for a code. With several waiting, it asks for a reply in the right thread. Codes stay single-use, owner-only and at most 2 minutes old.
+
+## 0.23.2 - 2026-12-09
+
+- Fixed: an install policy written on Windows could not be read when `secretPaths` used a Windows path (`C:\...`) or the file started with a byte order mark (Windows PowerShell 5.1 writes one). The hook then failed closed and stopped nearly every command. Windows drive paths are now accepted, and a leading byte order mark is ignored in JSON inputs and the Slack approver config.
+
+- `allow-once` (including `--list`) and `slack-approver --setup-code` can print in Korean: set `TRUSTDEX_LANG=ko`, or leave it unset on a Korean system locale. Korean lines also name the kind of risk in Korean, and the confirmation also accepts "네" or "예". `TRUSTDEX_LANG=en` keeps English; the hook's messages to the agent stay English.
+
+## 0.23.1 - 2026-12-09
+
+- `slack-approver --setup-code` now shows the authenticator key as a QR code in the terminal, so it can be scanned instead of typed. The QR encoder is built in (no new dependency).
+
+## 0.23.0 - 2026-12-09
+
+- `slack-approver` can take a 6-digit code from an authenticator app on your phone (standard TOTP) instead of a ✅, chosen with `approveWith`: `reaction` (default, unchanged), `reaction+code` (✅ for everyday actions, a code for changes to agent settings or TrustDex itself, which were terminal-only), or `code` (a code for everything). The code is a reply in the message's thread; each code is accepted once, only from the owner and only for 2 minutes. A browser or desktop control acting as you can tap ✅ but cannot read your phone. Set it up with `trustdex slack-approver --config ... --setup-code` in your own terminal; the hook protects the key file (`slack-approver-code` next to the install policy) and stops agents from running `--setup-code`. See [Phone codes](docs/SLACK_APPROVER.md#phone-codes-optional).
+- On Windows, shell commands that name a credential or protected file by drive letter (`cat C:/Users/you/.npmrc`) are now checked. Before, the path was split at the colon and the drive dropped, so such reads were allowed.
+- `claude-hook` now stops Slack MCP tools that post a message that is only 6 digits (`guard-tamper`), so an agent with a Slack connection acting as you cannot type an approval code.
+
+## 0.22.12 - 2026-12-09
+
+- Fixed a 0.22.11 false positive: running or editing ordinary code (`node app.js`, `python3 tool.py`, a `python3 - <<EOF` edit) was stopped as `guard-tamper` ("moves or deletes a folder that holds agent settings") or `secret-access` when the code contained `~`, `/`, or `..` as operators, regular expressions, or comments. Words taken from code are no longer treated as folders around agent settings or credential files; code is stopped only when it names an agent settings folder (`.claude`, `.codex`, ...) and deletes, moves, or renames something.
+
+## 0.22.11 - 2026-12-09
+
+- `claude-hook` no longer lets an agent approve its own stopped action from a faked terminal. Any agent command that mentions `allow-once` is `guard-tamper` (only `trustdex allow-once --list` stays allowed), also inside quotes, terminal emulators, one-line code, and scripts the hook reads, and `allow-once` refuses to run in a shell started by an AI agent (`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CODEX_SANDBOX`, `GEMINI_CLI`). Before, wrapping the command so it was not a plain `trustdex allow-once` argument list passed the hook, and a pseudo-terminal passed the interactive-terminal check.
+- Scripts given to a shell or interpreter on standard input (`sh < x.sh`, `cat x.sh | sh`, `python3 < x.py`), through `sh -c "$(cat x.sh)"` or `eval`, or loaded by one-line code (`exec(open(...))`, `runpy.run_path`, `require`) are now read and checked like `bash x.sh`. Before, their content was not checked. A script created and run in the same command is checked by the content the command gives it; when the command does not show it, the new `unreviewed-script` signal (ASK) applies.
+- Folders and globs around credential stores now count as reading them: `cp -r`, `rsync`, `tar`, `zip`, `grep -r`, `rg`, `find -exec`, `cat dir/*`, paths echoed into `xargs`, and the `Grep` tool on such a folder (or on the home folder). A credential file given to `scp`/`sftp` to copy is `secret-access`; `-i` keys stay allowed. Before, these were ALLOW.
+- Moving or deleting a folder that holds agent settings or TrustDex (`mv ~/.claude ...`, `rm -rf ~/.claude`, `find ... -delete`, one-line code that removes it) is now `guard-tamper`. Before, only the settings files themselves were protected.
+- Slack MCP tools that add a reaction are now `guard-tamper`, so an agent with a Slack connection acting as you cannot ✅ a [Slack approver](docs/SLACK_APPROVER.md) message. `trustdex init` adds `mcp__.*[Ss]lack.*` to the hook matcher; add it by hand to hooks installed before this release.
+
 ## 0.22.10 - 2026-12-06
 
 - The npm package description and keywords now name Grok Build, which `claude-hook` supports since 0.22.9. No behavior change.

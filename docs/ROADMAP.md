@@ -89,6 +89,15 @@ TrustDex is early-stage. This roadmap communicates direction and is not a releas
 - TrustDex 0.22.9 checks Grok Build sessions with the Claude Code hook and protects
   Grok Build settings, hooks, and folder trust files from agent edits.
 - TrustDex 0.22.10 names Grok Build in the npm package description and keywords.
+- TrustDex 0.22.11 closes guard gaps: self-approval from a faked terminal, scripts fed through standard input, folders and globs around credential stores, moving the agent settings folder, and Slack reactions made through MCP.
+- TrustDex 0.22.12 fixes a 0.22.11 false positive on ordinary code containing `~`, `/`, or `..`.
+- TrustDex 0.23.0 lets the Slack approver take a one-time phone code (TOTP), so changes that were terminal-only can be approved away from the computer.
+- TrustDex 0.23.1 shows the phone-code key as a QR code during setup.
+- TrustDex 0.23.2 adds Korean terminal text for approvals and reads install policies written on Windows.
+- TrustDex 0.23.3 takes a phone code sent straight to the Slack DM.
+- TrustDex 0.24.0 lets the Slack approver approve with Face ID (a passkey) through a page you deploy on your own free Cloudflare Worker; the phone code stays as the backup.
+- TrustDex 0.24.1 asks for the phone code in terminal approvals, checks every MCP tool, reads piped and downloaded code, and checks copies into protected folders.
+- TrustDex 0.25.0 lets the Slack approver offer and install verified TrustDex updates after a phone code or Face ID, so a new version no longer needs `trustdex init` in a terminal.
 
 ## Now: harden the boundary
 

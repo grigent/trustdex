@@ -3,10 +3,11 @@
 import os from 'node:os';
 import nodePath from 'node:path';
 
-import { CommandParseError } from '../install-command.mjs';
+import { CommandParseError, splitHeredocs } from '../install-command.mjs';
+import { REMOVAL_CODE_RE, copyDestinations, folderConfigName, folderConfigReach, folderSecretReach, holdsProtected, movesOrDeletes } from './bulk.mjs';
 import { startsAgentWithoutGuardrails } from './agent-bypass.mjs';
-import { EXISTENCE_PROGRAMS, inputRedirectionSources, isRedirection, pathCandidates, programName, redirectionTargets, stripWrappers } from './command-words.mjs';
-import { collectCommands, scriptFileCommands } from './commands.mjs';
+import { EXISTENCE_PROGRAMS, READ_ONLY_PROGRAMS, SCRIPT_INTERPRETERS, SHELLS, inputRedirectionSources, isRedirection, pathCandidates, programName, redirectionTargets, stripWrappers } from './command-words.mjs';
+import { PTY_CODE_RE, PTY_MARKER, collectCommands, scriptFileCommands } from './commands.mjs';
 import { AGENT_CONFIG_CLIS, launchctlStartAllowed } from './config-and-startup.mjs';
 import { canonicalGuardPath, classifyPath, expandHome, toPosix } from './paths.mjs';
 import { commandIsReadOnly } from './read-only.mjs';
@@ -25,7 +26,8 @@ const READ_TOOLS = new Set(['Read', 'Grep', 'Glob']);
 
 export function guardFileTool(toolName, toolInput, paths, options = {}) {
   const input = toolInput && typeof toolInput === 'object' ? toolInput : {};
-  const target = input.file_path ?? input.notebook_path ?? input.path;
+  // Grep without a path searches the directory the agent runs in.
+  const target = input.file_path ?? input.notebook_path ?? input.path ?? (toolName === 'Grep' && typeof options.cwd === 'string' ? options.cwd : undefined);
   if (typeof target !== 'string') return [];
   const kinds = classifyPath(target, paths, options);
   const items = [];
@@ -35,6 +37,9 @@ export function guardFileTool(toolName, toolInput, paths, options = {}) {
     if (kinds.includes('persistence')) items.push(signalItem('file:startup-item', 'persistence-change', 'Adds or changes something that runs automatically at login or on a schedule.'));
   } else if (READ_TOOLS.has(toolName) && kinds.includes('secret')) {
     items.push(signalItem('file:credential-store', 'secret-access', 'Reads a credential store such as an SSH key, token file, keychain, or browser login data.'));
+  } else if (toolName === 'Grep' && holdsProtected(target, paths.secrets, options)) {
+    // Grep prints matching lines of every file under the folder, keys included.
+    items.push(signalItem('file:credential-store', 'secret-access', 'Searches a folder that holds credential stores, which prints their contents.'));
   }
   return items;
 }
@@ -49,9 +54,13 @@ export function guardBashCommand(command, paths, options = {}) {
   const text = String(command || '');
 
   let commands;
+  // Scripts the command line creates and runs, whose content it does not show.
+  const unreadScripts = [];
   try {
     commands = collectCommands(text);
-    commands.push(...scriptFileCommands(commands, options));
+    const heredocBodies = splitHeredocs(text).bodies;
+    const processSubstitutions = [...text.matchAll(/[<>]\(([^()]*)\)/g)].map((match) => match[1]);
+    commands.push(...scriptFileCommands(commands, { ...options, heredocBodies, unreadScripts, processSubstitutions }));
   } catch (error) {
     if (!(error instanceof CommandParseError)) throw error;
     const lower = text.toLowerCase();
@@ -79,6 +88,38 @@ export function guardBashCommand(command, paths, options = {}) {
       if (!assignment) break;
       vars.set(assignment[1], substitute(assignment[2]));
     }
+  }
+
+  if (unreadScripts.length) {
+    add('command:unreviewed-script', 'unreviewed-script', 'Runs code that this command creates, downloads, decodes, or pipes in, so its content cannot be checked first. Save it to a file in one step and run that file in the next.');
+  }
+
+  // Approving a stopped action is for a person in their own terminal. A command
+  // that mentions allow-once or the approver setup flags anywhere (inside quotes for script, expect, a pty
+  // helper, or one-line code) is refused, except the plain listing command and
+  // read-only programs such as grep searching text, when nothing in the line runs code.
+  const runsCode = allPrograms.some((program) => SHELLS.has(program) || SCRIPT_INTERPRETERS.has(program.replace(/\d+(?:\.\d+)*$/, '')) ||
+    /^(?:script|expect|unbuffer|socat|empty|ptyrun|tmux|screen|eval|source|\.|xargs|osascript)$/.test(program)) ||
+    commands.some((argv) => /^(?:xargs|script|expect|unbuffer)$/.test(programName(argv[0] || '')));
+  for (const argv of commands) {
+    const words = argv.map(substitute);
+    if (!words.some((word) => /allow-?once|setup-?code|setup-?passkey/i.test(word))) continue;
+    const at = words.findIndex((word) => isTrustdexWord(word));
+    const listsOnly = at >= 0 && words.length === at + 3 && /^allow-once$/i.test(words[at + 1]) && words[at + 2] === '--list';
+    if (listsOnly) continue;
+    const program = programName(stripWrappers(words)[0] || '');
+    if (READ_ONLY_PROGRAMS.has(program) && !runsCode && !words.some((word) => /\btrustdex\b/i.test(word))) continue;
+    add('command:trustdex-approve', 'guard-tamper', 'Approvals must be given by a person in their own terminal, not by the agent.');
+  }
+
+  // One-line code, here-documents, or script files that open a pseudo-terminal.
+  const opensPty = commands.some((argv) => {
+    if (argv.includes(PTY_MARKER)) return true;
+    const program = programName(stripWrappers(argv)[0] || '').replace(/\d+(?:\.\d+)*$/, '');
+    return (SCRIPT_INTERPRETERS.has(program) || program === 'bun' || program === 'deno') && argv.slice(1).some((word) => PTY_CODE_RE.test(word));
+  });
+  if (opensPty) {
+    add('command:pseudo-terminal', 'unreviewed-script', 'Runs code that opens a pseudo-terminal, which can type into other programs as if a person were at the keyboard.');
   }
 
   // Environment dumps or .env files sent anywhere over the network.
@@ -149,6 +190,14 @@ export function guardBashCommand(command, paths, options = {}) {
     if (trustdexIndex >= 0 && !listsOnly && trustdexArgs.some((word) => /^allow-once$/i.test(word))) {
       add('command:trustdex-approve', 'guard-tamper', 'Approvals must be given by a person in their own terminal, not by the agent.');
     }
+    // Making the Slack approver's phone-code key: whoever sees the key can approve.
+    if (trustdexIndex >= 0 && trustdexArgs.some((word) => /^--setup-code$/i.test(word))) {
+      add('command:trustdex-approve', 'guard-tamper', 'Sets up the phone code for Slack approvals; a person runs this in their own terminal.');
+    }
+    // Registering a passkey: whoever registers one can approve anything.
+    if (trustdexIndex >= 0 && trustdexArgs.some((word) => /^--setup-passkey$/i.test(word))) {
+      add('command:trustdex-approve', 'guard-tamper', 'Registers a passkey for Slack approvals; a person runs this in their own terminal.');
+    }
     // `trustdex init` installs, replaces or (--uninstall) removes the hook in the
     // agent's own settings. Only a dry run without --uninstall changes nothing.
     if (runsTrustdexInit(argv, program, trustdexAliases) || inlineCodeRunsTrustdexInit(program, words)) {
@@ -189,6 +238,22 @@ export function guardBashCommand(command, paths, options = {}) {
       if (kinds.includes('persistence')) add('command:startup-item', 'persistence-change', 'Adds or changes something that runs automatically at login or on a schedule.');
       if (kinds.includes('secret')) add('command:credential-store', 'secret-access', 'Writes into a credential store.');
     }
+    // Copies and archive extraction that write under a folder holding protected files.
+    const destinations = copyDestinations(program, words, guardCwd);
+    for (const { target, folder } of destinations) {
+      const kinds = classifyPath(target, paths, pathOptions);
+      if (kinds.includes('config') || (folder && (folderConfigName(target) || holdsProtected(target, paths.config, pathOptions)))) {
+        add('command:agent-or-gate-config', 'guard-tamper', 'Copies or unpacks files into a folder that holds agent settings or TrustDex itself, which can replace them.');
+      }
+      if (kinds.includes('persistence') || (folder && holdsProtected(target, paths.persistence, pathOptions))) {
+        add('command:startup-item', 'persistence-change', 'Copies or unpacks files into a folder of things that run automatically at login or on a schedule.');
+      }
+      if (kinds.includes('secret') || (folder && holdsProtected(target, paths.secrets, pathOptions))) {
+        add('command:credential-store', 'secret-access', 'Copies or unpacks files into a folder that holds credential stores, which can replace them.');
+      }
+    }
+    // The destination of a copy is written, not read: it is judged just above.
+    const destinationWords = new Set(destinations.map((entry) => entry.word).filter(Boolean));
     const inputSources = inputRedirectionSources(argv);
     for (const source of inputSources) {
       if (classifyPath(source, paths, pathOptions).includes('secret')) {
@@ -197,18 +262,39 @@ export function guardBashCommand(command, paths, options = {}) {
     }
     // For ssh, words after the host are a command for the remote computer, where
     // ~ and paths mean something else; they are checked by remoteFindings.
+    // Paths echoed into xargs are arguments of the program xargs runs.
+    const feedsXargs = commands.some((other) => programName(other[0] || '') === 'xargs');
+    // Words of code (one-line code, here-documents, script files) are not the paths a
+    // program is given: `~`, `/` or `..` there are operators, regular expressions or
+    // comments as often as paths. For code, only a named agent settings folder
+    // together with a call that deletes or renames counts, and folders around
+    // credential files are not inferred.
+    const isCode = SCRIPT_INTERPRETERS.has(program.replace(/\d+(?:\.\d+)*$/, ''));
+    const removes = !isCode && movesOrDeletes(program, words);
+    const codeRemoves = isCode && !readOnly && words.some((word) => REMOVAL_CODE_RE.test(word));
     const remote = program === 'ssh' ? sshRemote(words) : null;
     const localWords = remote ? argv.slice(0, argv.length - words.length + remote.hostIndex + 1) : argv;
-    for (const word of localWords) {
+    for (const [wordIndex, word] of localWords.entries()) {
       if (isRedirection(word)) continue;
+      // scp and sftp use a key given with -i; a key given as a file to copy is sent away.
+      const previous = localWords[wordIndex - 1] || '';
+      // host:path names a folder on another computer (scp, rsync), not here.
+      const remoteSpec = /^(?:scp|sftp|rsync|rclone)$/.test(program) && /^[^/:\s]+:/.test(word);
+      const keyArgument = KEY_USERS.has(program) && (!/^(?:scp|sftp)$/.test(program) || previous === '-i' || /^-i./.test(word) || /IdentityFile=/i.test(word));
       const candidates = pathCandidates(word);
       if (movedDirectory && currentCwd && /^[\w@][\w.@+-]*$/.test(word) && word !== words[0]) candidates.push(word);
       for (const candidate of candidates) {
         // Redirection files are judged above: output targets as writes, input sources as reads.
         if (redirectTargets.includes(candidate) || inputSources.includes(candidate)) continue;
         const kinds = classifyPath(candidate, paths, pathOptions);
-        if (kinds.includes('secret') && !existenceOnly && !KEY_USERS.has(program)) {
+        const echoedToXargs = feedsXargs && (program === 'echo' || program === 'printf');
+        const reachesSecrets = !remoteSpec && !isCode && !destinationWords.has(word) && folderSecretReach(candidate, program, words, paths, pathOptions);
+        if ((kinds.includes('secret') || reachesSecrets) &&
+            (!existenceOnly || echoedToXargs) && !keyArgument) {
           add('command:credential-store', 'secret-access', 'Reads or copies a credential store such as an SSH key, token file, keychain, or browser login data.');
+        }
+        if (candidate !== words[0] && ((removes && folderConfigReach(candidate, paths, pathOptions)) || (codeRemoves && folderConfigName(candidate)))) {
+          add('command:agent-or-gate-config', 'guard-tamper', 'Moves or deletes a folder that holds agent settings or TrustDex itself; a removed gate can no longer protect you.');
         }
         if (kinds.includes('config') && !readOnly) {
           add('command:agent-or-gate-config', 'guard-tamper', 'Changes agent settings, MCP configuration, or TrustDex itself; a changed gate can no longer protect you.');

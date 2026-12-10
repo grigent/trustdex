@@ -26,3 +26,4 @@ export { canonicalGuardPath, classifyPath, guardPaths, toPosix, usesWindowsPaths
 export { startsAgentWithoutGuardrails } from './guard/agent-bypass.mjs';
 export { sshRemote } from './guard/ssh-host.mjs';
 export { guardBashCommand, guardFileTool } from './guard/index.mjs';
+export { guardMcpTool, mcpToolOnlyReads } from './guard/mcp.mjs';

@@ -119,8 +119,14 @@ Usage:
       Allow one stopped action once within an hour. Requires an interactive terminal.
   trustdex slack-approver --config slack-approver.json [--state-dir dir] [--once]
       Send each stopped action to the owner on Slack and record the approval when the
-      owner reacts with a check mark. Changes to agent settings or TrustDex itself stay
-      terminal-only (see docs/SLACK_APPROVER.md).
+      owner reacts with a check mark, or replies with a phone code (approveWith). Without
+      codes, changes to agent settings or TrustDex itself stay terminal-only (see
+      docs/SLACK_APPROVER.md).
+  trustdex slack-approver --config slack-approver.json --setup-code [--replace]
+      Make the authenticator-app key for phone codes. Run it in your own terminal.
+  trustdex slack-approver --config slack-approver.json --setup-passkey [--name label]
+      Register a phone passkey (Face ID) for one-tap approval links, using the page you
+      deployed from examples/passkey-worker. Run it in your own terminal.
 
   trustdex keygen --private trustdex-private.pem --public trustdex-public.pem
   trustdex sign <snapshot.json> --private trustdex-private.pem --out trust-record.json

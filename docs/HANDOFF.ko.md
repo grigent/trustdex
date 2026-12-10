@@ -1,0 +1,86 @@
+# 유지보수 인계
+
+<p align="right">
+  <a href="./HANDOFF.md">English</a> | <strong>한국어</strong>
+</p>
+
+이 문서는 다른 코딩 에이전트(예: Codex)가 TrustDex 유지보수를 직전 작업에 이어서 할 수 있게 정리한 것입니다. 먼저 [AGENTS.md](../AGENTS.ko.md)를 읽으세요. 그 개발 규칙, 리뷰 기준, "자동화된 유지보수자" 규칙이 그대로 적용되며 이 문서보다 우선합니다.
+
+2026-12-09, 0.25.0 릴리스 시점(`main`이 `release: publish TrustDex v0.25.0` 커밋)의 상태입니다.
+
+## TrustDex가 하는 일
+
+로컬에서 동작하는 Node.js CLI(Node 20 이상, 런타임 의존성 없음)입니다.
+
+- MCP 서버, 스킬, 플러그인, IDE 확장, 에이전트 권한 설정을 검사하고 통과시킬지 정합니다(`inspect`, `gate`, `approve`/`recheck`, 권한 상태와 런타임 증거).
+- 패키지 설치를 실행 전에 검사합니다(`check-install`).
+- Claude Code와 Grok Build의 PreToolUse 훅(`claude-hook`, `init`으로 설치)으로 위험한 명령, 비밀 읽기, 에이전트 설정 변조, 시작 항목, TrustDex 자체 변경을 멈춥니다.
+- 멈춘 작업을 소유자가 한 번만 승인할 수 있습니다(터미널의 `allow-once`, 또는 선택 사항인 `slack-approver`에서 ✅ 반응, 휴대폰 인증번호(TOTP), 패스키/Face ID).
+
+## 코드 구성
+
+| 경로 | 내용 |
+| --- | --- |
+| `bin/trustdex.mjs` | CLI 진입점, `src/cli/*`로 넘김 |
+| `src/cli/` | 명령 처리(`inspect`, `gate`, `hook`, `init`, `snapshot`, `runtime`, 사용법, 메시지) |
+| `src/guard/` | 영역별 훅 규칙: 명령, 경로, 비밀, 원격 코드, 에이전트 우회, 설정과 시작 항목, MCP 도구 인자, 자기 보호(`trustdex-self.mjs`) |
+| `src/agent-guard.mjs`, `src/powershell-guard.mjs` | 가드용 명령 해석(POSIX 셸, PowerShell) |
+| `src/claude-hook.mjs`, `src/init.mjs` | 훅 프로토콜과 설치(버전별 복사본과 훅 항목 작성) |
+| `src/install-check.mjs`, `src/install-command.mjs`, `src/malicious-advisories.*` | npm·PyPI 설치 검사 |
+| `src/approvals.mjs` | 정확한 도구 호출에 묶인 1회 승인(`allow-once`) |
+| `src/slack-approver.mjs` | 슬랙 DM 승인: 반응, 인증번호, 패스키, 업데이트 제안 |
+| `src/passkey.mjs` | 패스키 승인의 로컬 WebAuthn 검증 |
+| `src/self-update.mjs` | 슬랙 승인기가 쓰는 검증된 업데이트 경로 |
+| `src/qr.mjs` | 설정 화면용 내장 QR 인코더 |
+| `src/provenance*.mjs`, `src/sigstore*.mjs` | npm 빌드 출처(provenance)와 오프라인 Sigstore 검증 |
+| `src/*-config.mjs`, `src/*-settings.mjs` | Claude, Codex, Gemini, Devin 설정 어댑터 |
+| `examples/passkey-worker/` | 사용자마다 직접 배포하는 패스키 페이지용 Cloudflare Worker(무료 플랜) |
+| `test/` | `node --test` 테스트, 우회 보강과 비밀 카나리 검사 포함 |
+| `docs/` | 사용자·설계 문서, 모든 문서는 영어와 한국어(`.ko.md`) 두 벌 |
+
+## 테스트와 CI
+
+```bash
+npm test          # node --test, 전체
+npm run check     # 모든 소스 파일에 node --check
+```
+
+- `src/`에 새 파일을 만들면 `package.json`의 `check` 스크립트에도 추가해야 합니다(코드 소유자 파일, 아래 참고).
+- `main` 필수 검사: Ubuntu(Node 20, 22, 24), Windows와 macOS(Node 22), 컴포지트 Action 스모크 테스트, CodeQL(`Analyze JavaScript`), `Commit identity`. 머지 전에 브랜치가 `main` 최신이어야 합니다.
+- `Commit identity`는 작성자, 커미터, `*-by` 트레일러에 GitHub noreply 주소만 허용합니다.
+- Windows가 중요합니다. 드라이브 문자와 역슬래시 경로, PowerShell 명령, BOM 때문에 회귀가 여러 번 있었습니다. 경로를 다루는 테스트는 두 구분자를 모두 생각하세요.
+- `.github/`, `scripts/`, `package.json`, `AGENTS*.md` 변경은 코드 소유자 리뷰가 필요합니다(`.github/CODEOWNERS`).
+
+## 릴리스 절차
+
+릴리스는 유지보수자만 시작합니다. 유지보수자가 요청하지 않으면 에이전트는 버전을 올리지 않습니다.
+
+1. `release: publish TrustDex vX.Y.Z` 제목의 PR을 엽니다. `package.json` 버전, `CHANGELOG.md`·`CHANGELOG.ko.md`의 `Unreleased`를 버전 섹션으로 이동, 두 언어 로드맵 진행 줄 추가, README와 `examples/github-actions/trustdex.yml`의 버전 표기를 고칩니다. 릴리스 PR마다 새 브랜치를 씁니다.
+2. 스쿼시 머지합니다(커밋 메시지가 `release: publish TrustDex v`로 시작). 그러면 `release.yml`이 테스트 후 태그와 GitHub 릴리스(tarball, SBOM, 체크섬, 증명)를 만들고 `publish.yml`을 실행합니다.
+3. `publish.yml`은 유지보수자가 `npm` 환경을 승인할 때까지 기다립니다(Actions 실행 페이지 → Review deployments → `npm` → Approve). 승인 후 그 태그를 npm 신뢰 게시(OIDC)와 provenance로 게시합니다.
+4. npm에서 정확한 버전을 확인합니다. 게시가 실패하면 같은 태그로 `publish.yml`을 다시 실행하고, 이미 있는 릴리스를 다시 만들지 않습니다.
+
+자세한 내용: [RELEASING.ko.md](RELEASING.ko.md).
+
+## 최근 작업(0.24.0 ~ 0.25.0)
+
+- **패스키/Face ID 승인**(0.24.0): 인증번호가 필요한 메시지에 사용자 자신의 Worker 페이지 링크가 붙습니다. 휴대폰이 그 메시지의 챌린지에 서명하고, 컴퓨터가 `--setup-passkey`로 등록한 패스키로 서명을 확인합니다. 인증번호는 예비 수단으로 남습니다. [SLACK_APPROVER.ko.md](SLACK_APPROVER.ko.md#face-id--패스키-선택) 참고.
+- **가드 보강**(0.24.1): 인증번호를 설정하면 터미널 `allow-once`도 인증번호를 묻습니다. 슬랙뿐 아니라 모든 MCP 도구 인자를 검사합니다. 파이프·디코딩·다운로드한 코드를 읽거나 검토 대기로 둡니다. 보호 폴더로의 복사와 압축 해제를 쓰기와 같게 검사합니다.
+- **슬랙에서 업데이트**(0.25.0): npm 빌드 출처가 이 저장소와 `publish.yml`일 때만 새 TrustDex를 제안하고, 인증번호나 패스키로만(반응으로는 불가) 설치합니다. 레지스트리 해시를 확인하고, 그 버전의 `init --yes`를 실행한 뒤 새 복사본에 넘깁니다. `"updates": "off"`로 끕니다.
+
+## 이어서 작업할 때의 보안 원칙
+
+- 보호된 컴퓨터에서 TrustDex 자체(훅, 설치된 복사본, 정책, 승인기 설정, 인증번호 키, 패스키 파일)를 바꾸려 하면 훅이 멈추고 소유자의 인증번호나 패스키가 필요합니다. 피해 가려 하지 말고 소유자에게 요청하세요.
+- 에이전트는 키, 토큰, 인증번호 비밀, 패스키 자료, 승인기 설정 값을 보거나, 요청하거나, 출력하거나, 저장하지 않습니다. 소유자가 자기 터미널에서 직접 입력합니다.
+- 공개 저장소입니다. 회사·매장 이름, 서버나 Worker 주소, 도메인, 슬랙 ID나 앱 이름, 컴퓨터 경로, 비공개 도구 링크 같은 개인 정보를 코드, 커밋 메시지, PR, 이슈에 절대 쓰지 마세요. `example.com`, `/home/user` 같은 자리표시자를 씁니다.
+- 가드를 실제로 우회하는 방법을 공개 이슈, 커밋 메시지, PR에 쓰지 마세요. 테스트와 함께 고치고 수정 내용은 일반적인 말로 설명합니다. 필요하면 [SECURITY.ko.md](../SECURITY.ko.md)로 신고합니다.
+- 무료 도구와 플랜만 씁니다. 유료 서비스나 새 런타임 의존성을 넣지 않습니다.
+- 사용자용 문서를 바꾸면 영어와 한국어를 모두 고칩니다.
+
+## 인계 시점의 남은 일
+
+- **0.25.0 npm 게시가 대기 중**입니다. 유지보수자가 `npm` 환경을 승인해야 합니다. 그 전까지 npm 최신은 0.24.1이고, 슬랙 업데이트 제안도 0.25.0을 보지 못합니다. (0.24.0은 GitHub 릴리스로만 있습니다. npm 게시는 일부러 취소했고 0.24.1이 대신합니다.)
+- **유지보수자 컴퓨터마다 한 번씩 할 일**(0.25.0이 npm에 올라간 뒤): 터미널에서 `trustdex init`을 한 번 실행(슬랙 업데이트가 들어간 첫 버전은 직접 설치해야 함), 패스키 Worker를 아직 배포하지 않았다면 배포, 컴퓨터마다 `--setup-passkey`로 패스키 등록. 모두 소유자만 할 수 있습니다.
+- **Cloudflare Workers Builds 검사.** 필수 검사가 아니라 머지를 막지 않습니다. 패스키 Worker용 선택적 Git 연동에서 나온 것입니다(루트 디렉터리 `examples/passkey-worker`, watch paths `examples/passkey-worker/*`라서 대부분의 커밋은 빌드를 시작하지 않습니다). 빌드 토큰이 삭제되었거나 교체되어 실패한 적이 있었고, 새 토큰을 골라 고쳤습니다. 다시 그러면 Cloudflare 대시보드(Worker **Settings > Build > API token**에서 토큰을 고른 뒤 다시 시도)에서 고치거나 연동을 끄면 됩니다. Worker 자체는 그 폴더에서 `npx wrangler deploy`로 배포합니다.
+- **열린 PR:** #181(작업 중이던 패스키 초안)은 #182로 대체되어 닫아도 됩니다. #168(Dependabot `actions/setup-node` 업데이트)은 `.github/` 변경이라 리뷰가 필요합니다. #90(Sponsors 버튼)은 유지보수자 판단 대기입니다.
+- **로드맵:** [ROADMAP.ko.md](ROADMAP.ko.md)의 "현재: 경계 강화" 항목(적대적 테스트 픽스처, 출력에 비밀 값 없음 확인, 경로 정규화)과 이슈 #7(변경 불가능한 레지스트리 산출물 검증)부터 이어갑니다.

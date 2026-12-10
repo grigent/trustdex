@@ -27,6 +27,7 @@
 | `agent-permission-bypass` | BLOCK | `claude --dangerously-skip-permissions`, `--permission-mode bypassPermissions`, `codex --dangerously-bypass-approvals-and-sandbox` / `--yolo` / `-s danger-full-access` / `approval_policy=never`, `gemini --yolo` / `-y`, `cursor-agent --force`, `aider --yes-always`, `q chat --trust-all-tools`, `amp --dangerously-allow-all` |
 | 패키지 설치 신호 | BLOCK / ASK | [설치 전 패키지 검사](INSTALL_CHECK.ko.md) 참고 |
 | `persistence-change` | ASK | 런치 에이전트·데몬, `launchctl load/bootstrap`, `crontab`, 로그인 항목, `~/.zshrc` 같은 셸 시작 파일, git 훅(`.git/hooks/*`, `git config core.hooksPath`). 윈도우에서는 `Run`/`RunOnce` 레지스트리 키, 예약 작업(`schtasks /create`, `Register-ScheduledTask`), 새 서비스, 시작프로그램 폴더, PowerShell 프로필(`$PROFILE`) |
+| `unreviewed-script` | 묻기 | 같은 명령 안에서 만들고 실행하는데 명령에 내용이 드러나지 않는 스크립트(`curl -o x.sh ... && bash x.sh`, `gen > x.sh; sh x.sh`) |
 | `obfuscated-execution` | BLOCK | 숨긴 내용을 풀어서 실행: `base64 -d \| sh`, `xxd -r \| python3`, `gunzip \| sh`, `eval "$(... base64 -d)"` |
 | `remote-secret-access` | ASK | SSH로 서버에서: 보통 비밀값이 든 파일 읽기(`.env`, `*.env`, `*.pem`, `*.key`, `id_*`, `credentials`, `*token*`, `*secret*`, `*password*`, `*api_key*`), 환경변수 출력(`env`, `docker exec ... printenv`), `kubectl get secret`, `scp`/`rsync`로 그런 파일을 서버에서 가져오기 |
 | `remote-config-change` | ASK | SSH로 서버에서: 그런 파일 바꾸기·덮어쓰기, `/etc` 아래 서버 설정, `~/.ssh/authorized_keys`, 셸 시작 파일, 예약 작업(`crontab`) 바꾸기 |
@@ -46,7 +47,9 @@
 - 키를 드러내지 않고 쓰는 SSH 도구(`ssh -i`, `scp -i`)
 - 평범한 프로젝트 수정
 
-검사하는 도구는 `Bash`, `PowerShell`, `Read`, `Grep`, `Glob`, `Write`, `Edit`, `MultiEdit`, `NotebookEdit`입니다.
+검사하는 도구는 `Bash`, `PowerShell`, `Read`, `Grep`, `Glob`, `Write`, `Edit`, `MultiEdit`, `NotebookEdit`와 모든 MCP 도구(`mcp__.*`)입니다. 반응을 달거나 6자리 숫자를 보내는 슬랙 도구는 `guard-tamper`입니다. 내 계정의 ✅나 인증번호가 [슬랙 승인](SLACK_APPROVER.ko.md)에서 멈춘 행동을 허용하기 때문입니다. 모든 MCP 도구에서, 명령처럼 이름 붙은 칸(`command`, `cmd`, `script` 등)은 Bash 명령처럼 검사하고, 로컬 경로처럼 보이는 글은 파일 도구 경로처럼 검사합니다. 이름이 읽기만 하는 도구(`read_file`, `list_directory`, `search` 등)는 에이전트 설정을 읽을 수 있고, 그 밖의 도구는 쓸 수 있는 도구로 봅니다. MCP 도구 이름, 칸 이름, 값은 출력하지 않습니다. 이 변경 전에 설치했다면 슬랙 MCP 도구만 검사하니 `trustdex init`을 다시 실행해 matcher를 바꿔 주세요.
+
+폴더와 글롭도 그 안의 파일처럼 봅니다. 자격 증명 저장소가 든 폴더를 복사·압축·동기화하거나 재귀 검색하는 것(`cp -r ~/.ssh`, `tar ~/.aws`, `grep -r ~/.ssh`, `cat ~/.ssh/*`, 그런 폴더나 홈 폴더에 쓰는 `Grep` 도구)은 `secret-access`이고, 에이전트 설정이나 TrustDex가 든 폴더를 옮기거나 지우는 것(`mv ~/.claude ...`, `rm -rf .claude`)은 `guard-tamper`입니다. `scp`나 `sftp`로 복사하려고 넘긴 자격 증명 파일은 `secret-access`이고, `-i`로 넘긴 키만 예외입니다.
 
 윈도우의 Claude Code는 Bash 대신 `PowerShell` 도구로 명령을 실행하기도 합니다. 훅은 이 명령도 읽습니다.
 - cmdlet과 그 별칭(`Get-Content`/`gc`/`cat`, `Copy-Item`, `Set-Content`, `Out-File`, 리디렉션, `[IO.File]::ReadAllText` 같은 .NET 호출), 그리고 `$HOME`, `$env:USERPROFILE`, `$env:APPDATA`, `$env:LOCALAPPDATA`, `Join-Path`, 같은 명령 안에서 앞서 넣은 변수로 만든 경로를 Bash와 같은 방식으로 검사합니다. 경로가 있는지만 보는 것(`Test-Path`, `Get-Item`)은 조용히 지나갑니다.
@@ -60,6 +63,8 @@ Bash 명령은 명령줄에 직접 적히지 않은 내용도 일부 들여다�
 - 중첩된 `sh -c '...'`, `eval`, `$(...)`를 따라갑니다.
 - 히어독은 `git`·`cat` 같은 프로그램으로 가면 데이터로 보고, 셸이나 해석기가 실행하면 검사합니다.
 - 바로 실행하는 로컬 스크립트 파일(`bash x.sh`, `python3 x.py`, `source x`, `./x.sh`)은 1MiB, 두 단계 중첩까지 읽어서 같은 방식으로 검사합니다.
+- 셸이나 해석기에 표준 입력으로 넘긴 스크립트(`sh < x.sh`, `cat x.sh | sh`, `python3 < x.py`), 치환으로 넘긴 스크립트(`sh -c "$(cat x.sh)"`, `eval "$(cat x.sh)"`), 한 줄 코드가 불러오는 파일(`exec(open('x.py').read())`, `runpy.run_path`, `require('./x.js')`)도 같습니다.
+- 같은 명령 안에서 만들고 바로 실행하는 스크립트는 명령이 넣는 내용(히어독이나 `printf ... >`)이나 복사해 온 원본 파일로 검사합니다. 명령에 내용이 드러나지 않으면(내려받거나 다른 프로그램이 만든 경우) `unreviewed-script`(묻기)입니다. 스크립트를 한 단계에서 쓰고 다음 단계에서 실행하세요.
 
 ## 멈춘 행동을 한 번만 허용하기
 
@@ -72,10 +77,14 @@ If the user understands it and still wants it, they type this in their own termi
 `trustdex allow-once K7M2QX9P`는 다음 순서로 동작합니다.
 
 1. 무엇을 왜 멈췄는지 보여 줍니다.
-2. `yes`를 입력하라고 합니다.
+2. `yes`를 입력하라고 합니다. [휴대폰 인증번호](SLACK_APPROVER.ko.md)를 설정했다면(`~/.config/trustdex/slack-approver-code`가 있으면) `yes` 대신 인증 앱의 현재 6자리 숫자를 입력해야 합니다. 숫자는 터미널과 슬랙을 통틀어 한 번만 쓸 수 있고, 1시간에 5번 틀리면 그 시간 동안 터미널 승인이 잠깁니다.
 3. 한 번짜리 승인을 기록합니다.
 
 승인은 그 도구 호출의 SHA-256 다이제스트에 묶입니다. Bash는 명령이 실제로 시작되는 폴더와 앞쪽 `cd`를 뺀 나머지 명령에 묶이고(Claude Code가 현재 폴더로 가는 앞쪽 `cd`를 지우기도 하므로), 그 명령이 실행하고 훅이 읽는 로컬 스크립트 파일(`bash x.sh`, `python3 x.py`, `source x`, `./x.sh`, 크기와 상관없이)의 SHA-256에도 묶입니다. 그래서 승인 뒤 스크립트를 바꾸면 다른 행동이 됩니다. 파일 도구는 같은 파일과 내용에 묶입니다. 1시간 뒤 만료되고, 처음 일치하는 호출에 한 번 쓰이면 사라집니다. 코드도 1시간 뒤 만료됩니다.
+
+에이전트는 자기 행동을 승인할 수 없습니다. 훅은 `allow-once`가 들어간 에이전트 명령을 모두 멈춥니다(`trustdex allow-once --list`만 예외). 터미널 흉내 도구로 감싸거나, 따옴표 안에 넣거나, 스크립트에 적어도 마찬가지입니다. `allow-once` 자체도 AI 에이전트가 띄운 셸에서는 실행을 거부합니다(`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CODEX_SANDBOX`, `GEMINI_CLI`를 확인). 둘 다 정적 검사라 스스로 승인하기를 어렵게 할 뿐 불가능하게 만들지는 않습니다. 에이전트가 만들 수 없는 것은 휴대폰 인증번호이므로, 슬랙을 쓰지 않더라도 설정해 두세요. 에이전트가 실행한 코드도 내 계정으로 돌아 키 파일을 읽을 수는 있으니, 에이전트 권한은 최소로 두고 Claude Code 샌드박스도 함께 쓰세요.
+
+`allow-once`와 `slack-approver --setup-code`는 `TRUSTDEX_LANG=ko`를 설정하거나 시스템 언어가 한국어면 한글로 나옵니다(`TRUSTDEX_LANG=en`은 영어로 고정). 훅이 에이전트에게 보내는 메시지는 영어로 둡니다.
 
 패키지 경고는 평소 작업이 막히지 않도록 다르게 다룹니다.
 - 대상: 너무 최근 릴리스, 설치 스크립트, 새 패키지, 사용 중단·철회 버전, 처음 보는 게시자, 유명 이름 흉내
@@ -113,7 +122,7 @@ macOS, Linux, 윈도우에서는 `npx trustdex@<버전> init`이 아래 단계�
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|PowerShell|Read|Grep|Glob|Write|Edit|MultiEdit|NotebookEdit",
+        "matcher": "Bash|PowerShell|Read|Grep|Glob|Write|Edit|MultiEdit|NotebookEdit|mcp__.*",
         "hooks": [
           {
             "type": "command",
@@ -155,7 +164,7 @@ PowerShell에서 `trustdex allow-once`를 치려면 실행 파일 폴더를 사�
 
 ```json
 {
-  "matcher": "Bash|PowerShell|Read|Grep|Glob|Write|Edit|MultiEdit|NotebookEdit",
+  "matcher": "Bash|PowerShell|Read|Grep|Glob|Write|Edit|MultiEdit|NotebookEdit|mcp__.*",
   "hooks": [
     {
       "type": "command",
