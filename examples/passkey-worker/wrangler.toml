@@ -1,6 +1,9 @@
 # Deploy with your own free Cloudflare account: npx wrangler deploy
 # The page address (https://<name>.<your-subdomain>.workers.dev) goes in
 # passkeyOrigin in slack-approver.json on each computer, never in this repository.
+# Connecting this repository in Cloudflare (Workers Builds) instead? Set the
+# Root directory to examples/passkey-worker and the build watch paths to
+# examples/passkey-worker/* (see docs/SLACK_APPROVER.md).
 name = "trustdex-passkey"
 main = "worker.js"
 compatibility_date = "2025-06-01"
