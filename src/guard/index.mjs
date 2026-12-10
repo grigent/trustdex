@@ -6,7 +6,7 @@ import nodePath from 'node:path';
 import { CommandParseError, splitHeredocs } from '../install-command.mjs';
 import { REMOVAL_CODE_RE, copyDestinations, folderConfigName, folderConfigReach, folderSecretReach, holdsProtected, movesOrDeletes } from './bulk.mjs';
 import { startsAgentWithoutGuardrails } from './agent-bypass.mjs';
-import { EXISTENCE_PROGRAMS, READ_ONLY_PROGRAMS, SCRIPT_INTERPRETERS, SHELLS, inputRedirectionSources, isRedirection, pathCandidates, programName, redirectionTargets, stripWrappers } from './command-words.mjs';
+import { EXISTENCE_PROGRAMS, READ_ONLY_PROGRAMS, SCRIPT_INTERPRETERS, SHELLS, gitMessageIndexes, inputRedirectionSources, isRedirection, pathCandidates, programName, redirectionTargets, stripWrappers } from './command-words.mjs';
 import { PTY_CODE_RE, PTY_MARKER, collectCommands, scriptFileCommands } from './commands.mjs';
 import { AGENT_CONFIG_CLIS, launchctlStartAllowed } from './config-and-startup.mjs';
 import { canonicalGuardPath, classifyPath, expandHome, toPosix } from './paths.mjs';
@@ -274,8 +274,11 @@ export function guardBashCommand(command, paths, options = {}) {
     const codeRemoves = isCode && !readOnly && words.some((word) => REMOVAL_CODE_RE.test(word));
     const remote = program === 'ssh' ? sshRemote(words) : null;
     const localWords = remote ? argv.slice(0, argv.length - words.length + remote.hostIndex + 1) : argv;
+    // A git commit or tag message is text, not a file: "1~3" or " / " in it names nothing.
+    const wrapperCount = argv.length - words.length;
+    const messageWords = new Set([...gitMessageIndexes(words)].map((index) => index + wrapperCount));
     for (const [wordIndex, word] of localWords.entries()) {
-      if (isRedirection(word)) continue;
+      if (isRedirection(word) || messageWords.has(wordIndex)) continue;
       // scp and sftp use a key given with -i; a key given as a file to copy is sent away.
       const previous = localWords[wordIndex - 1] || '';
       // host:path names a folder on another computer (scp, rsync), not here.
