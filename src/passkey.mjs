@@ -245,10 +245,14 @@ export function registrationLink(origin, { requestId, challenge, userId, name })
 
 // Fetches what the page left for a request. Returns null while there is nothing yet.
 export function passkeyRelay(origin, fetchImpl = globalThis.fetch) {
+  // Defense in depth: the origin comes from a config file, so validate it here
+  // at the fetch site too, not only where the config is parsed. Otherwise file
+  // data flows into an outbound request (CodeQL js/file-access-to-http).
+  const { origin: validatedOrigin } = parsePasskeyOrigin(origin);
   return {
     async fetchResult(requestId) {
       if (!REQUEST_ID_RE.test(requestId)) throw new Error('Bad passkey request id.');
-      const response = await fetchImpl(`${origin}/r/${requestId}`, {
+      const response = await fetchImpl(`${validatedOrigin}/r/${requestId}`, {
         method: 'GET',
         redirect: 'error',
         signal: AbortSignal.timeout(15_000)
