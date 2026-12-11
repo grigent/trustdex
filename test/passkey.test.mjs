@@ -268,6 +268,21 @@ test('the relay only fetches well-formed request ids, without redirects, and cap
   assert.match(approvalLink(ORIGIN, { requestId: 'A'.repeat(22), challenge: 'c', credentialIds: ['k1', 'k2'], code: 'ABCDEFGH' }), /approve#r=A+&c=c&k=k1\.k2&t=ABCDEFGH$/);
 });
 
+test('the relay validates its origin at the fetch site, not only at config parse', () => {
+  const fetchImpl = async () => new Response('{}');
+  for (const bad of [
+    'http://approve.example.com',
+    'https://approve.example.com/evil',
+    'https://user:pass@approve.example.com',
+    'https://approve.example.com:8443',
+    'https://approve.example.com?x=1',
+    'not a url'
+  ]) {
+    assert.throws(() => passkeyRelay(bad, fetchImpl), /passkeyOrigin/, String(bad));
+  }
+  assert.doesNotThrow(() => passkeyRelay(`${ORIGIN}/`, fetchImpl));
+});
+
 test('agents cannot register a passkey or change the passkey file', (t) => {
   const home = '/home/user';
   const paths = guardPaths({ home, trustdexRoot: '/home/user/.local/libexec/trustdex', stateDir: '~/.config/trustdex/state' });
