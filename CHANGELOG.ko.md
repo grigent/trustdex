@@ -6,6 +6,10 @@
 
 ## 미출시
 
+## 0.25.2 - 2026-12-11
+
+- `passkeyRelay`가 가져오기 전에 릴레이 origin을 직접 검증합니다(CodeQL `js/file-access-to-http`). 경로·사용자 정보·포트·쿼리가 없는 순수 HTTPS origin만 허용하고, 그 외는 거부합니다.
+
 ## 0.25.1 - 2026-12-10
 
 - git commit·tag·merge·stash·notes 메시지(`-m`, `--message`, `--trailer`, `--author`)를 더 이상 파일 경로로 읽지 않습니다. "1~3단계"나 "렌더 / 업로드" 같은 메시지 때문에 평범한 `git commit`이 인증 정보 파일을 읽는 것처럼 보이던 문제입니다. `-F`/`--file`과 경로 인자는 계속 검사합니다.

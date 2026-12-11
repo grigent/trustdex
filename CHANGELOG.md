@@ -6,6 +6,10 @@
 
 ## Unreleased
 
+## 0.25.2 - 2026-12-11
+
+- `passkeyRelay` now validates the relay origin itself before fetching (CodeQL `js/file-access-to-http`). Only a bare HTTPS origin is accepted; origins with a path, userinfo, port, query, or a non-HTTPS scheme are rejected.
+
 ## 0.25.1 - 2026-12-10
 
 - A git commit, tag, merge, stash or notes message (`-m`, `--message`, `--trailer`, `--author`) is no longer read as a file path. A message such as "steps 1~3" or "render / upload" made an ordinary `git commit` look like it read credential files. `-F`/`--file` and pathspecs are still checked.
