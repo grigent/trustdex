@@ -5,6 +5,7 @@
 {"ecosystem":"pypi","package":"magique","versions":["0.6.8","0.6.9"],"source":"GHSA-qmjc-65wp-7v34"}
 {"ecosystem":"pypi","package":"magique-ai","versions":["0.4.4","0.4.5"],"source":"GHSA-298x-3jqf-3wvc"}
 {"ecosystem":"pypi","package":"mrbios","versions":["0.1.1","0.1.2"],"source":"GHSA-m6xr-c2x3-g93f"}
+{"ecosystem":"pypi","package":"zotero-mcp-server","versions":["0.18.1"],"source":"GHSA-997x-r2vh-w8r5"}
 {"ecosystem":"npm","package":"@structureit/ir-dealapi-js","versions":["*"],"source":"GHSA-gq28-39q4-2fq3"}
 {"ecosystem":"npm","package":"@zervonex/baileys","versions":["*"],"source":"GHSA-j2m6-4cjj-vv5m"}
 {"ecosystem":"npm","package":"abir-fca","versions":["0.0.25"],"source":"GHSA-5rhq-849p-frrr"}

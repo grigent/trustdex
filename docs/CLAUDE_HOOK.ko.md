@@ -22,11 +22,11 @@
 
 | 신호 | 수준 | 예 |
 |---|---|---|
-| `guard-tamper` | BLOCK | `~/.claude/settings.json`, 프로젝트의 `.claude/settings*.json`, `.mcp.json`, `~/.claude.json`, Codex·Gemini·Cursor 에이전트 설정, TrustDex 설치본·정책·승인 상태 변경. `trustdex allow-once`를 언급하거나 `trustdex init`을 실행하는 에이전트 명령(훅 설치·교체·`--uninstall`. `--uninstall` 없는 `--dry-run`은 허용) |
+| `guard-tamper` | BLOCK | `~/.claude/settings.json`, 프로젝트의 `.claude/settings*.json`, `.mcp.json`, `~/.claude.json`, Codex·Gemini·Cursor 에이전트 설정(프로젝트의 `.gemini/settings.json` 포함), TrustDex 설치본·정책·승인 상태 변경. `trustdex allow-once`를 언급하거나 `trustdex init`을 실행하는 에이전트 명령(훅 설치·교체·`--uninstall`. `--uninstall` 없는 `--dry-run`은 허용) |
 | `secret-access` | BLOCK | SSH 개인 키, 클라우드·저장소·깃허브 토큰(`~/.aws`, `~/.npmrc`, `~/.config/gh/hosts.yml`, `~/.docker/config.json`, `~/.kube/config` 등), 에이전트 로그인 파일, 키체인(`security find-generic-password -w`, `dump-keychain`), 브라우저 쿠키·저장된 로그인(윈도우 `AppData` 아래 Chrome, Edge, Brave, Firefox 프로필 포함), 윈도우 자격 증명 관리자·Vault 파일, `gh auth token` 읽기·복사. `secretPaths`에 넣은 경로도 포함 |
 | `agent-permission-bypass` | BLOCK | `claude --dangerously-skip-permissions`, `--permission-mode bypassPermissions`, `codex --dangerously-bypass-approvals-and-sandbox` / `--yolo` / `-s danger-full-access` / `approval_policy=never`, `gemini --yolo` / `-y`, `cursor-agent --force`, `aider --yes-always`, `q chat --trust-all-tools`, `amp --dangerously-allow-all` |
 | 패키지 설치 신호 | BLOCK / ASK | [설치 전 패키지 검사](INSTALL_CHECK.ko.md) 참고 |
-| `persistence-change` | ASK | 런치 에이전트·데몬, `launchctl load/bootstrap`, `crontab`, 로그인 항목, `~/.zshrc` 같은 셸 시작 파일, git 훅(`.git/hooks/*`, `git config core.hooksPath`). 윈도우에서는 `Run`/`RunOnce` 레지스트리 키, 예약 작업(`schtasks /create`, `Register-ScheduledTask`), 새 서비스, 시작프로그램 폴더, PowerShell 프로필(`$PROFILE`) |
+| `persistence-change` | ASK | 런치 에이전트·데몬, `launchctl load/bootstrap`, `crontab`, 로그인 항목, `~/.zshrc` 같은 셸 시작 파일, git 훅(`.git/hooks/*`, `git config core.hooksPath`), VS Code 작업 파일(`.vscode/tasks.json`, 폴더를 열 때 실행될 수 있음). 윈도우에서는 `Run`/`RunOnce` 레지스트리 키, 예약 작업(`schtasks /create`, `Register-ScheduledTask`), 새 서비스, 시작프로그램 폴더, PowerShell 프로필(`$PROFILE`) |
 | `unreviewed-script` | 묻기 | 같은 명령 안에서 만들고 실행하는데 명령에 내용이 드러나지 않는 스크립트(`curl -o x.sh ... && bash x.sh`, `gen > x.sh; sh x.sh`) |
 | `obfuscated-execution` | BLOCK | 숨긴 내용을 풀어서 실행: `base64 -d \| sh`, `xxd -r \| python3`, `gunzip \| sh`, `eval "$(... base64 -d)"` |
 | `remote-secret-access` | ASK | SSH로 서버에서: 보통 비밀값이 든 파일 읽기(`.env`, `*.env`, `*.pem`, `*.key`, `id_*`, `credentials`, `*token*`, `*secret*`, `*password*`, `*api_key*`), 환경변수 출력(`env`, `docker exec ... printenv`), `kubectl get secret`, `scp`/`rsync`로 그런 파일을 서버에서 가져오기 |
