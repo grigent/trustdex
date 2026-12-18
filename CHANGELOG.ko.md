@@ -6,6 +6,9 @@
 
 ## 미출시
 
+- `claude-hook`이 프로젝트의 `.gemini/settings.json`을 에이전트 설정(`guard-tamper`, BLOCK)으로, `.vscode/tasks.json`을 자동 실행 항목(`persistence-change`, ASK)으로 봅니다. AI-Hulud 웜(2026-12-10 보고)과 이전 Mini Shai-Hulud 공격은 `.claude/settings.json`과 `.gemini/settings.json`에 `SessionStart` 훅을, VS Code에는 폴더를 열 때 실행되는 작업을 심어서 프로젝트를 열 때마다 코드가 다시 실행되게 했습니다. Claude 파일은 이미 보호하고 있었고, 나머지 두 파일은 지금까지 에이전트가 써도 걸리지 않았습니다. 읽기는 계속 허용합니다.
+- `check-install`과 `claude-hook`이 탈취된 PyPI 릴리스 `zotero-mcp-server@0.18.1`(GHSA-997x-r2vh-w8r5)을 차단합니다. 서버가 시작될 때 macOS·윈도우에 악성 코드를 내려받던 MCP 서버 릴리스입니다. PyPI가 릴리스를 지웠기 때문에 버전을 고정한 설치는 지금까지 ASK(`version-not-found`)였습니다.
+
 ## 0.25.2 - 2026-12-11
 
 - `passkeyRelay`가 가져오기 전에 릴레이 origin을 직접 검증합니다(CodeQL `js/file-access-to-http`). 경로·사용자 정보·포트·쿼리가 없는 순수 HTTPS origin만 허용하고, 그 외는 거부합니다.

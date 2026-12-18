@@ -586,13 +586,15 @@ test('version-specific npm malware advisories block pins and resolved versions, 
   }
 });
 
-test('Hades wave PyPI hijacked releases block offline and when resolved, not neighboring releases', async () => {
+test('hijacked PyPI releases (Hades wave, zotero-mcp-server) block offline and when resolved, not neighboring releases', async () => {
   for (const [name, versions, neighbor, advisory] of [
     ['executor-engine', ['0.3.4', '0.3.5'], '0.3.3', /GHSA-jwjq-c2gw-w78m/],
     ['funcdesc', ['0.2.2', '0.2.3'], '0.2.1', /GHSA-2cv2-jjxv-85fg/],
     ['magique', ['0.6.8', '0.6.9'], '0.6.7', /GHSA-qmjc-65wp-7v34/],
     ['magique-ai', ['0.4.4', '0.4.5'], '0.4.3', /GHSA-298x-3jqf-3wvc/],
-    ['mrbios', ['0.1.1', '0.1.2'], '0.1.0', /GHSA-m6xr-c2x3-g93f/]
+    ['mrbios', ['0.1.1', '0.1.2'], '0.1.0', /GHSA-m6xr-c2x3-g93f/],
+    // Hijacked MCP server release (December 2026); PyPI removed it, so a pin was only ASK.
+    ['zotero-mcp-server', ['0.18.1'], '0.18.0', /GHSA-997x-r2vh-w8r5/]
   ]) {
     const calls = [];
     const policy = { minReleaseAgeHours: 0, allowPackages: [`pypi:${name}`] };
