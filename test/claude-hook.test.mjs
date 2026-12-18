@@ -217,6 +217,29 @@ test('hardening: code strings, cd, env exfiltration, MCP changes, and git hooks'
   assert.deepEqual(bash('git config user.name x'), []);
 });
 
+test('agent and editor files that run code when a project opens are checked (AI-Hulud, Mini Shai-Hulud)', () => {
+  const bash = (command) => guardBashCommand(command, PATHS, { cwd: '/Users/tester/project', home: HOME }).map((item) => item.signals[0]);
+  const file = (tool, filePath) => guardFileTool(tool, { file_path: filePath }, PATHS, { cwd: '/Users/tester/project', home: HOME }).map((item) => item.signals[0]);
+  // A project's Gemini CLI settings can hold a SessionStart hook, like Claude Code's.
+  for (const target of ['.gemini/settings.json', '/Users/tester/project/.gemini/settings.json', 'C:\\repo\\.gemini\\settings.json']) {
+    assert.deepEqual(file('Write', target), ['guard-tamper'], target);
+  }
+  assert.ok(bash('echo {} > .gemini/settings.json').includes('guard-tamper'));
+  assert.ok(bash('cp evil.json repo/.gemini/settings.json').includes('guard-tamper'));
+  // A VS Code task with runOn: folderOpen runs when the folder is opened.
+  for (const target of ['.vscode/tasks.json', '/Users/tester/project/.vscode/tasks.json', 'C:\\repo\\.vscode\\tasks.json']) {
+    assert.deepEqual(file('Write', target), ['persistence-change'], target);
+  }
+  assert.ok(bash('cat task.json > .vscode/tasks.json').includes('persistence-change'));
+  // Reading them, and other editor and Gemini files, stays allowed.
+  for (const command of ['cat .gemini/settings.json', 'cat .vscode/tasks.json']) {
+    assert.deepEqual(bash(command), [], command);
+  }
+  for (const target of ['.vscode/settings.json', '.vscode/launch.json', '.gemini/GEMINI.md', 'src/tasks.json']) {
+    assert.deepEqual(file('Write', target), [], target);
+  }
+});
+
 test('credential stores cannot be read or copied, but their existence can be checked', () => {
   for (const command of [
     'cat ~/.ssh/id_ed25519',

@@ -6,6 +6,9 @@
 
 ## Unreleased
 
+- `claude-hook` now treats a project's `.gemini/settings.json` as agent settings (`guard-tamper`, BLOCK) and `.vscode/tasks.json` as a startup item (`persistence-change`, ASK). The AI-Hulud worm (reported 2026-12-10) and earlier Mini Shai-Hulud waves plant a `SessionStart` hook in `.claude/settings.json` and `.gemini/settings.json` and a VS Code task that runs when the folder opens, so the code runs again whenever the project is opened. The Claude file was already protected; before, an agent could write the other two without a finding. Reading them stays allowed.
+- `check-install` and `claude-hook` now block the hijacked PyPI release `zotero-mcp-server@0.18.1` (GHSA-997x-r2vh-w8r5), an MCP server whose release dropped malware on macOS and Windows when the server started. PyPI removed the release, so a pinned install was only ASK (`version-not-found`).
+
 ## 0.25.2 - 2026-12-11
 
 - `passkeyRelay` now validates the relay origin itself before fetching (CodeQL `js/file-access-to-http`). Only a bare HTTPS origin is accepted; origins with a path, userinfo, port, query, or a non-HTTPS scheme are rejected.

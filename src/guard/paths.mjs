@@ -40,7 +40,10 @@ export function guardPaths({ home: rawHome = os.homedir(), trustdexRoot: rawRoot
     ],
     // Project-level files matched by name wherever they are.
     configNames: [/(^|\/)\.claude\/settings(\.local)?\.json$/i, /(^|\/)\.mcp\.json$/i, /(^|\/)\.claude\/hooks\//i, /(^|\/)\.codex\/config\.toml$/i,
-      /(^|\/)\.grok\/config\.toml$/i, /(^|\/)\.grok\/hooks\//i, /(^|\/)\.cursor\/hooks\.json$/i],
+      /(^|\/)\.grok\/config\.toml$/i, /(^|\/)\.grok\/hooks\//i, /(^|\/)\.cursor\/hooks\.json$/i,
+      // Gemini CLI also loads a project's .gemini/settings.json, hooks included; worms
+      // plant a SessionStart hook there next to the Claude one.
+      /(^|\/)\.gemini\/settings\.json$/i],
     secrets: [
       h('.ssh/id_*'), h('.ssh/*.pem'), h('.ssh/*_key'), h('.aws/credentials'), h('.aws/sso/cache/'),
       h('.config/gh/hosts.yml'), h('.npmrc'), h('.yarnrc.yml'), h('.pypirc'), h('.netrc'), h('.git-credentials'),
@@ -74,7 +77,9 @@ export function guardPaths({ home: rawHome = os.homedir(), trustdexRoot: rawRoot
     ],
     // Git hooks run code on every commit, checkout or push. PowerShell profiles
     // (also under a OneDrive-redirected Documents folder) run in every new shell.
-    persistenceNames: [/(^|\/)\.git\/hooks\/[^/]+$/i, /(^|\/)Documents\/(?:Windows)?PowerShell\/[^/]*profile\.ps1$/i]
+    // A VS Code workspace task can run when its folder is opened (runOn: folderOpen).
+    persistenceNames: [/(^|\/)\.git\/hooks\/[^/]+$/i, /(^|\/)Documents\/(?:Windows)?PowerShell\/[^/]*profile\.ps1$/i,
+      /(^|\/)\.vscode\/tasks\.json$/i]
   };
 }
 
