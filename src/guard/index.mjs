@@ -179,6 +179,11 @@ export function guardBashCommand(command, paths, options = {}) {
     if (AGENT_CONFIG_CLIS.test(program) && words[1] === 'mcp' && /^(?:add|add-json|add-from-claude-desktop|remove|login)$/.test(words[2] || '')) {
       add('command:agent-or-gate-config', 'guard-tamper', 'Adds or removes an MCP server for an AI agent; a new server gets access to your tools and data.');
     }
+    // Plugins and extensions bring their own hooks and MCP servers.
+    const pluginWord = program === 'claude' ? /^plugins?$/.test(words[1] || '') : program === 'gemini' ? /^extensions?$/.test(words[1] || '') : false;
+    if (pluginWord && (/^(?:install|i|add|enable|update|link)$/.test(words[2] || '') || (words[2] === 'marketplace' && /^add$/.test(words[3] || '')))) {
+      add('command:agent-or-gate-config', 'guard-tamper', 'Installs or turns on an AI agent plugin or extension, which can bring hooks and MCP servers that run in every session.');
+    }
     if (program === 'git' && words.some((word) => /^core\.hookspath$/i.test(word)) && words[1] === 'config' && words.length > 3) {
       add('command:startup-item', 'persistence-change', 'Points git at a different hooks directory, which runs code on every commit or checkout.');
     }
