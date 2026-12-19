@@ -51,8 +51,12 @@ test('an unreadable script is a finding', { skip: process.getuid?.() === 0 || pr
   const file = path.join(dir, 'locked.sh');
   fs.writeFileSync(file, 'echo ok\n');
   fs.chmodSync(file, 0o000);
-  t.after(() => fs.chmodSync(file, 0o600));
-  assert.ok(signals('bash locked.sh', dir).some((item) => item.name === 'command:unchecked-script'));
+  try {
+    assert.ok(signals('bash locked.sh', dir).some((item) => item.name === 'command:unchecked-script'));
+  } finally {
+    // Before the folder is removed.
+    fs.chmodSync(file, 0o600);
+  }
 });
 
 test('an oversized script is denied in deny mode and asked in ask mode, without an approval code', async (t) => {
