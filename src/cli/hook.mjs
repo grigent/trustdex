@@ -7,6 +7,7 @@ import process from 'node:process';
 
 import { evaluateInstallCommand, overallAction, parseInstallPolicy } from '../install-check.mjs';
 import { claudeHookFailure, claudeHookResponse } from '../claude-hook.mjs';
+import { GEMINI_HOOK_EVENT, geminiOutput } from '../gemini-hook.mjs';
 import { guardPaths } from '../agent-guard.mjs';
 import { createApprovalStore, defaultStateDir } from '../approvals.mjs';
 import { CODE_FILE_NAME, TERMINAL_CODE_FAILURES_PER_HOUR, createCodeSecret, createSlackApprover, lastUsedCodeStep, matchTotp, parseApproverConfig, readCodeSecret, readTerminalCodeState, readToken, slackClient, writeTerminalCodeState } from '../slack-approver.mjs';
@@ -166,13 +167,25 @@ export async function checkInstallCommand(args) {
 }
 
 export async function claudeHookCommand(args) {
+  return runHook(args, 'claude');
+}
+
+// Gemini CLI BeforeTool hook: the same checks, answered in Gemini CLI's format.
+// Gemini CLI has no "ask" answer here, so risky calls are denied with an approval code.
+export async function geminiHookCommand(args) {
+  return runHook(args, 'gemini');
+}
+
+async function runHook(args, agent) {
   // A hook that crashes is treated by Claude Code as a non-blocking error, which
   // would let the action run unchecked; failures are denied instead.
   let response;
   let input = null;
   try {
     input = JSON.parse(await readStdin(MAX_HOOK_INPUT_BYTES));
-    const onRisk = getFlag(args, '--on-risk') || 'deny';
+    // A Gemini hook must get Gemini CLI input; anything else is denied below.
+    if (agent === 'gemini' && (!input || input.hook_event_name !== GEMINI_HOOK_EVENT)) throw new Error('not a Gemini CLI BeforeTool event');
+    const onRisk = agent === 'gemini' ? 'deny' : getFlag(args, '--on-risk') || 'deny';
     if (!['deny', 'ask'].includes(onRisk)) throw new Error('invalid --on-risk');
     const policy = await loadInstallPolicy(args);
     const policyPath = getFlag(args, '--install-policy');
@@ -208,7 +221,14 @@ export async function claudeHookCommand(args) {
       localBinExists: localBinChecker(input?.cwd)
     });
   } catch {
-    response = claudeHookFailure(input);
+    response = agent === 'gemini' && (!input || input.hook_event_name !== GEMINI_HOOK_EVENT)
+      ? { decision: 'deny', reason: 'TrustDex could not read this Gemini CLI hook call, so it stopped the action. Tell the user; the TrustDex hook may be set up for the wrong event.' }
+      : claudeHookFailure(input);
+  }
+  if (agent === 'gemini') {
+    // Gemini CLI parses stdout as JSON when the hook exits 0.
+    console.log(JSON.stringify(geminiOutput(response)));
+    return;
   }
   if (response) console.log(JSON.stringify(response));
   return;

@@ -14,6 +14,7 @@
 // - "ask" mode (--on-risk ask): ASK-level findings become Claude Code's own
 //   permission dialog instead; BLOCK-level findings are still denied.
 
+import { geminiDenial, isGeminiHookInput, normalizeGeminiInput } from './gemini-hook.mjs';
 import { evaluateInstallCommand, overallAction } from './install-check.mjs';
 import crypto from 'node:crypto';
 import nodePath from 'node:path';
@@ -108,6 +109,7 @@ const GROK_PROBLEMS = {
 // from being checked. On Windows Grok's terminal tool may run the command in Git
 // Bash, PowerShell, or cmd.exe, so both shell guards are applied there.
 export function normalizeHookInput(input, { platform = process.platform } = {}) {
+  if (isGeminiHookInput(input)) return normalizeGeminiInput(input, { platform });
   if (!input || typeof input !== 'object' || typeof input.tool_name === 'string' || typeof input.toolName !== 'string') {
     return input;
   }
@@ -288,6 +290,8 @@ export function approvalSubject(toolName, toolInput, cwd = null) {
   return Object.fromEntries(fields.filter((field) => input[field] !== undefined).map((field) => [field, input[field]]));
 }
 
+const alsoPowerShell = (input) => Boolean(input.grok?.powershellToo || input.gemini?.powershellToo);
+
 export async function evaluateToolCall(input, options = {}) {
   const tool = input.tool_name;
   const toolInput = input.tool_input && typeof input.tool_input === 'object' ? input.tool_input : {};
@@ -299,8 +303,8 @@ export async function evaluateToolCall(input, options = {}) {
     if (typeof command !== 'string' || !command.trim()) return items;
     items.push(...guardBashCommand(command, paths, { cwd, readScript: options.readScript, allowStartupItems: options.policy?.allowStartupItems }));
     items.push(...(await evaluateInstallCommand(command, options)).items);
-    if (input.grok?.powershellToo) {
-      // Grok Build on Windows: the same command may run in PowerShell instead.
+    if (alsoPowerShell(input)) {
+      // Grok Build and Gemini CLI on Windows: the same command may run in PowerShell instead.
       const guarded = guardPowerShellCommand(command, paths, { cwd, readScript: options.readScript, allowStartupItems: options.policy?.allowStartupItems });
       items.push(...guarded.items);
       for (const external of guarded.externalCommands) {
@@ -329,7 +333,7 @@ export async function evaluateToolCall(input, options = {}) {
   } else {
     items.push(...guardFileTool(tool, toolInput, paths, { cwd }));
   }
-  if (!input.grok?.powershellToo) return items;
+  if (!alsoPowerShell(input)) return items;
   // Both shell guards can report the same package; list each finding once.
   const seen = new Set();
   return items.filter((item) => {
@@ -368,6 +372,7 @@ export async function claudeHookResponse(rawInput, options = {}) {
     throw new Error('Invalid hook input.');
   }
   if (input.grok?.problem) return grokDenial(input.grok);
+  if (input.gemini?.problem) return geminiDenial(input.gemini);
   // Remember which local script files the check read, so an approval of
   // `bash x.sh` is bound to what x.sh contained when the user approved it.
   const scriptsRead = new Map();
@@ -383,10 +388,12 @@ export async function claudeHookResponse(rawInput, options = {}) {
     }
     : options.readScript;
   const items = await evaluateToolCall(input, { ...options, readScript });
+  // Gemini CLI's read_many_files reads several folders in one call.
+  for (const extra of input.gemini?.extraCalls ?? []) items.push(...(await evaluateToolCall(extra, { ...options, readScript })));
   const action = overallAction(items);
   if (action === 'allow') return null;
 
-  const subject = approvalSubject(input.tool_name, input.tool_input, input.cwd);
+  const subject = input.gemini?.approvalInput ? { ...input.gemini.approvalInput } : approvalSubject(input.tool_name, input.tool_input, input.cwd);
   if (scriptsRead.size) subject.scripts = scriptFingerprints(scriptsRead, options.fingerprintScript);
   const digest = actionDigest(input.tool_name, subject);
   const itemKeys = itemApprovalKeys(items);
@@ -431,6 +438,7 @@ export function claudeHookFailure(rawInput = null, options = {}) {
     input = null;
   }
   if (input?.grok?.problem) return grokDenial(input.grok);
+  if (input?.gemini?.problem) return geminiDenial(input.gemini);
   if (input && typeof input === 'object' && typeof input.tool_name === 'string') {
     if (isMcpTool(input.tool_name) && !isSlackReactionTool(input.tool_name) && !slackCodeMessage(input.tool_name, input.tool_input)) {
       // An MCP call that names no path, command, or approval cannot touch what the guard protects.
@@ -448,7 +456,7 @@ export function claudeHookFailure(rawInput = null, options = {}) {
     const bashRisky = /[~/]|\$HOME|security|launchctl|crontab|claude|codex|gemini|grok/i.test(command);
     const powershellRisky = /[~/\\:]|\$HOME|\$env:|\$profile|claude|codex|gemini|grok|trustdex|schtasks|scheduledtask|invoke-expression|\biex\b|-enc/i.test(command);
     if (input.tool_name === 'Bash' && !mentionsPackageTool(input.tool_input?.command) &&
-        !bashRisky && !(input.grok?.powershellToo && powershellRisky)) {
+        !bashRisky && !(alsoPowerShell(input) && powershellRisky)) {
       return null;
     }
     if (input.tool_name === 'PowerShell' && !mentionsPackageTool(input.tool_input?.command) && !powershellRisky) {
