@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+## 0.27.1 - 2026-12-19
+
 - `trustdex gui` has a **Protect all agents** button: it shows the setup plan for every detected agent that is not protected, asks for one confirmation, sets each one up with its own one-time plan and shows a result line per agent (one that fails is reported and the rest go on). The server and its checks are unchanged. See [docs/GUI.md](docs/GUI.md).
 - On Windows, `trustdex init --agent gemini|codex` now works in a user folder with spaces or non-English letters (for example Korean). The hook runs the launcher through cmd.exe by its full path, the launcher names the folders under the user folder relative to itself, and `trustdex doctor` reads both forms. Folder names with `%`, `$`, `&`, quotes or brackets are still refused. On Windows, init also tries again for a few seconds when a just-copied folder is briefly held open (for example by a virus scanner).
 - `trustdex init` no longer leaves an incomplete copy (without its code) in a Windows user folder with non-English letters, which some Node versions caused by silently skipping folders while copying; init now copies file by file, checks the copy, and replaces an incomplete one. Run `trustdex doctor` to see whether an earlier setup is affected.
