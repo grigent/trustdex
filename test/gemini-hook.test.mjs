@@ -151,8 +151,15 @@ test('init --agent gemini adds one fail-closed BeforeTool hook and uninstall rem
   assert.deepEqual(JSON.parse(fs.readFileSync(settingsPath, 'utf8')).hooks.BeforeTool, [other]);
 });
 
-test('init --agent gemini refuses Windows and unknown agents', () => {
+test('init --agent gemini on Windows writes a fail-closed launcher, and unknown agents are refused', () => {
   const base = { home: 'C:\\Users\\tester', sourceRoot: root, version: '9.9.9', nodePath: 'node', platform: 'win32', gitBash: 'C:/Git/bin/bash.exe' };
-  assert.throws(() => planInit({ ...base, agent: 'gemini' }), /not supported yet/);
+  // Windows: a .cmd launcher that turns a failed start into exit 2, runnable from cmd.exe and PowerShell.
+  const windowsPlan = planInit({ ...base, nodePath: 'C:\\Program Files\\nodejs\\node.exe', agent: 'gemini' });
+  assert.equal(windowsPlan.hookCommand, 'C:\\Users\\tester\\.local\\bin\\trustdex-gemini-hook.cmd');
+  assert.equal(windowsPlan.hookShell, null);
+  assert.match(windowsPlan.launcherText, /"C:\\Program Files\\nodejs\\node\.exe" "C:\\Users\\tester\\\.local\\share\\trustdex\\9\.9\.9\\bin\\trustdex\.mjs" gemini-hook /);
+  assert.match(windowsPlan.launcherText, /--protect "C:\\Users\\tester\\\.local\\bin\\trustdex-gemini-hook\.cmd"/);
+  assert.match(windowsPlan.launcherText, /if errorlevel 1 \(\r\n.*\r\n  exit \/b 2\r\n\)/);
+  assert.throws(() => planInit({ ...base, home: 'C:\\Users\\Jo Lee', agent: 'gemini' }), /without spaces/);
   assert.throws(() => planInit({ ...base, platform: 'linux', home: '/home/user', agent: 'other' }), /Unknown agent/);
 });

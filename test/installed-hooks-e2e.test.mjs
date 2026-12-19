@@ -18,7 +18,6 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const cli = path.join(root, 'bin', 'trustdex.mjs');
 const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const windows = process.platform === 'win32';
-const WINDOWS_SKIP = 'Codex and Gemini CLI hooks are not set up on Windows yet (init skips them); Windows support is being added separately';
 
 // One install shared by all the tests in this file.
 let setup;
@@ -40,7 +39,7 @@ test.after(() => {
 function hookEntry(home, file, event) {
   const settings = JSON.parse(fs.readFileSync(path.join(home, file), 'utf8'));
   const hooks = (settings.hooks?.[event] || []).flatMap((group) => group.hooks || [])
-    .filter((hook) => /trustdex\.mjs['"]?\s+(?:claude|codex|gemini)-hook/.test(String(hook.command)));
+    .filter((hook) => /trustdex\.mjs['"]?\s+(?:claude|codex|gemini)-hook|trustdex-(?:codex|gemini)-hook\.cmd$/.test(String(hook.command)));
   assert.equal(hooks.length, 1, `exactly one TrustDex ${event} hook in ${file}`);
   return hooks[0];
 }
@@ -82,11 +81,44 @@ function assertFailsClosed(shell, home, command, input, env) {
   assert.match(out.stderr, /TrustDex could not run, so this action was stopped\./);
 }
 
+// On Windows, Gemini CLI and Codex run the hook command (a .cmd launcher path) in
+// cmd.exe or PowerShell; check both, including that a missing node exits 2.
+const WINDOWS_SHELLS = [['cmd.exe', ['/d', '/s', '/c']], ['powershell.exe', ['-NoProfile', '-NonInteractive', '-Command']]];
+
+function runWindows([shell, args], command, input, env) {
+  return spawnSync(shell, [...args, command], { input: JSON.stringify(input), encoding: 'utf8', env, timeout: 60_000 });
+}
+
+function checkWindowsLauncher(home, hook, risky, harmless, decide, env) {
+  assert.match(hook.command, /^[A-Za-z]:\\\S+trustdex-(?:codex|gemini)-hook\.cmd$/);
+  const launcher = fs.readFileSync(hook.command, 'utf8');
+  const installed = path.join(home, '.local', 'share', 'trustdex', version, 'bin', 'trustdex.mjs');
+  assert.ok(launcher.includes(`"${installed}"`), 'the launcher runs the installed copy');
+  for (const shell of WINDOWS_SHELLS) {
+    const denied = runWindows(shell, hook.command, risky, env);
+    assert.equal(denied.status, 0, `${shell[0]}: ${denied.stderr}`);
+    assert.equal(decide(JSON.parse(denied.stdout)), 'deny', shell[0]);
+    const allowed = runWindows(shell, hook.command, harmless, env);
+    assert.equal(allowed.status, 0, `${shell[0]}: ${allowed.stderr}`);
+  }
+  // A launcher whose node is missing exits 2 in both shells.
+  fs.writeFileSync(hook.command, launcher.replace(`"${process.execPath}"`, `"${path.join(home, 'no-such-dir', 'node.exe')}"`));
+  try {
+    for (const shell of WINDOWS_SHELLS) {
+      const out = runWindows(shell, hook.command, risky, env);
+      assert.equal(out.status, 2, `${shell[0]}: a launcher whose node is missing exits 2 (stderr: ${out.stderr})`);
+      assert.match(out.stderr, /TrustDex could not run, so this action was stopped\./);
+    }
+  } finally {
+    fs.writeFileSync(hook.command, launcher);
+  }
+}
+
 test('init --agent all succeeds in a fresh home folder', (t) => {
   const { result } = install();
   if (windows && !findGitBash()) return t.skip('Git Bash is not installed, and init needs it on Windows');
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, windows ? /Skipped on Windows \(not supported yet\): Codex, Gemini CLI\./ : /Found: Claude Code, Codex, Gemini CLI\./);
+  assert.match(result.stdout, /Found: Claude Code, Codex, Gemini CLI\./);
 });
 
 test('installed Claude Code hook denies an SSH key read and passes a harmless command', (t) => {
@@ -114,10 +146,18 @@ test('installed Claude Code hook denies an SSH key read and passes a harmless co
   assertFailsClosed(shell, home, hook.command, risky, env);
 });
 
-test('installed Codex hook denies an SSH key read and passes a harmless command', { skip: windows ? WINDOWS_SKIP : false }, (t) => {
+test('installed Codex hook denies an SSH key read and passes a harmless command', (t) => {
   const { home, env, result } = install();
+  if (windows && !findGitBash()) return t.skip('Git Bash is not installed, and init needs it on Windows');
   assert.equal(result.status, 0, result.stderr);
   const hook = hookEntry(home, path.join('.codex', 'hooks.json'), 'PreToolUse');
+  if (windows) {
+    const key = path.join(home, '.ssh', 'id_rsa');
+    return checkWindowsLauncher(home, hook,
+      { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: `Get-Content '${key}'` }, cwd: home },
+      { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'Get-Date' }, cwd: home },
+      (out) => out.hookSpecificOutput?.permissionDecision, env);
+  }
   assert.doesNotMatch(hook.command, /--on-risk/, 'Codex has no "ask" answer');
   assertUsesInstalledCopy(home, hook.command);
   const shell = shellFor(hook);
@@ -134,10 +174,17 @@ test('installed Codex hook denies an SSH key read and passes a harmless command'
   assertFailsClosed(shell, home, hook.command, risky, env);
 });
 
-test('installed Gemini CLI hook denies an SSH key read and allows a harmless command', { skip: windows ? WINDOWS_SKIP : false }, (t) => {
+test('installed Gemini CLI hook denies an SSH key read and allows a harmless command', (t) => {
   const { home, env, result } = install();
+  if (windows && !findGitBash()) return t.skip('Git Bash is not installed, and init needs it on Windows');
   assert.equal(result.status, 0, result.stderr);
   const hook = hookEntry(home, path.join('.gemini', 'settings.json'), 'BeforeTool');
+  if (windows) {
+    return checkWindowsLauncher(home, hook,
+      { hook_event_name: 'BeforeTool', tool_name: 'read_file', tool_input: { file_path: path.join(home, '.ssh', 'id_rsa') }, cwd: home },
+      { hook_event_name: 'BeforeTool', tool_name: 'run_shell_command', tool_input: { command: 'Get-Date' }, cwd: home },
+      (out) => out.decision, env);
+  }
   assertUsesInstalledCopy(home, hook.command);
   const shell = shellFor(hook);
 

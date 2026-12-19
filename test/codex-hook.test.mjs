@@ -123,5 +123,5 @@ test('the codex-hook command answers in Codex format and init --agent codex writ
   assert.equal(hooks[1].hooks[0].timeout, 60);
   assert.equal(applyUninstall({ settingsPath: hooksPath }).removed, 1);
   assert.deepEqual(JSON.parse(fs.readFileSync(hooksPath, 'utf8')).hooks.PreToolUse, [other]);
-  assert.throws(() => planInit({ ...plan, home: 'C:\\Users\\x', platform: 'win32', gitBash: 'C:/Git/bin/bash.exe', agent: 'codex', nodePath: 'node', sourceRoot: root, version: '9.9.9' }), /not supported yet/);
+  assert.throws(() => planInit({ ...plan, home: 'C:\\Users\\Jo Lee', platform: 'win32', gitBash: null, agent: 'codex', nodePath: 'node', sourceRoot: root, version: '9.9.9' }), /without spaces/);
 });

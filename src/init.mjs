@@ -46,7 +46,8 @@ export function agentSettingsPath(agent, home, platform = process.platform) {
   if (!spec) throw new Error(`Unknown agent "${agent}"; use claude, codex, or gemini.`);
   return (platform === 'win32' ? path.win32 : path.posix).join(home, ...spec.settings);
 }
-const isTrustdexHook = (hook) => HOOK_MARKER.test(String(hook.command || ''));
+const LAUNCHER_MARKER = /[\\/]trustdex-(?:gemini|codex)-hook\.cmd$/i;
+const isTrustdexHook = (hook) => HOOK_MARKER.test(String(hook.command || '')) || LAUNCHER_MARKER.test(String(hook.command || ''));
 const COPIED = ['bin', 'src', 'package.json', 'LICENSE'];
 
 const quote = (value) => `'${String(value).replace(/'/g, `'\\''`)}'`;
@@ -54,9 +55,6 @@ const quote = (value) => `'${String(value).replace(/'/g, `'\\''`)}'`;
 export function planInit({ home, sourceRoot, version, nodePath, onRisk = 'ask', platform = process.platform, gitBash = null, agent = 'claude' }) {
   const spec = AGENTS[agent];
   if (!spec) throw new Error(`Unknown agent "${agent}"; use claude, codex, or gemini.`);
-  if (agent !== 'claude' && platform === 'win32') {
-    throw new Error(`Setting up the ${spec.name} hook on Windows is not supported yet: TrustDex cannot yet make sure a failed check stops the action there. Nothing was changed.`);
-  }
   if (!['ask', 'deny'].includes(onRisk)) throw new Error('onRisk must be "ask" or "deny".');
   if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(String(version))) throw new Error('Unexpected TrustDex version.');
   const windows = platform === 'win32';
@@ -70,6 +68,16 @@ export function planInit({ home, sourceRoot, version, nodePath, onRisk = 'ask', 
   const policyPath = p.join(home, '.config', 'trustdex', 'install-policy.json');
   const settingsPath = p.join(home, ...spec.settings);
   const entry = p.join(installDir, 'bin', 'trustdex.mjs');
+  // On Windows, Gemini CLI and Codex run a hook command in cmd.exe or PowerShell, not
+  // Git Bash. The hook runs a small .cmd launcher that turns any failure to start
+  // TrustDex (node or the copy missing) into exit code 2, which both agents treat as
+  // a block; their other non-zero exit codes would let the action run. The launcher's
+  // path is the whole command, unquoted, so it runs the same in cmd.exe and PowerShell;
+  // a path with spaces or shell characters is refused instead.
+  const launcher = windows && agent !== 'claude' ? p.join(home, '.local', 'bin', `trustdex-${agent}-hook.cmd`) : null;
+  if (launcher && !/^[A-Za-z]:\\[\w.~\\-]+$/.test(launcher)) {
+    throw new Error(`Setting up the ${spec.name} hook on Windows needs a user folder path without spaces or special characters (${launcher}). Nothing was changed.`);
+  }
   // Git Bash accepts C:/x paths; backslashes would need escaping.
   const forShell = (value) => (windows ? String(value).replace(/\\/g, '/') : String(value));
   const hookCommand = [
@@ -80,11 +88,25 @@ export function planInit({ home, sourceRoot, version, nodePath, onRisk = 'ask', 
     // Gemini CLI and Codex have no "ask" answer here; their hooks always deny.
     ...(agent === 'claude' ? ['--on-risk', onRisk] : [])
   ].join(' ') + " || { echo 'TrustDex could not run, so this action was stopped.' >&2; exit 2; }";
+  const cmdQuote = (value) => `"${String(value).replace(/%/g, '%%')}"`;
+  const launcherText = launcher ? [
+    '@echo off',
+    [cmdQuote(nodePath), cmdQuote(entry), spec.command, '--install-policy', cmdQuote(policyPath),
+      '--protect', cmdQuote(wrapper), '--protect', cmdQuote(wrapperCmd), '--protect', cmdQuote(launcher)].join(' '),
+    'if errorlevel 1 (',
+    '  echo TrustDex could not run, so this action was stopped. 1>&2',
+    '  exit /b 2',
+    ')',
+    'exit /b 0',
+    ''
+  ].join('\r\n') : null;
   return {
+    launcher, launcherText,
     agent, agentName: spec.name, event: spec.event, matcher: spec.matcher, timeout: spec.timeout,
-    home, sourceRoot, version, nodePath, onRisk: agent === 'claude' ? onRisk : 'deny', platform, installDir, wrapper, wrapperCmd, policyPath, settingsPath, entry, hookCommand,
-    gitBash: windows ? gitBash : null,
-    hookShell: windows ? 'bash' : null
+    home, sourceRoot, version, nodePath, onRisk: agent === 'claude' ? onRisk : 'deny', platform, installDir, wrapper, wrapperCmd, policyPath, settingsPath, entry,
+    hookCommand: launcher ?? hookCommand,
+    gitBash: windows && agent === 'claude' ? gitBash : null,
+    hookShell: windows && agent === 'claude' ? 'bash' : null
   };
 }
 
@@ -97,6 +119,7 @@ export function describePlan(plan) {
       : `  2. write a small "trustdex" command to ${plan.wrapper}`,
     `  3. create ${plan.policyPath} if it does not exist (an existing policy is kept)`,
     `  4. add one ${plan.event ?? 'PreToolUse'} hook to ${plan.settingsPath} (backed up first; other settings and hooks are kept)`,
+    ...(plan.launcher ? [`     It runs ${plan.launcher}, which stops the action if TrustDex cannot start.`] : []),
     ...(plan.gitBash ? [`The hook runs through Git Bash (${plan.gitBash}) and also checks the PowerShell tool.`] : []),
     `Risky actions are ${plan.onRisk === 'ask' ? `shown as a ${plan.agentName ?? 'Claude Code'} dialog when they are ASK level, and denied when they are BLOCK level` : 'denied; you allow one with trustdex allow-once in your own terminal'}.`,
     'If node or this copy goes missing later, the hook stops actions instead of letting them through.'
@@ -168,6 +191,9 @@ export function applyInit(plan, { now = Date.now() } = {}) {
     const cmdPath = (value) => `"${String(value).replace(/%/g, '%%')}"`;
     writeAtomic(plan.wrapperCmd, `@echo off\r\n${cmdPath(plan.nodePath)} ${cmdPath(plan.entry)} %*\r\n`, 0o755);
   }
+
+  // The Windows launcher for the Gemini CLI or Codex hook.
+  if (plan.launcher) writeAtomic(plan.launcher, plan.launcherText, 0o755);
 
   // 3. A policy only if none exists.
   let policyCreated = false;

@@ -56,7 +56,7 @@ function shellText(command) {
 
 // Turns Codex hook input into the Claude Code shape, with a `codex` record of
 // the original tool and of anything that keeps it from being checked.
-export function normalizeCodexInput(input) {
+export function normalizeCodexInput(input, { platform = process.platform } = {}) {
   const tool = String(input.tool_name);
   const cwd = typeof input.cwd === 'string' ? input.cwd : undefined;
   const raw = input.tool_input && typeof input.tool_input === 'object' && !Array.isArray(input.tool_input) ? input.tool_input : null;
@@ -83,7 +83,7 @@ export function normalizeCodexInput(input) {
       // another folder is also checked as `cd <folder> && <command>`.
       if (workdir && workdir !== cwd) extraCalls.push({ tool_name: 'Bash', tool_input: { command: cdCommand(workdir, command) }, ...(cwd !== undefined ? { cwd } : {}) });
     }
-    return base('Bash', command ? { command } : {}, problem, { extraCalls });
+    return base('Bash', command ? { command } : {}, problem, { extraCalls, powershellToo: platform === 'win32' });
   }
   if (tool === 'apply_patch') {
     const patch = raw && typeof raw.command === 'string' ? raw.command : raw && typeof raw.patch === 'string' ? raw.patch : null;

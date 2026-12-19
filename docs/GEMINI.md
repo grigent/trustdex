@@ -67,7 +67,7 @@ them local and out of version control.
 
 ## Hook: check every tool call
 
-TrustDex can check each Gemini CLI tool call before it runs, with the same checks as the [Claude Code hook](CLAUDE_HOOK.md): risky package installs, changes to agent settings or TrustDex itself, credential-store access, and startup items. Set it up in one step on macOS or Linux:
+TrustDex can check each Gemini CLI tool call before it runs, with the same checks as the [Claude Code hook](CLAUDE_HOOK.md): risky package installs, changes to agent settings or TrustDex itself, credential-store access, and startup items. Set it up in one step on macOS, Linux, or Windows:
 
 ```bash
 npx trustdex@<exact-version> init --agent gemini
@@ -78,7 +78,7 @@ It shows the plan, asks for "yes", and adds one `BeforeTool` hook to `~/.gemini/
 - The hook checks `run_shell_command`, `read_file`, `read_many_files`, `write_file`, `replace`, `glob`, `grep_search` (and its old name `search_file_content`), `list_directory`, and every MCP tool. Tools that touch no files, such as web search and to-do lists, are not sent to it.
 - Gemini CLI has no "ask" answer before a tool runs, so a risky call is denied. If the person still wants it, they allow it once with `trustdex allow-once <code>` in their own terminal, as with the Claude Code hook.
 - A call the hook cannot check (an unknown tool, missing input, or a different hook event) is denied, and if TrustDex cannot run at all the hook exits with code 2, which Gemini CLI treats as a block. Other exit codes would only be a warning there.
-- Windows is not supported yet, because TrustDex cannot yet make sure a failed check stops the action in the shell Gemini CLI uses there.
+- On Windows, Gemini CLI and Codex run hook commands in cmd.exe or PowerShell, so the hook runs a small `.cmd` launcher in `~/.local/bin` that turns a failure to start TrustDex into exit code 2 (a block). Your user folder path must not contain spaces. Agents cannot edit or remove the launcher.
 
 ## Inspect and gate
 

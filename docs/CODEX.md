@@ -230,7 +230,7 @@ These report observable signals such as piped shell installers, references to se
 
 ## Hook: check every tool call
 
-TrustDex can check each Codex tool call before it runs, with the same checks as the [Claude Code hook](CLAUDE_HOOK.md). Set it up in one step on macOS or Linux:
+TrustDex can check each Codex tool call before it runs, with the same checks as the [Claude Code hook](CLAUDE_HOOK.md). Set it up in one step on macOS, Linux, or Windows:
 
 ```bash
 npx trustdex@<exact-version> init --agent codex
@@ -242,7 +242,7 @@ It shows the plan, asks for "yes", and adds one `PreToolUse` hook to `~/.codex/h
 - Codex does not support an "ask" answer from a hook (it would let the tool run), so a risky call is denied. If the person still wants it, they allow it once with `trustdex allow-once <code>` in their own terminal.
 - A call the hook cannot check is denied, and if TrustDex cannot run at all the hook exits with code 2, which Codex treats as a block.
 - Agents cannot edit `~/.codex/hooks.json`, a project's `.codex/hooks.json`, or `/etc/codex/`, so they cannot remove the hook.
-- Windows is not supported yet.
+- On Windows, Gemini CLI and Codex run hook commands in cmd.exe or PowerShell, so the hook runs a small `.cmd` launcher in `~/.local/bin` that turns a failure to start TrustDex into exit code 2 (a block). Your user folder path must not contain spaces. Agents cannot edit or remove the launcher.
 
 ## Gate MCP configuration in CI
 
