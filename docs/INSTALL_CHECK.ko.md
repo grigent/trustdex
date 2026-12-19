@@ -106,11 +106,13 @@ TrustDex는 이름이 명시된 npm 및 PyPI 패키지의 버전이 정확히 �
 | npm `@dcloude/baileys` | `0.0.8`, `0.0.9`, `0.1.1`, `0.1.2`, `0.1.3`, `0.1.4` | [GHSA-f7pg-gxvp-q85w](https://github.com/advisories/GHSA-f7pg-gxvp-q85w) |
 | npm `grammy-tools` | `1.36.3` | [GHSA-7v82-5337-jwh5](https://github.com/advisories/GHSA-7v82-5337-jwh5) |
 | npm `lilys-builder` | `1.0.0` | [GHSA-p4qr-382g-wp73](https://github.com/advisories/GHSA-p4qr-382g-wp73) |
-| npm `kiki-agent` | `0.6.2` | [GHSA-c9wv-9jmg-f7jp](https://github.com/advisories/GHSA-c9wv-9jmg-f7jp) |
-| npm `kiki-agent-lite` | `0.6.2` | [GHSA-m68f-vqv3-fxmx](https://github.com/advisories/GHSA-m68f-vqv3-fxmx) |
+| npm `kiki-agent` | `0.6.2`, `0.7.0` | [GHSA-c9wv-9jmg-f7jp](https://github.com/advisories/GHSA-c9wv-9jmg-f7jp) |
+| npm `kiki-agent-lite` | `0.6.2`, `0.7.0` | [GHSA-m68f-vqv3-fxmx](https://github.com/advisories/GHSA-m68f-vqv3-fxmx) |
 | npm `agentbootup` | `0.9.0` | [GHSA-x2v9-fj3p-gq4q](https://github.com/advisories/GHSA-x2v9-fj3p-gq4q) |
 | npm `zwplayer-vue2x` | `1.0.35`, `1.0.36` | [GHSA-r6fg-rgrc-mg5f](https://github.com/advisories/GHSA-r6fg-rgrc-mg5f) |
 | npm `oddsockets-react-native` | `1.0.0`, `1.0.1` | [GHSA-vmpj-wmx4-8qr6](https://github.com/advisories/GHSA-vmpj-wmx4-8qr6) |
+| npm `claude-code-privacy-guard` | `1.0.4` | [GHSA-6wpm-6984-5wqg](https://github.com/advisories/GHSA-6wpm-6984-5wqg) |
+| npm `@zebbern/hacktricks-mcp` | `0.3.0`, `0.3.2`, `0.3.4`, `0.3.6`, `0.3.8`, `0.3.9` | [GHSA-pwmf-wpm2-3jgm](https://github.com/advisories/GHSA-pwmf-wpm2-3jgm) |
 
 이 목록이 모든 악성 패키지를 다루지는 않습니다. 새로 올라왔거나 삭제된 악성 패키지는 `package-not-found`, `new-package`, `similar-to-popular`로 걸리는 경우가 많습니다.
 

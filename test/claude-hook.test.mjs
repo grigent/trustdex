@@ -240,6 +240,35 @@ test('agent and editor files that run code when a project opens are checked (AI-
   }
 });
 
+test('agent plugins and extensions, which bring their own hooks, are checked', () => {
+  const bash = (command) => guardBashCommand(command, PATHS, { cwd: '/Users/tester/project', home: HOME }).map((item) => item.signals[0]);
+  const file = (tool, filePath) => guardFileTool(tool, { file_path: filePath }, PATHS, { cwd: '/Users/tester/project', home: HOME }).map((item) => item.signals[0]);
+  for (const command of [
+    'claude plugin install helper@market',
+    'claude plugins i helper',
+    'claude plugin enable helper',
+    'claude plugin marketplace add example/plugins',
+    'gemini extensions install https://example.invalid/ext',
+    'gemini extensions link ./ext',
+    'gemini extensions enable ext'
+  ]) {
+    assert.ok(bash(command).includes('guard-tamper'), command);
+  }
+  for (const command of ['claude plugin list', 'claude plugin marketplace list', 'gemini extensions list', 'claude --help plugin']) {
+    assert.deepEqual(bash(command), [], command);
+  }
+  for (const target of ['/Users/tester/.claude/plugins/cache/x/hooks/hooks.json', '/Users/tester/.gemini/extensions/x/gemini-extension.json',
+    '.gemini/extensions/x/gemini-extension.json']) {
+    assert.deepEqual(file('Write', target), ['guard-tamper'], target);
+    assert.deepEqual(file('Read', target), [], target);
+  }
+  // A .code-workspace file can carry folder-open tasks, like .vscode/tasks.json.
+  for (const target of ['app.code-workspace', 'C:\\repo\\team.code-workspace']) {
+    assert.deepEqual(file('Write', target), ['persistence-change'], target);
+  }
+  assert.deepEqual(bash('cat app.code-workspace'), []);
+});
+
 test('credential stores cannot be read or copied, but their existence can be checked', () => {
   for (const command of [
     'cat ~/.ssh/id_ed25519',
