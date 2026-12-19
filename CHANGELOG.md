@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+## 0.26.0 - 2026-12-19
+
 - The bundled advisories now also block the MCP server releases `@reachdog/mcp@0.1.1` (GHSA-26w2-f4rr-5w8m) and `tencent-pcmgr-mcp@1.0.9` (GHSA-7x2r-9frc-mwc6), which GitHub marked as malware on December 16 and 18, 2026. npm removed them, so a pinned install was only ASK (`version-not-found`).
 - `claude-hook` (and the Gemini CLI and Codex hooks) now asks before an agent changes SSH login files (`~/.ssh/authorized_keys`, `~/.ssh/rc`, `~/.ssh/config`), global or repository git config files, or a git setting that makes git run a program (`init.templateDir`, `core.fsmonitor`, `core.sshCommand`, `core.gitProxy`, filters, `gpg.program`, and `!` aliases or credential helpers) (`persistence-change`, ASK). Worms that target AI tooling use these to come back later or spread to new projects. Reading them, `ssh -F`, and ordinary git settings stay allowed.
 - `inspect-claude-settings` now rates a file tool allow rule whose path covers the whole filesystem, home folder, project root, or working directory (such as `Edit(//**)`, `Write(~/**)`, `Edit(/**)`, `Read(**)`) as a broad grant (`claude-broad-auto-approve`, BLOCK), the same as the bare `Edit`, `Write`, or `Read` rule. Before, these were only rated ASK. Narrower paths such as `Edit(src/**)` are unchanged.
