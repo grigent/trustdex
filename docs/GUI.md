@@ -8,6 +8,7 @@
 
 - **Protection status**: what `trustdex doctor` shows for each agent (OK, MISSING, BROKEN, OUTDATED), and a button that also runs `doctor --test`.
 - **Set up protection**: for an agent that is not protected, the screen shows the same plan as `trustdex init --agent <agent>` and changes nothing until you press **Confirm and set up**. For Claude Code you can choose to stop risky actions instead of asking (`--strict`); a setup that is already strict stays strict.
+- **Protect all agents**: when one or more agents are not protected, this button shows the setup plan for each of them together, asks for one confirmation (**Confirm and set up all**) and then sets them up one by one, with a result line for each (an agent that cannot be set up, for example because a newer copy is installed, is reported and the others go on). It uses the default for each agent (ask about risky actions); a setup that is already strict stays strict.
 - **Actions waiting for your approval**: what `trustdex allow-once --list` shows (code, what was stopped and why). The screen cannot approve them: type `trustdex allow-once <code>` in your own terminal, or approve in Slack if you set that up.
 - **Check a downloaded project**: type a folder path and it runs `trustdex scan-repo` on it (read-only).
 - **한국어 / English** switches the language for that tab (nothing is saved); the first one follows your browser's language. **Quit** stops the screen.
