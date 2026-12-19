@@ -101,6 +101,7 @@ TrustDex is early-stage. This roadmap communicates direction and is not a releas
 - TrustDex 0.25.1 stops reading git commit and tag messages as file paths, so an ordinary commit whose message contains "~" or " / " is no longer stopped.
 - TrustDex 0.26.0 protects Gemini CLI and Codex sessions too: `trustdex init --agent gemini`, `--agent codex`, or `--agent all` (every agent found, after one yes) adds hooks with the same checks as the Claude Code hook. It also asks before agents change SSH login files or git settings that run programs, blocks agent plugin installs and more December malware releases, and rates match-all file rules as broad. Devin CLI and Cursor are not covered yet: Devin CLI documents its hook tool names but not their inputs or deny output, and Cursor's hook reference could not be checked.
 - TrustDex 0.27.0 sets up the Gemini CLI and Codex hooks on Windows too, adds `trustdex doctor` to show whether each agent is really protected, `trustdex scan-repo` to check a repository for run-on-open files before opening it, and `trustdex gui`, a local screen to check and set up protection without the terminal.
+- TrustDex 0.27.1 shows the GUI and stop messages in plain Korean or English, adds a one-button "Protect all agents" in the GUI, and sets up the Gemini CLI and Codex hooks in Windows user folders with spaces or Korean letters (and no longer leaves an incomplete copy there).
 
 ## Now: protect everyone by default
 
