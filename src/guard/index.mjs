@@ -56,11 +56,13 @@ export function guardBashCommand(command, paths, options = {}) {
   let commands;
   // Scripts the command line creates and runs, whose content it does not show.
   const unreadScripts = [];
+  // Script files that exist but are too large or could not be read.
+  const uncheckedScripts = [];
   try {
     commands = collectCommands(text);
     const heredocBodies = splitHeredocs(text).bodies;
     const processSubstitutions = [...text.matchAll(/[<>]\(([^()]*)\)/g)].map((match) => match[1]);
-    commands.push(...scriptFileCommands(commands, { ...options, heredocBodies, unreadScripts, processSubstitutions }));
+    commands.push(...scriptFileCommands(commands, { ...options, heredocBodies, unreadScripts, uncheckedScripts, processSubstitutions }));
   } catch (error) {
     if (!(error instanceof CommandParseError)) throw error;
     const lower = text.toLowerCase();
@@ -330,5 +332,9 @@ export function guardBashCommand(command, paths, options = {}) {
     }
   }
   items.push(...remoteFindings(text, commands));
+  // Added last, as its own item, so it never hides another finding of the same kind.
+  if (uncheckedScripts.length) {
+    items.push(signalItem('command:unchecked-script', 'unreviewed-script', 'The script is too large or could not be read, so TrustDex could not check it.'));
+  }
   return items;
 }

@@ -25,7 +25,7 @@ import { AGENTS, agentSettingsPath, detectAgents } from './init.mjs';
 const HOOK_MARKER = /trustdex\.mjs['"]?\s+(?:claude|gemini|codex)-hook/;
 // The launcher hook is the launcher's path alone, or, for a user folder with spaces or
 // other letters, cmd.exe /d /c "launcher" (see src/init.mjs).
-const LAUNCHER_RE = /^(?:([A-Za-z]:\\[\w.\\-]+\\cmd\.exe) \/d \/c "([A-Za-z]:\\[^"]*[\\/]trustdex-(?:gemini|codex)-hook\.cmd)"|([A-Za-z]:\\\S*[\\/]trustdex-(?:gemini|codex)-hook\.cmd))$/i;
+const LAUNCHER_RE = /^(?:([A-Za-z]:\\[\w.\\-]+\\cmd\.exe) \/d \/c "([A-Za-z]:\\[^"]*[\\/]trustdex-(?:gemini|codex)-hook\.cmd)"|([A-Za-z]:\\[\w.~\\-]*[\\/]trustdex-(?:gemini|codex)-hook\.cmd))$/i;
 export function launcherOf(command) {
   const m = LAUNCHER_RE.exec(String(command || ''));
   return m ? { cmdExe: m[1] || null, file: m[2] || m[3] } : null;
@@ -213,7 +213,7 @@ export function diagnoseAgent(agent, { home, platform = process.platform, gitBas
       } catch {
         broken.push(problem('launcher-missing', `The launcher the ${spec.name} hook runs is missing, so the hook cannot run.`));
       }
-      if (launcherText !== null && !/if errorlevel 1 \(\r?\n[^\r\n]*\r?\n  echo \{[^\r\n]*"deny"[^\r\n]*\}\r?\n\)/.test(launcherText)) {
+      if (launcherText !== null && !/if (?:errorlevel 1|%errorlevel% neq 0) \(\r?\n[^\r\n]*\r?\n  echo \{[^\r\n]*"deny"[^\r\n]*\}\r?\n\)/.test(launcherText)) {
         broken.push(problem('no-fail-closed', 'The launcher no longer denies the action when TrustDex itself cannot run.'));
       }
     }
