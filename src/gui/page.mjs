@@ -88,7 +88,50 @@ code { font: 14px ui-monospace, Menlo, Consolas, monospace; background: #8882; p
 .notice.good { border-color: var(--ok); }
 `;
 
+// Plain Korean for each doctor problem code (src/doctor.mjs problem('code', ...)).
+// {name} is the agent's name. An unknown code shows the English text from the server.
+export const PROBLEM_KO = {
+  'settings-unreadable': '{name} 설정 파일을 읽을 수 없어서, TrustDex 보호 장치(훅)가 있는지 알 수 없어요.',
+  'settings-invalid': '{name} 설정 파일의 형식이 깨져 있어서, {name}에서 이 파일을 무시하고 있을 수 있어요. 먼저 파일을 직접 고쳐 주세요.',
+  'no-hook': '{name}에는 TrustDex가 설정돼 있지 않아요. 그래서 하는 일을 하나도 검사하지 않아요.',
+  'duplicate-hook': '{name}에 TrustDex 훅이 두 개 이상 있어요. 보호 설정을 다시 하면 하나만 남겨요.',
+  'hook-type': 'TrustDex 훅이 명령을 실행하는 형태가 아니라서 {name}에서 실행되지 않아요.',
+  'matcher-gap': 'TrustDex 훅이 파일 읽기나 명령 실행 같은 일부 작업을 더 이상 살피지 않아서, 검사받지 않는 작업이 있어요.',
+  'hook-changed': 'TrustDex 훅 명령이 원래 모양에서 바뀌어서 TrustDex가 제대로 검사할 수 없어요.',
+  'launcher-missing': '{name} 훅이 실행하는 시작 파일이 없어져서 훅이 돌아가지 않아요.',
+  'no-fail-closed': 'TrustDex 자체가 실행되지 못할 때 작업을 막아 주는 부분이 빠져 있어요.',
+  'node-missing': '훅이 실행하는 node 프로그램이 없어졌어요 (node를 업데이트하거나 옮기면 생겨요). 그래서 훅이 돌아가지 않아요.',
+  'trustdex-missing': '훅이 실행하는 TrustDex 사본이 없어져서 훅이 돌아가지 않아요.',
+  'policy-missing': '훅이 읽는 설치 규칙 파일이 없어져서 아무것도 검사할 수 없어요.',
+  'windows-shell': '윈도우에서는 검사가 실패했을 때 작업을 막을 수 있도록 훅이 Git Bash로 실행돼야 해요.',
+  'git-bash-missing': '윈도우에서 Claude Code가 훅을 실행할 때 쓰는 Git Bash를 찾지 못했어요. 먼저 Git for Windows를 설치해 주세요.',
+  'cmd-launcher-missing': 'PowerShell과 cmd에서 쓰는 trustdex.cmd 시작 파일이 없어요.',
+  'older-version': '훅이 설치된 것 중 가장 새 버전보다 옛 TrustDex를 실행하고 있어서, 새로 생긴 검사를 놓쳐요.',
+  'test-allow-failed': '시험해 보니 훅이 안전한 작업까지 막았어요. 이대로면 {name}에서 평소 작업이 막힐 수 있어요.',
+  'test-deny-failed': '시험해 보니 훅이 개인 키 읽기를 막지 못했어요. 그래서 {name}에서는 보호가 되지 않고 있어요.'
+};
+
+// Plain Korean for each scan-repo finding kind (which file it is). The finding's own
+// summary stays in English, since it has no stable code of its own.
+export const KIND_KO = {
+  'claude-settings': 'Claude Code 설정 파일',
+  'gemini-settings': 'Gemini CLI 설정 파일',
+  'mcp-config': 'MCP 서버 설정 파일 (AI 에이전트가 함께 켜는 프로그램 목록)',
+  'codex-config': 'Codex 설정 파일',
+  'codex-hooks': 'Codex 훅 파일',
+  'devin-config': 'Devin CLI 설정 파일',
+  'devin-hooks': 'Devin CLI 훅 파일',
+  'cursor-hooks': 'Cursor 훅 파일',
+  'cursor-rule': 'Cursor 규칙 파일 (AI 에이전트에게 주는 지시)',
+  'vscode-tasks': 'VS Code 작업 파일',
+  'vscode-settings': 'VS Code 설정 파일',
+  'vscode-workspace': 'VS Code 작업 공간 파일',
+  'git-hooks': 'Git 훅 (커밋할 때 저절로 실행되는 스크립트)'
+};
+
 export const PAGE_JS = `'use strict';
+const PROBLEM_KO = ${JSON.stringify(PROBLEM_KO)};
+const KIND_KO = ${JSON.stringify(KIND_KO)};
 const TEXT = {
   en: {
     other: '한국어', quit: 'Quit', statusTitle: 'Protection status', check: 'Check again', test: 'Check and test each hook',
@@ -116,7 +159,8 @@ const TEXT = {
     scanTitle: 'Check a downloaded project', scanHint: 'Type the folder of a project you cloned. TrustDex looks for files that run code when the project is opened with an AI agent or editor. Nothing is run or changed.',
     scan: 'Check folder', folder: 'Folder path, for example ~/projects/app',
     scanClean: 'Nothing found that runs code when this project is opened.',
-    action: { block: 'Stop', ask: 'Check' }, busy: 'Working...', failed: 'Could not do that: '
+    action: { block: 'Stop', ask: 'Check' }, busy: 'Working...', failed: 'Could not do that: ',
+    clean: 'OK', fileKind: null, stopped: 'The TrustDex screen has stopped. You can close this tab.'
   },
   ko: {
     other: 'English', quit: '종료', statusTitle: '보호 상태', check: '다시 확인', test: '확인하고 훅 실제로 시험',
@@ -144,7 +188,8 @@ const TEXT = {
     scanTitle: '내려받은 프로젝트 검사', scanHint: '복제한 프로젝트 폴더 경로를 입력하세요. AI 에이전트나 편집기로 열 때 코드를 실행하는 파일을 찾아요. 아무것도 실행하거나 바꾸지 않아요.',
     scan: '폴더 검사', folder: '폴더 경로, 예: ~/projects/app',
     scanClean: '프로젝트를 열 때 코드를 실행하는 파일이 없어요.',
-    action: { block: '차단', ask: '확인 필요' }, busy: '처리 중...', failed: '실행하지 못했어요: '
+    action: { block: '차단', ask: '확인 필요' }, busy: '처리 중...', failed: '실행하지 못했어요: ',
+    clean: '문제 없음', fileKind: (k) => KIND_KO[k] ? '어떤 파일: ' + KIND_KO[k] : null, stopped: 'TrustDex 화면을 닫았어요. 이 탭을 닫아도 돼요.'
   }
 };
 
@@ -157,8 +202,14 @@ if (location.hash.length > 1) {
   sessionStorage.setItem('trustdex-token', token);
   history.replaceState(null, '', '/');
 }
-let lang = 'en';
-let t = TEXT.en;
+// The browser's language picks the first screen; the switch on the page changes it
+// for this tab only (nothing is saved).
+function browserLang() {
+  const list = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ''];
+  return String(list[0] || '').toLowerCase().startsWith('ko') ? 'ko' : 'en';
+}
+let lang = browserLang();
+let t = TEXT[lang];
 let lastDoctor = null;
 let lastPending = null;
 let lastFindings = null;
@@ -187,6 +238,11 @@ async function busy(button, work) {
   try { await work(); } catch (error) { notice(t.failed + error.message); } finally { button.disabled = false; button.textContent = label; }
 }
 
+function problemText(p, name) {
+  const ko = lang === 'ko' && p && typeof p.code === 'string' && Object.hasOwn(PROBLEM_KO, p.code) ? PROBLEM_KO[p.code] : null;
+  return ko ? ko.split('{name}').join(name) : p.message;
+}
+
 function renderDoctor() {
   const list = $('agents');
   list.replaceChildren();
@@ -196,7 +252,7 @@ function renderDoctor() {
     const head = el('div');
     head.append(el('span', t.status[a.status] || a.status, 'badge ' + a.status), el('strong', a.name));
     item.append(head, el('p', t.summary[a.status] ? t.summary[a.status](a.name) : '', 'small'));
-    for (const p of a.problems || []) item.append(el('p', '- ' + p.message, 'small'));
+    for (const p of a.problems || []) item.append(el('p', '- ' + problemText(p, a.name), 'small'));
     if (a.test) item.append(el('p', t.tested(a.test), 'small'));
     if (a.agent === 'codex' && a.status === 'OK') item.append(el('p', t.codexNote, 'small'));
     if (a.status !== 'OK') {
@@ -254,13 +310,16 @@ function renderFindings() {
   if (!lastFindings) return;
   if (!lastFindings.findings.length) {
     const item = el('li');
-    item.append(el('span', 'OK', 'badge none'), el('span', t.scanClean));
+    item.append(el('span', t.clean, 'badge none'), el('span', t.scanClean));
     list.append(item);
     return;
   }
   for (const f of lastFindings.findings) {
     const item = el('li');
-    item.append(el('span', t.action[f.action] || f.action, 'badge ' + f.action), el('code', f.path), el('p', f.summary, 'small'));
+    item.append(el('span', t.action[f.action] || f.action, 'badge ' + f.action), el('code', f.path));
+    const kind = t.fileKind && Object.hasOwn(KIND_KO, f.kind) ? t.fileKind(f.kind) : null;
+    if (kind) item.append(el('p', kind, 'small'));
+    item.append(el('p', f.summary, 'small'));
     list.append(item);
   }
 }
@@ -297,13 +356,12 @@ $('folder').addEventListener('keydown', (event) => { if (event.key === 'Enter') 
 $('quit').addEventListener('click', async () => {
   try { await api('POST', '/api/quit', {}); } catch {}
   sessionStorage.removeItem('trustdex-token');
-  document.body.replaceChildren(el('p', lang === 'ko' ? 'TrustDex 화면을 닫았어요. 이 탭을 닫아도 돼요.' : 'The TrustDex screen has stopped. You can close this tab.', 'notice good'));
+  document.body.replaceChildren(el('p', t.stopped, 'notice good'));
 });
 
 (async () => {
   try {
     const info = await api('GET', '/api/info');
-    lang = info.lang === 'ko' ? 'ko' : 'en';
     $('version').textContent = 'v' + info.version;
     render();
     await Promise.all([loadDoctor(false), loadPending()]);
