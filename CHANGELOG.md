@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+## 0.27.2 - 2026-12-19
+
 - Hook hardening. A local script that a command runs but that is too large or cannot be read is now reported as a script TrustDex could not check (ASK: denied by default, a permission dialog with `--on-risk ask`) instead of being treated as nothing to check. A script too large to check, or one on a Windows network share, gets no approval code, because an approval cannot be bound to its content.
 - Hook hardening. The hook no longer reads a script past the size limit when it records what an approval covers, and it answers with the agent's own deny when its check has not finished after 50 seconds, below the 60-second hook timeout `init` sets.
 - Hook hardening. Windows network paths (starting with `//` or `\\`) are not opened or looked at while the hook decides.
