@@ -212,7 +212,7 @@ test('installed Gemini CLI hook denies an SSH key read and allows a harmless com
 // A Windows user folder with a space and Korean letters: the Gemini CLI and Codex
 // hooks run through cmd.exe by full path, and doctor reads them back as OK.
 test('Windows: Gemini CLI and Codex hooks work in a user folder with a space and Korean letters', { skip: !windows && 'Windows only' }, () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'trustdex e2e 정재-'));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'trustdex e2e 홍길동-'));
   try {
     fs.mkdirSync(path.join(home, '.codex'));
     fs.mkdirSync(path.join(home, '.gemini'));

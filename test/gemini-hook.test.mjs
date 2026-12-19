@@ -168,11 +168,11 @@ test('init --agent gemini on Windows writes a fail-closed launcher, and unknown 
   assert.match(spaced.launcherText, /"C:\\Users\\Jo Lee\\\.local\\share\\trustdex\\9\.9\.9\\bin\\trustdex\.mjs" gemini-hook /);
   // Non-English letters: paths under the user folder come from the launcher's own folder,
   // because cmd.exe reads the .cmd file in the console code page.
-  const korean = planInit({ ...base, nodePath: 'C:\\Program Files\\nodejs\\node.exe', home: 'C:\\Users\\정재', agent: 'gemini', comSpec });
-  assert.equal(korean.hookCommand, 'C:\\Windows\\System32\\cmd.exe /d /c "C:\\Users\\정재\\.local\\bin\\trustdex-gemini-hook.cmd"');
+  const korean = planInit({ ...base, nodePath: 'C:\\Program Files\\nodejs\\node.exe', home: 'C:\\Users\\홍길동', agent: 'gemini', comSpec });
+  assert.equal(korean.hookCommand, 'C:\\Windows\\System32\\cmd.exe /d /c "C:\\Users\\홍길동\\.local\\bin\\trustdex-gemini-hook.cmd"');
   assert.match(korean.launcherText, /"C:\\Program Files\\nodejs\\node\.exe" "%~dp0\.\.\\share\\trustdex\\9\.9\.9\\bin\\trustdex\.mjs" gemini-hook --install-policy "%~dp0\.\.\\\.\.\\\.config\\trustdex\\install-policy\.json"/);
-  assert.doesNotMatch(korean.launcherText, /정재/);
-  assert.throws(() => planInit({ ...base, home: 'C:\\Users\\정재', nodePath: 'C:\\Users\\정재\\node.exe', agent: 'gemini', comSpec }), /only English letters/);
+  assert.doesNotMatch(korean.launcherText, /홍길동/);
+  assert.throws(() => planInit({ ...base, home: 'C:\\Users\\홍길동', nodePath: 'C:\\Users\\홍길동\\node.exe', agent: 'gemini', comSpec }), /only English letters/);
   for (const home of ['C:\\Users\\Jo%PATH%', 'C:\\Users\\Jo$x', 'C:\\Users\\Jo"x', 'C:\\Users\\Jo&x', 'C:\\Users\\Jo(x)', 'C:\\Users\\Jo`x', "C:\\Users\\Jo'x"]) {
     assert.throws(() => planInit({ ...base, home, agent: 'gemini', comSpec }), /treat specially/, home);
   }
