@@ -3,8 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 
-import { applyInit, applyUninstall, describePlan, planInit } from '../init.mjs';
-import { TRUSTDEX_ROOT, VERSION, hasFlag } from './common.mjs';
+import { AGENTS, agentSettingsPath, applyInit, applyUninstall, describePlan, planInit } from '../init.mjs';
+import { TRUSTDEX_ROOT, VERSION, getFlag, hasFlag } from './common.mjs';
 
 // Git Bash, which Claude Code uses to run hooks on Windows: the path Claude Code
 // is told to use, then the standard Git for Windows locations.
@@ -29,12 +29,15 @@ export async function initCommand(args) {
   // Bash where HOME is /c/Users/<name>.
   const windows = process.platform === 'win32';
   const home = windows ? os.homedir() : process.env.HOME || os.homedir();
+  const agent = getFlag(args, '--agent') || 'claude';
+  if (!Object.hasOwn(AGENTS, agent)) throw new Error(`Unknown --agent "${agent}"; use claude or gemini.`);
+  const agentName = AGENTS[agent].name;
   // Both installing and removing the hook change Claude Code settings, so both
   // need a person at a terminal (or --yes); --dry-run never writes anything.
   const confirmed = async (what) => {
     if (hasFlag(args, '--yes')) return true;
     if (!process.stdin.isTTY || !process.stdout.isTTY) {
-      throw new Error(`${what} changes Claude Code settings; run it yourself in a terminal, or pass --yes.`);
+      throw new Error(`${what} changes ${agentName} settings; run it yourself in a terminal, or pass --yes.`);
     }
     process.stdout.write('\nType "yes" to continue: ');
     const answer = await new Promise((resolve) => {
@@ -48,22 +51,24 @@ export async function initCommand(args) {
     return false;
   };
   if (hasFlag(args, '--uninstall')) {
-    const settingsPath = path.join(home, '.claude', 'settings.json');
-    const found = applyUninstall({ settingsPath, dryRun: true }).removed;
+    const settingsPath = agentSettingsPath(agent, home);
+    const event = AGENTS[agent].event;
+    const found = applyUninstall({ settingsPath, dryRun: true, event }).removed;
     if (!found) {
-      console.log('No TrustDex hook was found in Claude Code settings.');
+      console.log(`No TrustDex hook was found in ${agentName} settings.`);
       return;
     }
     console.log(`TrustDex will remove its hook from ${settingsPath} (backed up first; other settings and hooks are kept).`);
     if (hasFlag(args, '--dry-run') || !(await confirmed('init --uninstall'))) return;
-    const result = applyUninstall({ settingsPath });
-    console.log(`Removed the TrustDex hook from Claude Code settings (backup: ${result.backupPath}). The copied files under ~/.local/share/trustdex are left in place.`);
+    const result = applyUninstall({ settingsPath, event });
+    console.log(`Removed the TrustDex hook from ${agentName} settings (backup: ${result.backupPath}). The copied files under ~/.local/share/trustdex are left in place.`);
     return;
   }
   const plan = planInit({
     home, sourceRoot: TRUSTDEX_ROOT, version: VERSION, nodePath: process.execPath,
     onRisk: hasFlag(args, '--strict') ? 'deny' : 'ask',
-    gitBash: windows ? findGitBash() : null
+    gitBash: windows && agent === 'claude' ? findGitBash() : null,
+    agent
   });
   console.log(describePlan(plan));
   if (hasFlag(args, '--dry-run')) return;
@@ -71,8 +76,8 @@ export async function initCommand(args) {
   const result = applyInit(plan);
   console.log([
     '',
-    'Done. Start a new Claude Code session for the hook to take effect.',
-    result.backupPath ? `Previous settings: ${result.backupPath}` : 'Created ~/.claude/settings.json.',
+    `Done. Start a new ${agentName} session for the hook to take effect.`,
+    result.backupPath ? `Previous settings: ${result.backupPath}` : `Created ${plan.settingsPath}.`,
     result.policyCreated ? `Created ${plan.policyPath}.` : `Kept your existing ${plan.policyPath}.`,
     `Make sure ${path.dirname(plan.wrapper)} is on your PATH to use "trustdex allow-once".`,
     ...(windows ? [
@@ -80,7 +85,7 @@ export async function initCommand(args) {
       `  [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ';${path.dirname(plan.wrapper)}', 'User')`,
       'then open a new terminal.'
     ] : []),
-    'Undo with: trustdex init --uninstall'
+    `Undo with: trustdex init${agent === 'claude' ? '' : ` --agent ${agent}`} --uninstall`
   ].join('\n'));
   return;
 }

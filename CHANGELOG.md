@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- `trustdex init --agent gemini` sets up a Gemini CLI `BeforeTool` hook (`trustdex gemini-hook`) on macOS and Linux. It runs the same checks as the Claude Code hook on shell commands, file reads and writes, searches, and MCP tools, denies risky calls (Gemini CLI has no ask answer there; `trustdex allow-once` still works), and denies calls it cannot check, including unknown tools and other hook events.
+
 ## 0.25.3 - 2026-12-19
 
 - 0.25.2 was not published to npm: its release workflow stopped at the SBOM attestation step on a transparency-log error. 0.25.3 includes its changes.
