@@ -14,8 +14,10 @@
 // Every request must name the server as Host exactly (127.0.0.1:<port>, against
 // DNS rebinding). API requests must carry the per-run token in a header (compared
 // in constant time), and POST requests must come from the page's own Origin with
-// a small JSON body. The server listens on 127.0.0.1 only and stops after a time
-// without requests.
+// a small JSON body. The token itself never appears in an address: the printed
+// address carries a separate launch code that works once, within a minute, and
+// the page trades it for the token (POST /api/session). The server listens on
+// 127.0.0.1 only and stops after a time without authenticated requests.
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -32,6 +34,8 @@ import { PAGE_CSS, PAGE_HTML, PAGE_JS } from './page.mjs';
 
 export const IDLE_MS = 30 * 60 * 1000;
 export const MAX_BODY_BYTES = 16 * 1024;
+export const LAUNCH_MS = 60 * 1000;
+export const MAX_PLANS = 10;
 const PLAN_TTL_MS = 10 * 60 * 1000;
 const TOKEN_HEADER = 'x-trustdex-token';
 
@@ -130,13 +134,28 @@ export function pendingView(entries) {
   }));
 }
 
-function resolveFolder(input, home) {
+function resolveFolder(input, home, platform) {
   if (typeof input !== 'string' || !input.trim() || input.length > 4096 || input.includes('\0')) {
     throw new HttpError(400, 'Type a folder path.');
   }
   const text = input.trim();
   const expanded = text === '~' ? home : /^~[\\/]/.test(text) ? path.join(home, text.slice(2)) : text;
-  return path.resolve(home, expanded);
+  const folder = path.resolve(home, expanded);
+  // Only folders inside the home folder, compared after following links.
+  let real;
+  let realHome;
+  try {
+    realHome = fs.realpathSync.native(home);
+    real = fs.realpathSync.native(folder);
+  } catch (error) {
+    throw new HttpError(400, error.code === 'ENOENT' ? 'Folder not found.' : error.code === 'EACCES' ? 'Folder cannot be read.' : 'Not a folder that can be scanned.');
+  }
+  const fold = (value) => (platform === 'win32' ? value.toLowerCase() : value);
+  const base = fold(realHome.endsWith(path.sep) ? realHome : realHome + path.sep);
+  if (fold(real) !== fold(realHome) && !fold(real).startsWith(base)) {
+    throw new HttpError(400, 'Only folders inside your home folder can be scanned.');
+  }
+  return { folder, real };
 }
 
 export async function startGuiServer({
@@ -149,9 +168,16 @@ export async function startGuiServer({
   nodePath = process.execPath,
   stateDir = defaultStateDir(home),
   lang = 'en',
-  idleMs = IDLE_MS
+  idleMs = IDLE_MS,
+  launchMs = LAUNCH_MS
 }) {
   const token = crypto.randomBytes(32).toString('hex');
+  // The code in the printed address: traded once for the token, then gone.
+  let launchCode = crypto.randomBytes(32).toString('hex');
+  const launchCodeValue = launchCode;
+  const launchExpiresAt = Date.now() + launchMs;
+  const launchTimer = setTimeout(() => { launchCode = null; }, launchMs);
+  launchTimer.unref?.();
   const plans = new Map();
   const server = http.createServer();
   let port = 0;
@@ -161,6 +187,8 @@ export async function startGuiServer({
   const stop = () => {
     if (!stopping) {
       clearTimeout(idleTimer);
+      clearTimeout(launchTimer);
+      launchCode = null;
       stopping = new Promise((resolve) => {
         server.close(() => resolve());
         server.closeAllConnections?.();
@@ -173,6 +201,15 @@ export async function startGuiServer({
     idleTimer = setTimeout(stop, idleMs);
     idleTimer.unref?.();
   };
+
+  // Checked when the plan is made and again right before it is applied.
+  const refuseOlderCopy = () => {
+    const newest = installedVersions(home, platform).at(-1);
+    if (newest && compareVersions(newest, version) > 0) {
+      throw new HttpError(409, `A newer TrustDex (${newest}) is already installed. Open the screen from that one: ~/.local/bin/trustdex gui`);
+    }
+  };
+  const claudeStrict = () => existingStrictHook(path.join(home, ...AGENTS.claude.settings));
 
   const doctor = (test) => doctorJson(runDoctor({ home, platform, test, gitBash, env }));
 
@@ -187,12 +224,9 @@ export async function startGuiServer({
     'POST /api/setup/plan': (body) => {
       const agent = body.agent;
       if (typeof agent !== 'string' || !Object.hasOwn(AGENTS, agent)) throw new HttpError(400, 'Unknown agent.');
-      const newest = installedVersions(home, platform).at(-1);
-      if (newest && compareVersions(newest, version) > 0) {
-        throw new HttpError(409, `A newer TrustDex (${newest}) is already installed. Open the screen from that one: ~/.local/bin/trustdex gui`);
-      }
+      refuseOlderCopy();
       let onRisk = body.strict === true ? 'deny' : 'ask';
-      const keptStrict = agent === 'claude' && onRisk === 'ask' && existingStrictHook(path.join(home, ...AGENTS.claude.settings));
+      const keptStrict = agent === 'claude' && onRisk === 'ask' && claudeStrict();
       if (keptStrict) onRisk = 'deny';
       let plan;
       try {
@@ -202,6 +236,7 @@ export async function startGuiServer({
       }
       const planId = crypto.randomBytes(16).toString('hex');
       for (const [id, entry] of plans) if (entry.expiresAt <= Date.now()) plans.delete(id);
+      while (plans.size >= MAX_PLANS) plans.delete(plans.keys().next().value);
       plans.set(planId, { plan, expiresAt: Date.now() + PLAN_TTL_MS });
       return {
         planId, agent, agentName: plan.agentName, keptStrict, onRisk: plan.onRisk,
@@ -218,6 +253,11 @@ export async function startGuiServer({
         throw new HttpError(400, 'Show the plan first and confirm it.');
       }
       plans.delete(body.planId);
+      // Things may have changed since the plan was shown.
+      refuseOlderCopy();
+      if (entry.plan.agent === 'claude' && entry.plan.onRisk !== 'deny' && claudeStrict()) {
+        throw new HttpError(409, 'The Claude Code hook is now strict. Show the plan again.');
+      }
       const result = applyInit(entry.plan);
       return {
         agent: entry.plan.agent, agentName: entry.plan.agentName,
@@ -226,10 +266,10 @@ export async function startGuiServer({
       };
     },
     'POST /api/scan': async (body) => {
-      const folder = resolveFolder(body.path, home);
+      const { folder, real } = resolveFolder(body.path, home, platform);
       let report;
       try {
-        report = await scanRepository(folder);
+        report = await scanRepository(real);
       } catch (error) {
         throw new HttpError(400, error.code === 'ENOENT' ? 'Folder not found.' : error.code === 'EACCES' ? 'Folder cannot be read.' : 'Not a folder that can be scanned.');
       }
@@ -263,11 +303,22 @@ export async function startGuiServer({
 
       if (Object.hasOwn(STATIC, url.pathname)) {
         if (method !== 'GET') throw new HttpError(405, 'Method not allowed.');
-        touch();
         const [type, body] = STATIC[url.pathname];
         return send(200, body, type);
       }
       if (!url.pathname.startsWith('/api/')) throw new HttpError(404, 'Not found.');
+      if (url.pathname === '/api/session') {
+        // Authenticated by the launch code instead of the token; same Origin and body checks.
+        if (method !== 'POST') throw new HttpError(405, 'Method not allowed.');
+        if (origin !== `http://${expectedHost}`) throw new HttpError(403, 'Wrong origin.');
+        const body = await readBody(request);
+        const valid = launchCode !== null && Date.now() < launchExpiresAt && tokenMatches(body.code, launchCode);
+        if (!valid) throw new HttpError(403, 'This address works once. Run trustdex gui again.');
+        launchCode = null;
+        clearTimeout(launchTimer);
+        touch();
+        return send(200, { token });
+      }
       if (!tokenMatches(request.headers[TOKEN_HEADER], token)) throw new HttpError(401, 'Open the address the trustdex gui command printed.');
       const handler = routes[`${method} ${url.pathname}`];
       if (!handler) throw new HttpError(knownPaths.has(url.pathname) ? 405 : 404, knownPaths.has(url.pathname) ? 'Method not allowed.' : 'Not found.');
@@ -294,7 +345,7 @@ export async function startGuiServer({
   port = server.address().port;
   touch();
   const closed = new Promise((resolve) => server.once('close', resolve));
-  return { server, port, token, url: `http://127.0.0.1:${port}/#${token}`, stop, closed };
+  return { server, port, token, launchCode: launchCodeValue, url: `http://127.0.0.1:${port}/#${launchCodeValue}`, stop, closed };
 }
 
 export const defaultHome = () => (process.platform === 'win32' ? os.homedir() : process.env.HOME || os.homedir());

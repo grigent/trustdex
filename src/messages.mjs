@@ -73,3 +73,18 @@ export function plainStopLine({ kind = 'general', next = 'noCode', mode = 'stopp
   const head = (mode === 'paused' ? t.paused : t.stopped)(why);
   return `${head} ${t[NEXT.has(next) ? next : 'noCode']}`;
 }
+
+// Control characters, DEL and invisible or direction-changing Unicode characters,
+// which could hide or reorder text an agent chose (a host, package or item name)
+// in the hook's answer, the approval list and Slack.
+const DISPLAY_CONTROLS_RE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]/g;
+
+export const MAX_DISPLAY_NAME = 100;
+
+// Text safe to show a person: those characters removed and, with a limit, cut to
+// that many characters with an ellipsis.
+export function displayText(value, limit = Infinity) {
+  const clean = String(value ?? '').replace(DISPLAY_CONTROLS_RE, '');
+  const chars = Array.from(clean);
+  return chars.length > limit ? `${chars.slice(0, limit - 1).join('')}…` : clean;
+}

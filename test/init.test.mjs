@@ -187,3 +187,15 @@ test('init refuses bad options and unattended runs without --yes', (t) => {
   assert.equal(yes.status, 0, yes.stderr);
   assert.equal(trustdexHooks(settingsOf(dir)).length, 1);
 });
+
+test('the hook protects the node program it starts, on POSIX and in the Windows launcher', () => {
+  const posix = planInit({ home: '/home/tester', sourceRoot: process.cwd(), version: '9.9.9', nodePath: '/opt/node/bin/node', platform: 'linux' === process.platform ? 'darwin' : 'linux' });
+  assert.match(posix.hookCommand, /--protect '\/opt\/node\/bin\/node'/);
+  const win = planInit({ home: 'C:\\Users\\tester', sourceRoot: process.cwd(), version: '9.9.9', nodePath: 'C:\\Users\\tester\\nvm\\node.exe', platform: 'win32', agent: 'codex', comSpec: 'C:\\Windows\\System32\\cmd.exe', systemRoot: 'C:\\Windows' });
+  assert.match(win.launcherText, /--protect "C:\\Users\\tester\\nvm\\node\.exe"/);
+  // Any non-zero exit, a crash code too, answers deny.
+  assert.match(win.launcherText, /\r\nif %errorlevel% neq 0 \(\r\n/);
+  // Only the system cmd.exe runs a launcher for a folder with a space.
+  assert.throws(() => planInit({ home: 'C:\\Users\\Jo Lee', sourceRoot: process.cwd(), version: '9.9.9', nodePath: 'node', platform: 'win32', agent: 'codex', comSpec: 'C:\\Users\\Jo\\cmd.exe', systemRoot: 'C:\\Windows' }), /system folder/);
+  assert.throws(() => planInit({ home: 'C:\\Users\\Jo\u201cLee', sourceRoot: process.cwd(), version: '9.9.9', nodePath: 'node', platform: 'win32', agent: 'codex', systemRoot: 'C:\\Windows' }), /treat specially/);
+});

@@ -174,7 +174,8 @@ const TEXT = {
     scan: 'Check folder', folder: 'Folder path, for example ~/projects/app',
     scanClean: 'Nothing found that runs code when this project is opened.',
     action: { block: 'Stop', ask: 'Check' }, busy: 'Working...', failed: 'Could not do that: ',
-    clean: 'OK', fileKind: null, stopped: 'The TrustDex screen has stopped. You can close this tab.'
+    clean: 'OK', fileKind: null, stopped: 'The TrustDex screen has stopped. You can close this tab.',
+    reopen: 'This page needs a new address. Run trustdex gui again in your terminal; each address works once.'
   },
   ko: {
     other: 'English', quit: '종료', statusTitle: '보호 상태', check: '다시 확인', test: '확인하고 훅 실제로 시험',
@@ -206,18 +207,31 @@ const TEXT = {
     scan: '폴더 검사', folder: '폴더 경로, 예: ~/projects/app',
     scanClean: '프로젝트를 열 때 코드를 실행하는 파일이 없어요.',
     action: { block: '차단', ask: '확인 필요' }, busy: '처리 중...', failed: '실행하지 못했어요: ',
-    clean: '문제 없음', fileKind: (k) => KIND_KO[k] ? '어떤 파일: ' + KIND_KO[k] : null, stopped: 'TrustDex 화면을 닫았어요. 이 탭을 닫아도 돼요.'
+    clean: '문제 없음', fileKind: (k) => KIND_KO[k] ? '어떤 파일: ' + KIND_KO[k] : null, stopped: 'TrustDex 화면을 닫았어요. 이 탭을 닫아도 돼요.',
+    reopen: '새 주소가 필요해요. 터미널에서 trustdex gui 를 다시 실행하세요. 주소는 한 번만 쓸 수 있어요.'
   }
 };
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; if (cls) node.className = cls; return node; };
 
-let token = sessionStorage.getItem('trustdex-token') || '';
-if (location.hash.length > 1) {
-  token = location.hash.slice(1);
-  sessionStorage.setItem('trustdex-token', token);
-  history.replaceState(null, '', '/');
+// The address carries a one-time launch code, not the token. The page trades it
+// once for the token, keeps the token in memory only and drops the code from the
+// address bar.
+let token = '';
+const launchCode = location.hash.length > 1 ? location.hash.slice(1) : '';
+if (location.hash) history.replaceState(null, '', '/');
+
+async function startSession() {
+  if (!launchCode) return false;
+  const response = await fetch('/api/session', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: launchCode }),
+    cache: 'no-store', credentials: 'omit'
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || typeof data.token !== 'string') return false;
+  token = data.token;
+  return true;
 }
 // The browser's language picks the first screen; the switch on the page changes it
 // for this tab only (nothing is saved).
@@ -442,12 +456,17 @@ $('scan').addEventListener('click', () => busy($('scan'), async () => {
 $('folder').addEventListener('keydown', (event) => { if (event.key === 'Enter') $('scan').click(); });
 $('quit').addEventListener('click', async () => {
   try { await api('POST', '/api/quit', {}); } catch {}
-  sessionStorage.removeItem('trustdex-token');
+  token = '';
   document.body.replaceChildren(el('p', t.stopped, 'notice good'));
 });
 
 (async () => {
   try {
+    if (!(await startSession())) {
+      render();
+      notice(t.reopen);
+      return;
+    }
     const info = await api('GET', '/api/info');
     $('version').textContent = 'v' + info.version;
     render();
