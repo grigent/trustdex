@@ -63,7 +63,7 @@ function editHook(home, agent, change) {
   fs.writeFileSync(file, JSON.stringify(settings, null, 2));
 }
 
-// init --agent all in a fresh home; on Windows only Claude Code is set up, and only with Git Bash.
+// init --agent all in a fresh home; on Windows the Claude Code hook needs Git Bash.
 function initAll(t, home) {
   if (windows && !findGitBash()) {
     t.skip('Git Bash is not installed, and init needs it on Windows');
@@ -87,12 +87,8 @@ test('a fresh home folder: every agent found is MISSING, with the command that f
     for (const item of entry.problems) assert.equal(typeof item.message, 'string');
   }
   assert.equal(byAgent.claude.fix, 'trustdex init --agent claude');
-  if (!windows) {
-    assert.equal(byAgent.codex.fix, 'trustdex init --agent codex');
-    assert.equal(byAgent.gemini.fix, 'trustdex init --agent gemini');
-  } else {
-    assert.equal(byAgent.codex.fix, null, 'init cannot set up Codex on Windows yet');
-  }
+  assert.equal(byAgent.codex.fix, 'trustdex init --agent codex');
+  assert.equal(byAgent.gemini.fix, 'trustdex init --agent gemini');
 
   const text = run(home, 'doctor');
   assert.equal(text.status, 1);
@@ -108,7 +104,6 @@ test('after init --agent all every agent is OK, and --test sees each hook allow 
   const { result, byAgent } = doctorJson(home);
   assert.equal(byAgent.claude.status, 'OK');
   assert.equal(byAgent.claude.fix, null);
-  if (windows) return; // Codex and Gemini CLI are not set up on Windows yet, and --test needs the hooks' own shell.
   assert.equal(result.status, 0);
   for (const agent of ['codex', 'gemini']) assert.equal(byAgent[agent].status, 'OK', JSON.stringify(byAgent[agent]));
 

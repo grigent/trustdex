@@ -7,6 +7,7 @@
 ## Unreleased
 
 - New `trustdex doctor` checks, without changing anything, whether TrustDex is really protecting each AI agent on this computer (Claude Code, Codex, Gemini CLI) and says so in plain words: OK, MISSING, BROKEN (its node or TrustDex copy is gone, the hook no longer covers the tools `init` sets, the hook was changed by hand, or on Windows Git Bash or `trustdex.cmd` is missing) or OUTDATED, with the exact fix command for each problem. `--test` runs each working hook once with a harmless action and once with a private-key read in a temporary folder and checks that it allows and stops them; `--json` prints the result. It exits 1 when something needs attention. Agents may run it; `trustdex init` stays blocked for them.
+- `trustdex init --agent gemini`, `--agent codex`, and `--agent all` now also work on Windows. Gemini CLI and Codex run hook commands in cmd.exe or PowerShell there, so the hook runs a small `.cmd` launcher in `~/.local/bin` that answers with the agent's own "deny" when TrustDex cannot start (in PowerShell an exit code alone would only be a warning). The user folder path must not contain spaces. On Windows the Codex hook also checks shell commands as PowerShell.
 
 ## 0.26.0 - 2026-12-19
 

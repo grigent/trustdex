@@ -23,6 +23,7 @@ import { spawnSync } from 'node:child_process';
 import { AGENTS, agentSettingsPath, detectAgents } from './init.mjs';
 
 const HOOK_MARKER = /trustdex\.mjs['"]?\s+(?:claude|gemini|codex)-hook/;
+const LAUNCHER_RE = /^[A-Za-z]:\\\S*[\\/]trustdex-(?:gemini|codex)-hook\.cmd$/i;
 const VERSION_RE = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/;
 const PLAIN_VERSION_RE = /^\d+\.\d+\.\d+$/;
 // The ending init writes, so a hook that cannot start still stops the action.
@@ -170,7 +171,8 @@ export function diagnoseAgent(agent, { home, platform = process.platform, gitBas
     result.problems.push(...problems);
     return result;
   };
-  const supported = !(windows && agent !== 'claude');
+  // On Windows, Gemini CLI and Codex run a .cmd launcher that init writes (see src/init.mjs).
+  const launcherHook = windows && agent !== 'claude';
 
   const read = readSettings(settingsPath);
   if (read.unreadable) return finish(fail(STATUS.BROKEN, problem('settings-unreadable', `TrustDex cannot read ${spec.name}'s settings file, so it cannot tell whether the hook is there.`)));
@@ -180,14 +182,11 @@ export function diagnoseAgent(agent, { home, platform = process.platform, gitBas
   if (Array.isArray(groups)) {
     for (const group of groups) {
       for (const hook of Array.isArray(group?.hooks) ? group.hooks : []) {
-        if (hook && HOOK_MARKER.test(String(hook.command || ''))) found.push({ group, hook });
+        if (hook && (HOOK_MARKER.test(String(hook.command || '')) || LAUNCHER_RE.test(String(hook.command || '')))) found.push({ group, hook });
       }
     }
   }
   if (!found.length) {
-    if (!supported) {
-      return finish(fail(STATUS.MISSING, problem('not-supported', `TrustDex cannot protect ${spec.name} on Windows yet, so nothing ${spec.name} does is checked.`)));
-    }
     return finish(fail(STATUS.MISSING, problem('no-hook', `TrustDex is not set up for ${spec.name}, so nothing ${spec.name} does is checked.`)));
   }
 
@@ -198,15 +197,35 @@ export function diagnoseAgent(agent, { home, platform = process.platform, gitBas
   if (!matcherCovers(agent, group.matcher)) {
     broken.push(problem('matcher-gap', `The TrustDex hook no longer covers all the tools init sets (for example reading files or running commands), so some actions are not checked.`));
   }
-  if (!FAIL_CLOSED_RE.test(String(hook.command))) {
+  let launcherText = null;
+  if (launcherHook) {
+    if (!LAUNCHER_RE.test(String(hook.command))) {
+      broken.push(problem('hook-changed', `The TrustDex hook command was changed and is no longer the launcher init writes, so TrustDex cannot check it.`));
+    } else {
+      try {
+        launcherText = fs.readFileSync(String(hook.command), 'utf8');
+      } catch {
+        broken.push(problem('launcher-missing', `The launcher the ${spec.name} hook runs is missing, so the hook cannot run.`));
+      }
+      if (launcherText !== null && !/if errorlevel 1 \(\r?\n[^\r\n]*\r?\n  echo \{[^\r\n]*"deny"[^\r\n]*\}\r?\n\)/.test(launcherText)) {
+        broken.push(problem('no-fail-closed', 'The launcher no longer denies the action when TrustDex itself cannot run.'));
+      }
+    }
+  } else if (!FAIL_CLOSED_RE.test(String(hook.command))) {
     broken.push(problem('no-fail-closed', 'The hook command no longer ends with the part that stops the action when TrustDex itself cannot run.'));
   }
-  const words = splitHookCommand(hook.command);
+  // The launcher's second line is the command it runs, in cmd.exe quoting.
+  const launched = launcherText ? (launcherText.split(/\r?\n/)[1] || '') : null;
+  const words = launcherHook
+    ? (launched ? [...launched.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => (m[1] ?? m[2]).replace(/%%/g, '%')) : null)
+    : splitHookCommand(hook.command);
   const expected = `${spec.command}`;
   let nodePath = null;
   let entry = null;
   let policyPath = null;
-  if (!words || words.length < 3 || words[2] !== expected || !/(?:^|[\\/])trustdex\.mjs$/.test(words[1])) {
+  if (launcherHook && launcherText === null) {
+    // Reported above.
+  } else if (!words || words.length < 3 || words[2] !== expected || !/(?:^|[\\/])trustdex\.mjs$/.test(words[1])) {
     broken.push(problem('hook-changed', `The TrustDex hook command was changed and is no longer in the form init writes, so TrustDex cannot check it.`));
   } else {
     [nodePath, entry] = words;
@@ -224,7 +243,6 @@ export function diagnoseAgent(agent, { home, platform = process.platform, gitBas
       broken.push(problem('cmd-launcher-missing', 'The trustdex.cmd launcher for PowerShell and cmd is missing.'));
     }
   }
-  if (!supported) broken.push(problem('not-supported', `TrustDex cannot yet make sure a failed check stops ${spec.name}'s actions on Windows.`));
   result.hook = { command: String(hook.command), shell: hook.shell ?? null, nodePath, entry };
   if (broken.length) return finish(fail(STATUS.BROKEN, ...broken));
 
@@ -238,7 +256,7 @@ export function diagnoseAgent(agent, { home, platform = process.platform, gitBas
   return finish(result);
 
   function finish(value) {
-    const fixable = value.status !== STATUS.OK && supported && !value.problems.some((item) => item.code === 'settings-unreadable');
+    const fixable = value.status !== STATUS.OK && !value.problems.some((item) => item.code === 'settings-unreadable');
     value.fix = fixable ? fixCommand(agent) : null;
     return value;
   }
@@ -296,7 +314,9 @@ export function selfTest(result, { shell, env = process.env, timeout = 60_000 } 
   try {
     const { harmless, risky } = samples(result.agent, sandbox, sandbox);
     const runEnv = { ...env, HOME: sandbox, USERPROFILE: sandbox };
-    const run = (input) => spawnSync(shell, ['-c', result.hook.command], {
+    // A Windows launcher hook (Gemini CLI, Codex) runs in cmd.exe, not Git Bash.
+    const launcher = LAUNCHER_RE.test(result.hook.command);
+    const run = (input) => spawnSync(launcher ? 'cmd.exe' : shell, launcher ? ['/d', '/s', '/c', result.hook.command] : ['-c', result.hook.command], {
       cwd: sandbox, env: runEnv, input: JSON.stringify(input), encoding: 'utf8', timeout, windowsHide: true
     });
     const allowed = hookAnswer(result.agent, run(harmless)) === 'allow';
@@ -315,7 +335,7 @@ export function runDoctor({ home, platform = process.platform, test = false, git
     for (const result of agents) {
       if (result.status !== STATUS.OK) continue;
       const shell = platform === 'win32' ? gitBash : '/bin/sh';
-      if (!shell) continue;
+      if (!shell && !LAUNCHER_RE.test(result.hook?.command || '')) continue;
       const outcome = selfTest(result, { shell, env });
       result.test = outcome;
       if (!outcome.allowed) {

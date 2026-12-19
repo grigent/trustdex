@@ -7,6 +7,7 @@
 ## 미출시
 
 - 새 명령 `trustdex doctor`가 아무것도 바꾸지 않고, 이 컴퓨터의 AI 에이전트(Claude Code, Codex, Gemini CLI)마다 TrustDex가 실제로 지키고 있는지 쉬운 말로 알려 줍니다. OK, MISSING, BROKEN(node나 TrustDex 복사본이 없어짐, 훅이 `init`이 정한 도구를 다 검사하지 않음, 훅을 손으로 바꿈, 윈도우에서 Git Bash나 `trustdex.cmd`가 없음), OUTDATED 중 하나와 문제마다 고치는 명령을 보여 줍니다. `--test`는 제대로 된 훅을 임시 폴더에서 무해한 행동과 개인 키 읽기로 한 번씩 실행해 통과시키고 막는지 확인하고, `--json`은 결과를 JSON으로 출력합니다. 손볼 것이 있으면 1로 끝납니다. 에이전트도 실행할 수 있고, `trustdex init`은 계속 막힙니다.
+- `trustdex init --agent gemini`, `--agent codex`, `--agent all`이 윈도우에서도 동작합니다. 그곳의 Gemini CLI와 Codex는 훅 명령을 cmd.exe나 PowerShell로 실행하므로, 훅이 `~/.local/bin`의 작은 `.cmd` 실행 파일을 거칩니다. 이 파일은 TrustDex가 시작하지 못하면 에이전트의 "거부" 답을 직접 보냅니다(PowerShell에서는 종료 코드만으로는 경고로 끝나기 때문입니다). 사용자 폴더 경로에 공백이 없어야 합니다. 윈도우에서는 Codex 훅이 셸 명령을 PowerShell 명령으로도 검사합니다.
 
 ## 0.26.0 - 2026-12-19
 
