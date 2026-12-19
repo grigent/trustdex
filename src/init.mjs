@@ -34,6 +34,13 @@ export const AGENTS = {
   gemini: { name: 'Gemini CLI', settings: ['.gemini', 'settings.json'], event: GEMINI_HOOK_EVENT, matcher: GEMINI_HOOK_MATCHER, command: 'gemini-hook', timeout: 60000 }
 };
 
+// The agents whose settings folder exists in the home folder, in a fixed order.
+// Claude Code is always included: init creates its settings when missing.
+export function detectAgents(home, { platform = process.platform, exists = fs.existsSync } = {}) {
+  const p = platform === 'win32' ? path.win32 : path.posix;
+  return Object.keys(AGENTS).filter((agent) => agent === 'claude' || exists(p.join(home, AGENTS[agent].settings[0])));
+}
+
 export function agentSettingsPath(agent, home, platform = process.platform) {
   const spec = AGENTS[agent];
   if (!spec) throw new Error(`Unknown agent "${agent}"; use claude, codex, or gemini.`);
