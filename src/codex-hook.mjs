@@ -14,6 +14,8 @@
 
 import nodePath from 'node:path';
 
+import { plainStopLine } from './messages.mjs';
+
 export const CODEX_HOOK_MATCHER = '^(?:Bash|apply_patch|mcp__.+)$';
 
 const CODEX_PROBLEMS = {
@@ -98,13 +100,14 @@ export function normalizeCodexInput(input, { platform = process.platform } = {})
   return base('Codex', {}, 'unknown-tool');
 }
 
-export function codexDenial(codex) {
+export function codexDenial(codex, lang) {
   const name = codex.tool === 'Bash' || codex.tool === 'apply_patch' ? codex.tool : /^mcp__/.test(codex.tool) ? 'an MCP tool' : 'an unrecognized tool';
   return {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
       permissionDecision: 'deny',
       permissionDecisionReason: [
+        plainStopLine({ kind: 'unchecked', next: 'update', lang }),
         `TrustDex stopped this Codex action (${name}) because it could not check it.`,
         CODEX_PROBLEMS[codex.problem],
         'Do not retry it in another form or work around this check. Tell the user; TrustDex may need an update for this Codex version.'

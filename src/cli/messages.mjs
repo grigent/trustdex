@@ -1,7 +1,7 @@
 // Terminal text for the commands a person runs by hand (allow-once, slack-approver
 // --setup-code), in English or Korean. TRUSTDEX_LANG=en|ko chooses; otherwise the
 // system locale does, and anything else is English. Hook output for agents stays
-// English.
+// English after its first, plain line (src/messages.mjs).
 
 import { SIGNAL_LABELS } from '../slack-approver.mjs';
 

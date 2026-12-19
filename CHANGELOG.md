@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- When the hook stops or pauses an AI agent's action (Claude Code, Grok Build, Gemini CLI, Codex), its message now starts with one plain sentence a non-developer understands: what was stopped and what to do. It is in Korean when `TRUSTDEX_LANG` starts with `ko` or the locale is Korean (`TRUSTDEX_LANG=en` forces English). The technical lines for the agent follow unchanged, and every decision stays the same; only the text changed.
+
 ## 0.27.0 - 2026-12-19
 
 - New `trustdex gui [--no-open]` opens a simple local screen in the browser so a person can use TrustDex without the terminal on macOS, Windows and Linux: protection status (`doctor`, with `--test`), setting up an agent after the same plan as `init` is shown and confirmed, actions waiting for approval (read-only; approve with `trustdex allow-once` in your own terminal or Slack), and `scan-repo` on a typed folder, in Korean or English. It is served by Node's built-in `http` module with no new dependency or remote asset, on 127.0.0.1 only with a random 32-byte key checked in constant time, exact Host and Origin checks, a strict CSP and `X-Frame-Options: DENY`, and stops after 30 minutes idle. It has no way to uninstall, approve or loosen anything, and the hook stops an agent's `trustdex gui` like `trustdex init`. See [docs/GUI.md](docs/GUI.md).

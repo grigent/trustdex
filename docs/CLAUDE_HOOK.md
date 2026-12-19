@@ -84,7 +84,9 @@ The approval is bound to the SHA-256 digest of that exact tool call: for Bash, t
 
 An agent cannot approve its own action: the hook stops any agent command that mentions `allow-once` (other than `trustdex allow-once --list`), also when it is wrapped in a terminal emulator, quoted, or written into a script, and `allow-once` itself refuses to run in a shell started by an AI agent (it checks `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CODEX_SANDBOX`, and `GEMINI_CLI`). Both are static checks that make self-approval hard, not impossible. The phone code is what an agent cannot produce, so set it up even if you do not use Slack. Code the agent runs still runs as you and could read the key file, so run agents with least privilege (and Claude Code's sandbox) as well.
 
-`allow-once` and `slack-approver --setup-code` print in Korean when `TRUSTDEX_LANG=ko` is set or the system locale is Korean (`TRUSTDEX_LANG=en` forces English). The hook's messages to the agent stay in English.
+`allow-once` and `slack-approver --setup-code` print in Korean when `TRUSTDEX_LANG=ko` is set or the system locale is Korean (`TRUSTDEX_LANG=en` forces English).
+
+When the hook stops or pauses an action, its message starts with one plain sentence for the person: what was stopped and what they can do. It is in Korean when `TRUSTDEX_LANG` starts with `ko`, or else when `LC_ALL`, `LC_MESSAGES`, `LANG` or the system locale is Korean; `TRUSTDEX_LANG=en` forces English. The lines after it (signal names, the code, the `allow-once` steps) stay in English for the agent. The sentence is fixed text and never includes the command, a path, file contents or a tool name.
 
 Package findings work differently, to keep everyday work smooth.
 - Covered findings: a release that is too recent, install scripts, a new package, a deprecated or yanked version, a first-time publisher, or a look-alike name.
