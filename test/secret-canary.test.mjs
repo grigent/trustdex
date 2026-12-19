@@ -655,6 +655,16 @@ test('network-facing, hook, approval, setup, codex review, and runtime commands 
     }
   }
   check(['claude-hook', '--state-dir', state], { input: `{"tool_name": "Bash", "tool_input": {"command": ${canary()}}}`, env: hookEnv });
+  // gemini-hook: Gemini CLI BeforeTool input with planted values.
+  for (const input of [
+    { hook_event_name: 'BeforeTool', tool_name: 'read_file', tool_input: { file_path: `~/.ssh/id_rsa${canary()}` } },
+    { hook_event_name: 'BeforeTool', tool_name: 'run_shell_command', tool_input: { command: `cat ~/.aws/credentials # ${canary()}`, dir_path: canary() } },
+    { hook_event_name: 'BeforeTool', tool_name: `mcp_${canary()}_write_file`, tool_input: { path: '~/.gemini/settings.json', content: canary() } },
+    { hook_event_name: 'BeforeTool', tool_name: canary(), tool_input: { [canary()]: canary() } },
+    { hook_event_name: 'AfterTool', tool_name: 'read_file', tool_input: { file_path: canary() } }
+  ]) {
+    check(['gemini-hook', '--state-dir', state], { input: JSON.stringify(input), env: hookEnv });
+  }
   check(['allow-once', '--list', '--state-dir', state], { env: hookEnv });
   check(['allow-once', 'ABCDEFGH', '--state-dir', state], { env: hookEnv });
 
