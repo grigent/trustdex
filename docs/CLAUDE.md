@@ -127,6 +127,14 @@ Automatic grants are classified by capability rather than echoing their values:
 | hooks, executable settings (such as a status line or credential helper), or settings that can suppress a hook guard | `BLOCK` |
 | environment, sandbox, plugin, or uninspected root settings | at least `ASK` |
 
+A file tool rule (`Read`, `Edit`, `Write`, `Glob`, `Grep`, or `NotebookEdit`) counts as
+broad when it has no path, or when its path names the whole of its anchor: the filesystem
+root (`//**`, `//`), the home folder (`~/**`, `~/`, `~`), the project root (`/**`, `/`), or
+the working directory (`**`, `./**`), also with `/` or `/*` after `**`. Claude Code reads
+these paths like gitignore patterns, so such a rule reaches every file the bare rule
+reaches from there, the agent's own settings and hooks included. Narrower paths, such as
+`src/**`, `~/projects/**`, or `**/*.md`, stay filesystem auto-approval.
+
 `ask` and `deny` rules are restrictive and do not add a risk signal by themselves.
 The report includes rule counts and capability categories, but not command patterns,
 paths, domains, hook bodies, helper commands, directory values, environment values,
