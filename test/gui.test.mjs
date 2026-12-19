@@ -198,7 +198,7 @@ test('gui apply checks again for a newer copy and a strict hook that appeared af
   const applied = await request('POST', '/api/setup/apply', { body: { planId: plan.json.planId, confirm: true } });
   assert.equal(applied.status, 409);
   assert.match(applied.json.error, /newer TrustDex \(999\.0\.0\)/);
-  assert.equal(fs.existsSync(settings), false, 'nothing was written');
+  assert.throws(() => fs.statSync(settings), { code: 'ENOENT' }, 'nothing was written');
   fs.rmSync(path.join(home, '.local', 'share', 'trustdex', '999.0.0'), { recursive: true });
 
   const loose = await request('POST', '/api/setup/plan', { body: { agent: 'claude' } });
@@ -209,7 +209,12 @@ test('gui apply checks again for a newer copy and a strict hook that appeared af
   const refused = await request('POST', '/api/setup/apply', { body: { planId: loose.json.planId, confirm: true } });
   assert.equal(refused.status, 409);
   assert.match(refused.json.error, /strict/);
-  assert.equal(fs.readFileSync(settings, 'utf8'), strict, 'the strict hook was left as it was');
+  const fd = fs.openSync(settings, 'r');
+  try {
+    assert.equal(fs.readFileSync(fd, 'utf8'), strict, 'the strict hook was left as it was');
+  } finally {
+    fs.closeSync(fd);
+  }
 });
 
 test('gui keeps at most 10 plans and drops the oldest', async (t) => {
