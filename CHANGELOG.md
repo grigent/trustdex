@@ -6,6 +6,10 @@
 
 ## Unreleased
 
+## 0.25.3 - 2026-12-19
+
+- 0.25.2 was not published to npm: its release workflow stopped at the SBOM attestation step on a transparency-log error. 0.25.3 includes its changes.
+
 - `claude-hook` now treats a project's `.gemini/settings.json` as agent settings (`guard-tamper`, BLOCK) and `.vscode/tasks.json` as a startup item (`persistence-change`, ASK). The AI-Hulud worm (reported 2026-12-10) and earlier Mini Shai-Hulud waves plant a `SessionStart` hook in `.claude/settings.json` and `.gemini/settings.json` and a VS Code task that runs when the folder opens, so the code runs again whenever the project is opened. The Claude file was already protected; before, an agent could write the other two without a finding. Reading them stays allowed.
 - `check-install` and `claude-hook` now block the hijacked PyPI release `zotero-mcp-server@0.18.1` (GHSA-997x-r2vh-w8r5), an MCP server whose release dropped malware on macOS and Windows when the server started. PyPI removed the release, so a pinned install was only ASK (`version-not-found`).
 - `claude-hook` now checks agent plugins and extensions. Installing or turning on a Claude Code plugin or Gemini CLI extension (`claude plugin install`, `claude plugin marketplace add`, `gemini extensions install`, `link`, `enable`, `update`) and writing under `~/.claude/plugins/` or `.gemini/extensions/` are `guard-tamper` (BLOCK), like `claude mcp add`: a plugin brings its own hooks and MCP servers that run in every session. Listing and reading them stays allowed. Writing a `*.code-workspace` file is now `persistence-change` (ASK), because its `tasks` section can run a task when the workspace opens, like `.vscode/tasks.json`.
