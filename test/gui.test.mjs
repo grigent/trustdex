@@ -5,12 +5,14 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 
 import { guardBashCommand, guardPaths } from '../src/agent-guard.mjs';
 import { createApprovalStore } from '../src/approvals.mjs';
 import { doctorJson, runDoctor } from '../src/doctor.mjs';
 import { browserCommand } from '../src/cli/gui.mjs';
 import { startGuiServer, tokenMatches } from '../src/gui/server.mjs';
+import { KIND_KO, PAGE_JS, PROBLEM_KO } from '../src/gui/page.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
@@ -257,4 +259,82 @@ test('agents cannot start trustdex gui', () => {
     assert.ok(signals(command).includes('guard-tamper'), command);
   }
   assert.deepEqual(signals('trustdex doctor --test'), []);
+});
+
+test('gui has plain Korean for every doctor problem code and scan-repo file kind', () => {
+  const doctorSource = fs.readFileSync(path.join(root, 'src', 'doctor.mjs'), 'utf8');
+  const codes = new Set([...doctorSource.matchAll(/problem\('([a-z0-9-]+)'/g)].map((m) => m[1]));
+  assert.ok(codes.size >= 10, 'found the doctor problem codes');
+  for (const code of codes) {
+    assert.ok(Object.hasOwn(PROBLEM_KO, code), `missing Korean text for ${code}`);
+    assert.match(PROBLEM_KO[code], /[\uAC00-\uD7A3]/, code);
+  }
+  const scanSource = fs.readFileSync(path.join(root, 'src', 'scan-repo.mjs'), 'utf8');
+  const kinds = new Set([
+    ...[...scanSource.matchAll(/\.(?:readJson|read|list)\([^,()]+,\s*'([a-z]+-[a-z-]+)'/g)].map((m) => m[1]),
+    ...[...scanSource.matchAll(/(?:finding|unreadable|taskFindings|hookFindings|mcpFindings)\(\w+,\s*(?:'[^']*',\s*)?'([a-z]+-[a-z-]+)'/g)].map((m) => m[1]),
+    ...[...scanSource.matchAll(/\['[^']+',\s*'[^']+',\s*'([a-z]+-[a-z-]+)'\]/g)].map((m) => m[1])
+  ]);
+  assert.ok(kinds.size >= 10, 'found the scan-repo kinds');
+  for (const kind of kinds) assert.ok(Object.hasOwn(KIND_KO, kind), `missing Korean text for ${kind}`);
+  // The tables reach the page script as data, not code.
+  assert.ok(PAGE_JS.includes(JSON.stringify(PROBLEM_KO)));
+  assert.doesNotMatch(PAGE_JS, /localStorage/);
+});
+
+// Runs the page script against a tiny stand-in for the browser.
+async function runPage({ languages, doctor, findings }) {
+  const nodes = new Map();
+  const make = (tag) => ({
+    tag, textContent: '', hidden: false, className: '', dataset: {}, children: [], value: '', placeholder: '', type: '', disabled: false,
+    listeners: {},
+    append(...items) { this.children.push(...items); },
+    replaceChildren(...items) { this.children = items; },
+    addEventListener(name, fn) { this.listeners[name] = fn; },
+    scrollIntoView() {}
+  });
+  const document = {
+    documentElement: {},
+    body: make('body'),
+    getElementById(id) { if (!nodes.has(id)) nodes.set(id, make('div')); return nodes.get(id); },
+    createElement: make,
+    querySelectorAll: () => []
+  };
+  const answers = { '/api/info': { version: '9.9.9', lang: 'en' }, '/api/doctor': doctor, '/api/pending': { pending: [] }, '/api/scan': findings };
+  const context = vm.createContext({
+    document, navigator: { languages, language: languages[0] }, location: { hash: '' }, history: { replaceState() {} },
+    sessionStorage: { getItem: () => 'token', setItem() {}, removeItem() {} },
+    fetch: async (route) => ({ ok: true, json: async () => answers[route] }),
+    Object, String, JSON, Promise, Error, Date
+  });
+  vm.runInContext(PAGE_JS, context);
+  for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  const text = (node) => typeof node === 'string' ? node : [node.textContent, ...node.children.map(text)].join(' ');
+  return { nodes, text, scan: async () => { await nodes.get('scan').listeners.click(); for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve)); } };
+}
+
+test('gui page follows the browser language and shows doctor problems in plain Korean', async () => {
+  const doctor = { agents: [{ agent: 'claude', name: 'Claude Code', status: 'MISSING', problems: [
+    { code: 'no-hook', message: 'TrustDex is not set up for Claude Code, so nothing Claude Code does is checked.' },
+    { code: 'some-new-code', message: 'An English sentence for a new problem.' }
+  ] }] };
+  const findings = { findings: [{ path: '.claude/settings.json', kind: 'claude-settings', action: 'block', summary: 'Claude Code hook runs a command' }] };
+  const ko = await runPage({ languages: ['ko-KR', 'en-US'], doctor, findings });
+  const koText = ko.text(ko.nodes.get('agents'));
+  assert.match(koText, /Claude Code에는 TrustDex가 설정돼 있지 않아요/);
+  assert.match(koText, /An English sentence for a new problem\./, 'unknown codes fall back to English');
+  assert.doesNotMatch(koText, /TrustDex is not set up/);
+  assert.match(ko.text(ko.nodes.get('lang')), /English/);
+  await ko.scan();
+  assert.match(ko.text(ko.nodes.get('findings')), /어떤 파일: Claude Code 설정 파일/);
+  assert.match(ko.text(ko.nodes.get('findings')), /Claude Code hook runs a command/);
+
+  const en = await runPage({ languages: ['en-GB'], doctor, findings });
+  const enText = en.text(en.nodes.get('agents'));
+  assert.match(enText, /TrustDex is not set up for Claude Code/);
+  assert.doesNotMatch(enText, /[\uAC00-\uD7A3]{3}/);
+  assert.match(en.text(en.nodes.get('lang')), /한국어/);
+  // The switch changes the language in place.
+  en.nodes.get('lang').listeners.click();
+  assert.match(en.text(en.nodes.get('agents')), /Claude Code에는 TrustDex가 설정돼 있지 않아요/);
 });
