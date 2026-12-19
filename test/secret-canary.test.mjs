@@ -546,7 +546,8 @@ function offlineFetch(dir, routes) {
   return {
     logFile,
     run: (args, options = {}) => spawnSync(process.execPath, ['--import', importUrl, cli, ...args], {
-      encoding: 'utf8', input: options.input ?? '', env: { ...process.env, ...options.env }
+      encoding: 'utf8', input: options.input ?? '', env: { ...process.env, ...options.env },
+      ...(options.timeout ? { timeout: options.timeout } : {})
     })
   };
 }
@@ -756,6 +757,10 @@ test('network-facing, hook, approval, setup, codex review, and runtime commands 
     fs.writeFileSync(doctorSettings, JSON.stringify(planted));
     check(['doctor'], { env: initEnv });
     check(['doctor', '--json', '--test'], { env: initEnv });
+    // gui prints only its address; it runs outside an agent shell until stopped.
+    const notAgent = { CLAUDECODE: '', CLAUDE_CODE_ENTRYPOINT: '', CODEX_SANDBOX: '', GEMINI_CLI: '' };
+    const gui = check(['gui', '--no-open'], { env: { ...initEnv, ...notAgent }, timeout: 3000 });
+    assert.match(gui.stdout, /http:\/\/127\.0\.0\.1:\d+\/#[0-9a-f]{64}/);
     fs.writeFileSync(path.join(initHome, '.claude', 'settings.json'), JSON.stringify(claudeSettings()));
     check(['init', '--yes'], { env: initEnv });
     check(['init', '--uninstall', '--dry-run'], { env: initEnv });
