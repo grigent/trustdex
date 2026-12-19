@@ -98,10 +98,8 @@ async function confirm(args, what) {
 // found on this computer, after one "yes".
 async function initAll(args, home, windows) {
   const found = detectAgents(home);
-  const skipped = windows ? found.filter((agent) => agent !== 'claude') : [];
-  const agents = found.filter((agent) => !skipped.includes(agent));
+  const agents = found;
   const names = (list) => list.map((agent) => AGENTS[agent].name).join(', ');
-  if (skipped.length) console.log(`Skipped on Windows (not supported yet): ${names(skipped)}.`);
   if (hasFlag(args, '--uninstall')) {
     const targets = agents
       .map((agent) => ({ agent, settingsPath: agentSettingsPath(agent, home), event: AGENTS[agent].event }))
