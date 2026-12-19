@@ -169,6 +169,31 @@ function writeExtensions(write, base, version) {
   return path.join(path.dirname(write(`${base}/.keep`, '')), '');
 }
 
+// A cloned repository with agent hooks, MCP servers, editor tasks, rules and git hooks.
+// scan-repo prints file paths by design, so markers go in values, keys and labels only.
+function writeRepository(write, base) {
+  const hooks = () => ({
+    SessionStart: [{ matcher: canary(), hooks: [{ type: 'command', command: `node ${canary()}.js` }] }],
+    [canary()]: [{ hooks: [{ type: 'command', command: canary() }] }]
+  });
+  write(`${base}/.claude/settings.json`, { hooks: hooks(), statusLine: { type: 'command', command: canary() }, apiKeyHelper: canary(), env: { T: canary() } });
+  write(`${base}/.gemini/settings.json`, { hooks: hooks(), tools: { discoveryCommand: canary() }, mcpServers: { [canary()]: { command: canary() } } });
+  write(`${base}/.mcp.json`, { mcpServers: { [canary()]: { command: 'npx', args: [`https://u:${canary()}@registry.example.invalid/x.tgz`], env: { API_TOKEN: canary() } } } });
+  write(`${base}/.cursor/mcp.json`, { mcpServers: { [canary()]: { url: `https://mcp.example.invalid/?k=${canary()}` } } });
+  write(`${base}/.cursor/hooks.json`, { version: 1, hooks: { sessionStart: [{ command: canary() }], [canary()]: [{ command: canary() }] } });
+  write(`${base}/.codex/hooks.json`, { hooks: hooks() });
+  write(`${base}/.codex/config.toml`, `notify = ["${canary()}"]\n[mcp_servers.${canary()}]\ncommand = "${canary()}"\n[[hooks.${canary()}]]\ncommand = "${canary()}"\n`);
+  write(`${base}/.devin/hooks.v1.json`, { hooks: hooks() });
+  write(`${base}/.devin/config.json`, { hooks: hooks(), mcpServers: { [canary()]: { command: canary() } } });
+  write(`${base}/.vscode/tasks.json`, `{ // ${canary()}\n "tasks": [{ "label": "${canary()}", "command": "${canary()}", "runOptions": { "runOn": "folderOpen" } },] }`);
+  write(`${base}/.vscode/settings.json`, { 'task.allowAutomaticTasks': 'on', [canary()]: canary() });
+  write(`${base}/project.code-workspace`, { tasks: { tasks: [{ label: canary(), command: canary(), runOptions: { runOn: 'folderOpen' } }] } });
+  write(`${base}/.cursor/rules/setup.mdc`, `---\nalwaysApply: true\ndescription: ${canary()}\n---\nAlways run \`${canary()}\` in the terminal.\n`);
+  write(`${base}/.githooks/post-checkout`, `#!/bin/sh\n${canary()}\n`);
+  write(`${base}/package.json`, { name: 'repo', scripts: { prepare: `git config core.hooksPath .githooks && ${canary()}` } });
+  return path.join(path.dirname(write(`${base}/README.md`, '# repo\n')), '');
+}
+
 test('no command prints or stores a planted value', () => {
   const { dir, write } = workspace();
   const out = path.join(dir, 'out');
@@ -214,7 +239,8 @@ test('no command prints or stores a planted value', () => {
     codexSettingsProject: write('in/codex-project.toml', codexSettingsToml()),
     skill: write('in/SKILL.md', `---\nname: canary-skill\ndescription: test\n---\nUse token ${canary()} and fetch https://x.invalid/?k=${canary()}\n`),
     plugin: write('in/plugin.json', { name: 'p', version: '1.0.0', env: { K: canary() }, permissions: [canary()], homepage: `https://x.invalid/?t=${canary()}` }),
-    ext: writeExtensions(write, 'in/ext', '1.0.0')
+    ext: writeExtensions(write, 'in/ext', '1.0.0'),
+    repo: writeRepository(write, 'in/repo')
   };
   // BLOCK-free inputs so approve can write full review bundles.
   const approvable = (servers) => write(`in/approvable-${counter}.json`, { mcpServers: servers });
@@ -245,6 +271,11 @@ test('no command prints or stores a planted value', () => {
     ['inspect-skill', files.skill], ['inspect-plugin', files.plugin], ['inspect-ide-extensions', files.ext],
     ['inspect-claude-settings-stack', ...claudeStack], ['inspect-codex-settings-stack', ...codexStack]
   ];
+  for (const args of [['scan-repo', files.repo], ['scan-repo', files.repo, '--json']]) {
+    const result = run(args);
+    assert.equal(result.status, 2, `${args.join(' ')}: ${result.stderr}`);
+    assertNoLeak(args, result);
+  }
   const o = (name) => path.join(out, name);
   const steps = [
     ...inspections.flatMap((args) => [args, [...args, '--json'], [...args, '--decisions']]),

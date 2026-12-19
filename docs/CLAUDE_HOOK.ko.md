@@ -212,6 +212,22 @@ trustdex inspect-claude-settings 저장소경로/.claude/settings.json
 
 이 검사는 `claude-hooks-disabled`를 BLOCK으로 보고합니다. 조직은 프로젝트 파일이 덮어쓸 수 없는 Claude Code 관리자 설정으로 훅을 배포할 수도 있습니다.
 
+## 저장소를 열기 전에 확인하기
+
+일부 웜(2026년 말의 AI-Hulud, Mini Shai-Hulud)은 저장소에 파일을 심어, 프로젝트를 AI 에이전트나 편집기로 여는 순간 코드가 실행되게 해서 퍼집니다. 막 받은 저장소를 열기 전에, 또는 CI에서 에이전트가 작업하기 전에 실행하세요.
+
+```bash
+trustdex scan-repo 저장소경로
+trustdex scan-repo 저장소경로 --json
+```
+
+저장소를 읽기만 합니다(오프라인, 아무것도 실행하지 않음, 심볼릭 링크는 따라가지 않고 보고만 함, 파일 크기와 개수에 상한이 있음). 찾은 것마다 한 줄로 파일, 하는 일, 등급을 보여 줍니다.
+
+- BLOCK: `.claude/settings.json`, `.claude/settings.local.json`, `.gemini/settings.json`, `.cursor/hooks.json`, `.codex/hooks.json`, `.codex/config.toml`(`[hooks]`, `notify`), `.devin/hooks.v1.json`, `.devin/config*.json`에서 명령을 실행하는 훅, Claude Code 상태 줄 명령이나 `disableAllHooks`, Gemini CLI `tools.discoveryCommand`, `.vscode/tasks.json`이나 `*.code-workspace` 파일의 `"runOn": "folderOpen"` VS Code 작업, npm 설치 스크립트가 `core.hooksPath`로 켜는 `.githooks/`의 git 훅.
+- ASK: MCP 서버(`.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`과 위 에이전트 설정), 다른 종류의 훅, Claude Code 인증 도우미·플러그인·MCP 자동 켜기 설정, 에이전트에게 명령을 실행하라고 하는 `alwaysApply: true` Cursor 규칙(과 `.cursorrules`), `core.hooksPath`를 설정하라는 안내가 있는 `.githooks/`, `task.allowAutomaticTasks: "on"`, 그리고 위 파일 중 읽을 수 없거나 심볼릭 링크이거나 너무 큰 파일.
+
+명령, 인자, URL, 서버 이름, 작업 이름은 비밀이나 악성 내용을 담을 수 있어서 절대 출력하지 않습니다. 파일 경로, 찾은 것의 종류, 잘 알려진 훅 이벤트 이름(`SessionStart` 등)만 보여 줍니다. 종료 코드는 찾은 것이 없으면 0, ASK면 1, BLOCK이면 2입니다. 찾았다는 것은 "프로젝트를 열기 전에 이 파일을 읽어 보라"는 뜻이지, 저장소가 악성이라는 뜻은 아닙니다.
+
 ## 한계
 
 이 검사는 도구 호출이 무엇을 하겠다고 적혀 있는지를 정적으로 보는 것입니다.
