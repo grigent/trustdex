@@ -195,7 +195,7 @@ npx trustdex@0.12.0 inspect-plugin ./path/to/plugin.json --pack strict
 
 ## 훅: 모든 도구 호출 검사
 
-TrustDex는 Codex가 도구를 실행하기 전에 [Claude Code 훅](CLAUDE_HOOK.ko.md)과 같은 검사를 합니다. macOS와 리눅스에서는 한 번에 설정합니다.
+TrustDex는 Codex가 도구를 실행하기 전에 [Claude Code 훅](CLAUDE_HOOK.ko.md)과 같은 검사를 합니다. macOS, 리눅스, 윈도우에서 한 번에 설정합니다.
 
 ```bash
 npx trustdex@<exact-version> init --agent codex
@@ -207,7 +207,7 @@ npx trustdex@<exact-version> init --agent codex
 - Codex는 훅의 "물어보기" 답을 지원하지 않으므로(도구가 그대로 실행됨) 위험한 호출은 거부합니다. 그래도 필요하면 사람이 자기 터미널에서 `trustdex allow-once <코드>`로 한 번 허용합니다.
 - 검사할 수 없는 호출은 거부하고, TrustDex가 아예 실행되지 못하면 훅이 종료 코드 2로 끝나 Codex가 막습니다.
 - 에이전트는 `~/.codex/hooks.json`, 프로젝트의 `.codex/hooks.json`, `/etc/codex/`를 고칠 수 없으므로 훅을 지울 수 없습니다.
-- 윈도우는 아직 지원하지 않습니다.
+- 윈도우에서는 Gemini CLI와 Codex가 훅 명령을 cmd.exe나 PowerShell로 실행하므로, 훅이 `~/.local/bin`의 작은 `.cmd` 실행 파일을 거칩니다. 이 파일은 TrustDex가 시작하지 못하면 "거부"로 답합니다. 사용자 폴더 경로에 공백이 없어야 합니다. 에이전트는 이 파일을 고치거나 지울 수 없습니다.
 
 ## CI에서 MCP 설정 게이트
 

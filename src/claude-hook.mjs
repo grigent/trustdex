@@ -111,7 +111,7 @@ const GROK_PROBLEMS = {
 // Bash, PowerShell, or cmd.exe, so both shell guards are applied there.
 export function normalizeHookInput(input, { platform = process.platform, agent = null } = {}) {
   // Codex input has Claude Code's shape, so only the codex-hook command reads it as Codex.
-  if (agent === 'codex' && input && typeof input === 'object' && typeof input.tool_name === 'string') return normalizeCodexInput(input);
+  if (agent === 'codex' && input && typeof input === 'object' && typeof input.tool_name === 'string') return normalizeCodexInput(input, { platform });
   if (isGeminiHookInput(input)) return normalizeGeminiInput(input, { platform });
   if (!input || typeof input !== 'object' || typeof input.tool_name === 'string' || typeof input.toolName !== 'string') {
     return input;
@@ -293,7 +293,7 @@ export function approvalSubject(toolName, toolInput, cwd = null) {
   return Object.fromEntries(fields.filter((field) => input[field] !== undefined).map((field) => [field, input[field]]));
 }
 
-const alsoPowerShell = (input) => Boolean(input.grok?.powershellToo || input.gemini?.powershellToo);
+const alsoPowerShell = (input) => Boolean(input.grok?.powershellToo || input.gemini?.powershellToo || input.codex?.powershellToo);
 
 export async function evaluateToolCall(input, options = {}) {
   const tool = input.tool_name;

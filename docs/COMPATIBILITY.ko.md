@@ -14,7 +14,7 @@
 | Windows (`windows-latest`) | 22 |
 | macOS (`macos-latest`) | 22 |
 
-지원하는 최소 버전은 Node.js 20입니다. `trustdex init`은 Claude Code 훅을 macOS, Linux, Windows에 설정합니다(Windows는 Git for Windows가 필요합니다). Gemini CLI와 Codex 훅(`--agent gemini`, `--agent codex`, `--agent all`)은 macOS와 Linux에만 설정합니다.
+지원하는 최소 버전은 Node.js 20입니다. `trustdex init`은 Claude Code 훅을 macOS, Linux, Windows에 설정합니다(Windows는 Git for Windows가 필요합니다). Gemini CLI와 Codex 훅(`--agent gemini`, `--agent codex`, `--agent all`)도 macOS, Linux, Windows에 설정합니다. Windows에서는 cmd.exe나 PowerShell에서 `.cmd` 실행 파일을 거쳐 돌며, 사용자 폴더 경로에 공백이 없어야 합니다.
 
 ## 입력
 
@@ -44,7 +44,7 @@
 
 - TrustDex는 이 저장소의 픽스처로 **설정 형식**을 테스트합니다. Claude Code, Claude Desktop, Codex, Devin CLI, Gemini CLI, VS Code, Cursor의 릴리스를 대상으로 실행하지 않으므로, 특정 런타임 버전을 인증하지 않습니다.
 - 각 어댑터는 해당 문서에 나열된 필드만 받습니다. 그 밖의 필드, 전송 방식, 문법은 닫힌 쪽으로 실패합니다(오류 또는 ASK/BLOCK 신호). 런타임이 설정을 추가하면, 어댑터 릴리스가 이를 다룰 때까지 TrustDex는 거부하거나 표시합니다.
-- Gemini CLI와 Codex 훅은 문서화된 훅 입력·출력 형태로 테스트하며 Gemini CLI나 Codex 릴리스로 테스트하지는 않습니다. Gemini CLI 훅은 `run_shell_command`, `read_file`, `read_many_files`, `write_file`, `replace`, `glob`, `grep_search`(옛 이름 `search_file_content` 포함), `list_directory`, 그리고 모든 MCP 도구를 검사합니다. Codex 훅은 셸 명령(`Bash`), `apply_patch`(패치가 추가·수정·삭제하거나 옮기는 모든 파일), 그리고 모든 MCP 도구를 검사합니다. 두 런타임 모두 훅의 "ask" 응답을 지원하지 않으므로 두 훅은 거부만 합니다. 위험한 호출은 거부되고, 사람이 `trustdex allow-once <code>`로 한 번 허용할 수 있습니다. 훅이 검사할 수 없는 호출도 거부됩니다. Codex는 새 훅을 `/hooks`에서 한 번 신뢰한 뒤에만 실행합니다. 이 단계는 Codex 안에서 일어나며 여기서 테스트하지 않습니다. 다루지 않는 것: Windows에서의 이 두 훅, Devin CLI 훅(`.devin/hooks.v1.json`), Cursor 훅(`~/.cursor/hooks.json`). TrustDex는 에이전트가 이 훅 파일들을 고치지 못하게 막기만 합니다.
+- Gemini CLI와 Codex 훅은 문서화된 훅 입력·출력 형태로 테스트하며 Gemini CLI나 Codex 릴리스로 테스트하지는 않습니다. Gemini CLI 훅은 `run_shell_command`, `read_file`, `read_many_files`, `write_file`, `replace`, `glob`, `grep_search`(옛 이름 `search_file_content` 포함), `list_directory`, 그리고 모든 MCP 도구를 검사합니다. Codex 훅은 셸 명령(`Bash`), `apply_patch`(패치가 추가·수정·삭제하거나 옮기는 모든 파일), 그리고 모든 MCP 도구를 검사합니다. 두 런타임 모두 훅의 "ask" 응답을 지원하지 않으므로 두 훅은 거부만 합니다. 위험한 호출은 거부되고, 사람이 `trustdex allow-once <code>`로 한 번 허용할 수 있습니다. 훅이 검사할 수 없는 호출도 거부됩니다. Codex는 새 훅을 `/hooks`에서 한 번 신뢰한 뒤에만 실행합니다. 이 단계는 Codex 안에서 일어나며 여기서 테스트하지 않습니다. 다루지 않는 것: Devin CLI 훅(`.devin/hooks.v1.json`), Cursor 훅(`~/.cursor/hooks.json`). TrustDex는 에이전트가 이 훅 파일들을 고치지 못하게 막기만 합니다.
 - 런타임 증거는 권한 있는 통합이 제공한 인벤토리에서 런타임 이름 `claude`와 `codex`를 받습니다. TrustDex는 실행 중인 에이전트를 직접 읽는 어댑터를 제공하지 않습니다. `inventory-claude-init`은 Claude Code의 문서화된 `--output-format stream-json`에서 사용자가 직접 캡처한 `system/init` 이벤트를 변환합니다. 문서화된 이벤트 형태로 테스트하며 Claude Code 릴리스로 테스트하지는 않습니다. `inventory-codex-mcp-status`는 문서화된 `codex app-server` 프로토콜에서 사용자가 직접 캡처한 `mcpServerStatus/list` 요청·응답을 변환합니다. 공개된 응답 스키마로 테스트하며 Codex 릴리스로 테스트하지는 않습니다. Gemini CLI와 Devin은 세션의 MCP 서버·도구를 기계 판독형으로 내보내는 방법을 문서화하지 않으므로 변환기가 없습니다.
 - 온라인 어댑터는 `api.github.com`, `registry.npmjs.org`, `pypi.org`, MCP Registry의 공개 응답 형식에 의존합니다. 실제 요청이 아니라 응답 형태를 본뜬 픽스처로 테스트합니다.
 

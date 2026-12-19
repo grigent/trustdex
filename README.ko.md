@@ -33,7 +33,7 @@ npx trustdex@0.25.1 init
 
 무엇을 바꿀지 보여 주고 `yes`를 입력해야 진행합니다. TrustDex를 `~/.local/share/trustdex/<버전>`에 복사해 두므로, 훅이 실행 중에 코드를 내려받지 않습니다. `~/.claude/settings.json`은 먼저 백업하고, 다른 설정과 훅은 그대로 둡니다. 끝나면 Claude Code 세션을 새로 여세요. `--dry-run`은 계획만 보여 주고, `--strict`는 위험한 행동을 묻지 않고 거부합니다. `trustdex init --uninstall`로 훅을 뺄 수 있고, 이때도 `yes`를 받습니다. 에이전트가 `init`을 직접 실행하는 것은 훅이 막습니다. macOS, Linux, 윈도우를 설정합니다. 윈도우의 Claude Code는 훅을 Git Bash로 실행하므로 Git for Windows가 있어야 합니다([훅 안내](docs/CLAUDE_HOOK.ko.md#윈도우) 참고).
 
-Gemini CLI나 Codex도 쓰시나요? `trustdex init --agent all`이 이 컴퓨터의 에이전트(Claude Code와, 설정 폴더가 있으면 Gemini CLI·Codex)를 찾아 `yes` 한 번으로 모두 같은 검사를 설정합니다. `--agent gemini`나 `--agent codex`는 하나만 설정합니다. Gemini CLI와 Codex는 훅에 "물어보기" 답이 없어서 위험한 행동을 거부하고, Codex는 새 훅을 `/hooks`로 한 번 신뢰해 달라고 합니다. Gemini CLI와 Codex는 지금은 macOS와 리눅스에서만 설정합니다. [Gemini CLI](docs/GEMINI.ko.md#훅-모든-도구-호출-검사)와 [Codex](docs/CODEX.ko.md#훅-모든-도구-호출-검사) 안내를 보세요.
+Gemini CLI나 Codex도 쓰시나요? `trustdex init --agent all`이 이 컴퓨터의 에이전트(Claude Code와, 설정 폴더가 있으면 Gemini CLI·Codex)를 찾아 `yes` 한 번으로 모두 같은 검사를 설정합니다. `--agent gemini`나 `--agent codex`는 하나만 설정합니다. Gemini CLI와 Codex는 훅에 "물어보기" 답이 없어서 위험한 행동을 거부하고, Codex는 새 훅을 `/hooks`로 한 번 신뢰해 달라고 합니다. 윈도우에서 Gemini CLI와 Codex를 설정하려면 사용자 폴더 경로에 공백이 없어야 합니다. [Gemini CLI](docs/GEMINI.ko.md#훅-모든-도구-호출-검사)와 [Codex](docs/CODEX.ko.md#훅-모든-도구-호출-검사) 안내를 보세요.
 
 Grok Build도 `~/.claude/settings.json`의 훅을 실행하므로, 같은 훅이 Grok Build 세션도 검사합니다([Grok Build](docs/CLAUDE_HOOK.ko.md#grok-build) 참고).
 

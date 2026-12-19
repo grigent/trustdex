@@ -6,6 +6,8 @@
 
 ## 미출시
 
+- `trustdex init --agent gemini`, `--agent codex`, `--agent all`이 윈도우에서도 동작합니다. 그곳의 Gemini CLI와 Codex는 훅 명령을 cmd.exe나 PowerShell로 실행하므로, 훅이 `~/.local/bin`의 작은 `.cmd` 실행 파일을 거칩니다. 이 파일은 TrustDex가 시작하지 못하면 에이전트의 "거부" 답을 직접 보냅니다(PowerShell에서는 종료 코드만으로는 경고로 끝나기 때문입니다). 사용자 폴더 경로에 공백이 없어야 합니다. 윈도우에서는 Codex 훅이 셸 명령을 PowerShell 명령으로도 검사합니다.
+
 ## 0.26.0 - 2026-12-19
 
 - 내장 권고 목록이 GitHub가 2026년 12월 16일과 18일에 악성으로 지정한 MCP 서버 릴리스 `@reachdog/mcp@0.1.1`(GHSA-26w2-f4rr-5w8m)과 `tencent-pcmgr-mcp@1.0.9`(GHSA-7x2r-9frc-mwc6)도 차단합니다. npm이 지웠기 때문에 버전을 고정한 설치는 지금까지 ASK(`version-not-found`)였습니다.
