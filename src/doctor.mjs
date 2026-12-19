@@ -23,7 +23,13 @@ import { spawnSync } from 'node:child_process';
 import { AGENTS, agentSettingsPath, detectAgents } from './init.mjs';
 
 const HOOK_MARKER = /trustdex\.mjs['"]?\s+(?:claude|gemini|codex)-hook/;
-const LAUNCHER_RE = /^[A-Za-z]:\\\S*[\\/]trustdex-(?:gemini|codex)-hook\.cmd$/i;
+// The launcher hook is the launcher's path alone, or, for a user folder with spaces or
+// other letters, cmd.exe /d /c "launcher" (see src/init.mjs).
+const LAUNCHER_RE = /^(?:([A-Za-z]:\\[\w.\\-]+\\cmd\.exe) \/d \/c "([A-Za-z]:\\[^"]*[\\/]trustdex-(?:gemini|codex)-hook\.cmd)"|([A-Za-z]:\\\S*[\\/]trustdex-(?:gemini|codex)-hook\.cmd))$/i;
+export function launcherOf(command) {
+  const m = LAUNCHER_RE.exec(String(command || ''));
+  return m ? { cmdExe: m[1] || null, file: m[2] || m[3] } : null;
+}
 const VERSION_RE = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/;
 const PLAIN_VERSION_RE = /^\d+\.\d+\.\d+$/;
 // The ending init writes, so a hook that cannot start still stops the action.
@@ -203,7 +209,7 @@ export function diagnoseAgent(agent, { home, platform = process.platform, gitBas
       broken.push(problem('hook-changed', `The TrustDex hook command was changed and is no longer the launcher init writes, so TrustDex cannot check it.`));
     } else {
       try {
-        launcherText = fs.readFileSync(String(hook.command), 'utf8');
+        launcherText = fs.readFileSync(launcherOf(hook.command).file, 'utf8');
       } catch {
         broken.push(problem('launcher-missing', `The launcher the ${spec.name} hook runs is missing, so the hook cannot run.`));
       }
@@ -217,7 +223,7 @@ export function diagnoseAgent(agent, { home, platform = process.platform, gitBas
   // The launcher's second line is the command it runs, in cmd.exe quoting.
   const launched = launcherText ? (launcherText.split(/\r?\n/)[1] || '') : null;
   const words = launcherHook
-    ? (launched ? [...launched.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => (m[1] ?? m[2]).replace(/%%/g, '%')) : null)
+    ? (launched ? [...launched.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => fromLauncher(m[1] ?? m[2], launcherOf(hook.command).file)) : null)
     : splitHookCommand(hook.command);
   const expected = `${spec.command}`;
   let nodePath = null;
@@ -309,15 +315,23 @@ export function hookAnswer(agent, run) {
 
 // Runs an OK hook twice, the way the agent would, in a throwaway folder that is
 // also its HOME, so the approval record of the stopped sample goes there.
+// A launcher writes paths under the user folder from %~dp0 (its own folder) when the
+// folder has letters cmd.exe may misread; read them back as full paths.
+function fromLauncher(word, file) {
+  if (word.startsWith('%~dp0')) return path.win32.resolve(path.win32.dirname(file), word.slice(5));
+  return word.replace(/%%/g, '%');
+}
+
 export function selfTest(result, { shell, env = process.env, timeout = 60_000 } = {}) {
   const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'trustdex-doctor-'));
   try {
     const { harmless, risky } = samples(result.agent, sandbox, sandbox);
     const runEnv = { ...env, HOME: sandbox, USERPROFILE: sandbox };
     // A Windows launcher hook (Gemini CLI, Codex) runs in cmd.exe, not Git Bash.
+    // Quoted and passed as is, the way Node runs a command with shell: true.
     const launcher = LAUNCHER_RE.test(result.hook.command);
-    const run = (input) => spawnSync(launcher ? 'cmd.exe' : shell, launcher ? ['/d', '/s', '/c', result.hook.command] : ['-c', result.hook.command], {
-      cwd: sandbox, env: runEnv, input: JSON.stringify(input), encoding: 'utf8', timeout, windowsHide: true
+    const run = (input) => spawnSync(launcher ? 'cmd.exe' : shell, launcher ? ['/d', '/s', '/c', `"${result.hook.command}"`] : ['-c', result.hook.command], {
+      cwd: sandbox, env: runEnv, input: JSON.stringify(input), encoding: 'utf8', timeout, windowsHide: true, windowsVerbatimArguments: launcher
     });
     const allowed = hookAnswer(result.agent, run(harmless)) === 'allow';
     const denied = hookAnswer(result.agent, run(risky)) === 'deny';

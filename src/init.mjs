@@ -46,13 +46,24 @@ export function agentSettingsPath(agent, home, platform = process.platform) {
   if (!spec) throw new Error(`Unknown agent "${agent}"; use claude, codex, or gemini.`);
   return (platform === 'win32' ? path.win32 : path.posix).join(home, ...spec.settings);
 }
-const LAUNCHER_MARKER = /[\\/]trustdex-(?:gemini|codex)-hook\.cmd$/i;
+const LAUNCHER_MARKER = /[\\/]trustdex-(?:gemini|codex)-hook\.cmd"?$/i;
 const isTrustdexHook = (hook) => HOOK_MARKER.test(String(hook.command || '')) || LAUNCHER_MARKER.test(String(hook.command || ''));
 const COPIED = ['bin', 'src', 'package.json', 'LICENSE'];
 
+// A Windows path the launcher command can be written as is, unquoted.
+const PLAIN_WINDOWS_PATH = /^[A-Za-z]:\\[\w.~\\-]+$/;
+// A Windows path that is safe inside double quotes in both cmd.exe and PowerShell:
+// no quotes, variables (% $), escapes (^ `), command separators or redirections.
+const QUOTABLE_WINDOWS_PATH = /^[A-Za-z]:\\[^"%$`'&^()!;,=<>|@\u0000-\u001f\u007f\/:*?]+$/;
+const ASCII = /^[\x20-\x7e]*$/;
+export function windowsCmdExe(comSpec) {
+  const value = String(comSpec || '');
+  return /^[A-Za-z]:\\[\w.\\-]+\\cmd\.exe$/i.test(value) ? value : null;
+}
+
 const quote = (value) => `'${String(value).replace(/'/g, `'\\''`)}'`;
 
-export function planInit({ home, sourceRoot, version, nodePath, onRisk = 'ask', platform = process.platform, gitBash = null, agent = 'claude' }) {
+export function planInit({ home, sourceRoot, version, nodePath, onRisk = 'ask', platform = process.platform, gitBash = null, agent = 'claude', comSpec = process.env.ComSpec || (process.env.SystemRoot ? `${process.env.SystemRoot}\\System32\\cmd.exe` : 'C:\\Windows\\System32\\cmd.exe') }) {
   const spec = AGENTS[agent];
   if (!spec) throw new Error(`Unknown agent "${agent}"; use claude, codex, or gemini.`);
   if (!['ask', 'deny'].includes(onRisk)) throw new Error('onRisk must be "ask" or "deny".');
@@ -73,11 +84,25 @@ export function planInit({ home, sourceRoot, version, nodePath, onRisk = 'ask', 
   // (node or the copy missing), prints the agent's own "deny" answer and exits 0.
   // An exit code alone is not enough: PowerShell reports a failed .cmd as exit 1,
   // which both agents treat as a warning and let the action run. The launcher's
-  // path is the whole command, unquoted, so it runs the same in cmd.exe and PowerShell;
-  // a path with spaces or shell characters is refused instead.
+  // path is the whole command, unquoted, so it runs the same in cmd.exe and PowerShell.
+  // A user folder with spaces or non-English letters (C:\\Users\\Jo Lee) runs the
+  // launcher through cmd.exe by its full path instead: cmd.exe /d /c "launcher" reads
+  // the same in both shells. Paths with characters either shell treats specially are
+  // refused, and inside the launcher the folders under the user folder are written
+  // relative to the launcher itself (%~dp0), because cmd.exe reads a .cmd file in the
+  // console's code page, not UTF-8.
   const launcher = windows && agent !== 'claude' ? p.join(home, '.local', 'bin', `trustdex-${agent}-hook.cmd`) : null;
-  if (launcher && !/^[A-Za-z]:\\[\w.~\\-]+$/.test(launcher)) {
-    throw new Error(`Setting up the ${spec.name} hook on Windows needs a user folder path without spaces or special characters (${launcher}). Nothing was changed.`);
+  const plainLauncher = launcher && PLAIN_WINDOWS_PATH.test(launcher);
+  if (launcher && !plainLauncher && !QUOTABLE_WINDOWS_PATH.test(launcher)) {
+    throw new Error(`Setting up the ${spec.name} hook on Windows cannot use this user folder path, because it has characters that cmd.exe or PowerShell treat specially (${launcher}). Nothing was changed.`);
+  }
+  const cmdExe = launcher && !plainLauncher ? windowsCmdExe(comSpec) : null;
+  if (launcher && !plainLauncher && !cmdExe) {
+    throw new Error(`Setting up the ${spec.name} hook on Windows with this user folder path needs cmd.exe at a plain path (found ${comSpec || 'none'}). Nothing was changed.`);
+  }
+  const relativeInLauncher = launcher && !ASCII.test(home);
+  if (relativeInLauncher && !ASCII.test(nodePath)) {
+    throw new Error(`Setting up the ${spec.name} hook on Windows needs node at a path with only English letters (${nodePath}), because cmd.exe cannot read other letters from the launcher. Nothing was changed.`);
   }
   // Git Bash accepts C:/x paths; backslashes would need escaping.
   const forShell = (value) => (windows ? String(value).replace(/\\/g, '/') : String(value));
@@ -90,10 +115,17 @@ export function planInit({ home, sourceRoot, version, nodePath, onRisk = 'ask', 
     ...(agent === 'claude' ? ['--on-risk', onRisk] : [])
   ].join(' ') + " || { echo 'TrustDex could not run, so this action was stopped.' >&2; exit 2; }";
   const cmdQuote = (value) => `"${String(value).replace(/%/g, '%%')}"`;
+  // Inside the launcher, a path under the launcher's own folder tree is written from
+  // %~dp0 (the launcher's folder, with a trailing backslash) when the user folder has
+  // letters cmd.exe may misread; the hook resolves the ".." parts.
+  const binDir = launcher ? p.dirname(launcher) : null;
+  const inLauncher = (value) => (relativeInLauncher
+    ? `"%~dp0${p.relative(binDir, value)}"`
+    : cmdQuote(value));
   const launcherText = launcher ? [
     '@echo off',
-    [cmdQuote(nodePath), cmdQuote(entry), spec.command, '--install-policy', cmdQuote(policyPath),
-      '--protect', cmdQuote(wrapper), '--protect', cmdQuote(wrapperCmd), '--protect', cmdQuote(launcher)].join(' '),
+    [cmdQuote(nodePath), inLauncher(entry), spec.command, '--install-policy', inLauncher(policyPath),
+      '--protect', inLauncher(wrapper), '--protect', inLauncher(wrapperCmd), '--protect', inLauncher(launcher)].join(' '),
     'if errorlevel 1 (',
     '  echo TrustDex could not run, so this action was stopped. 1>&2',
     `  echo ${agent === 'gemini'
@@ -107,7 +139,7 @@ export function planInit({ home, sourceRoot, version, nodePath, onRisk = 'ask', 
     launcher, launcherText,
     agent, agentName: spec.name, event: spec.event, matcher: spec.matcher, timeout: spec.timeout,
     home, sourceRoot, version, nodePath, onRisk: agent === 'claude' ? onRisk : 'deny', platform, installDir, wrapper, wrapperCmd, policyPath, settingsPath, entry,
-    hookCommand: launcher ?? hookCommand,
+    hookCommand: launcher ? (plainLauncher ? launcher : `${cmdExe} /d /c "${launcher}"`) : hookCommand,
     gitBash: windows && agent === 'claude' ? gitBash : null,
     hookShell: windows && agent === 'claude' ? 'bash' : null
   };
@@ -147,6 +179,34 @@ function readSettings(settingsPath) {
   return { settings, existed: true };
 }
 
+// On Windows a folder that was just written can be held open for a moment (for
+// example by a virus scanner), so renaming it fails with EPERM, EACCES or EBUSY.
+// Try again for a few seconds, as npm does, before giving up.
+function renameWithRetry(from, to, { tries = 12 } = {}) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      fs.renameSync(from, to);
+      return;
+    } catch (error) {
+      if (!['EPERM', 'EACCES', 'EBUSY'].includes(error.code) || attempt >= tries) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.min(100 * attempt, 1000));
+    }
+  }
+}
+
+// fs.cpSync is not used: on Windows some Node versions silently skip folders whose
+// path has non-English letters (a Korean user folder), leaving a copy without code.
+function copyTree(from, to) {
+  const stat = fs.lstatSync(from);
+  if (stat.isSymbolicLink()) return;
+  if (stat.isDirectory()) {
+    fs.mkdirSync(to, { recursive: true });
+    for (const name of fs.readdirSync(from)) copyTree(path.join(from, name), path.join(to, name));
+  } else if (stat.isFile()) {
+    fs.copyFileSync(from, to);
+  }
+}
+
 function writeAtomic(file, text, mode) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const temporary = `${file}.${process.pid}.tmp`;
@@ -181,10 +241,16 @@ export function applyInit(plan, { now = Date.now() } = {}) {
     fs.mkdirSync(staging, { recursive: true });
     for (const item of COPIED) {
       const from = path.join(plan.sourceRoot, item);
-      if (fs.existsSync(from)) fs.cpSync(from, path.join(staging, item), { recursive: true });
+      if (fs.existsSync(from)) copyTree(from, path.join(staging, item));
+    }
+    if (!fs.existsSync(path.join(staging, 'bin', 'trustdex.mjs'))) {
+      fs.rmSync(staging, { recursive: true, force: true });
+      throw new Error(`Copying TrustDex to ${plan.installDir} did not work. Nothing was changed.`);
     }
     fs.mkdirSync(path.dirname(plan.installDir), { recursive: true });
-    fs.renameSync(staging, plan.installDir);
+    // A copy left incomplete by an earlier version of init (no entry file) is replaced.
+    if (fs.existsSync(plan.installDir)) fs.rmSync(plan.installDir, { recursive: true, force: true });
+    renameWithRetry(staging, plan.installDir);
   }
 
   // 2. The wrapper (and on Windows a .cmd one; % is doubled so cmd keeps it literal).
