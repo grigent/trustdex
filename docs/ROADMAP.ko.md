@@ -97,8 +97,7 @@ TrustDex는 초기 단계입니다. 이 로드맵은 방향을 공유하며 릴�
 - TrustDex 0.24.1은 터미널 승인에도 인증번호를 묻고, 모든 MCP 도구를 검사하며, 파이프·다운로드한 코드를 읽고, 보호 폴더로의 복사를 검사합니다.
 - TrustDex 0.25.0은 슬랙 승인기가 검증된 TrustDex 업데이트를 제안하고, 폰 인증번호나 Face ID로 승인하면 설치합니다. 새 버전마다 터미널에서 `trustdex init`을 칠 필요가 없습니다.
 - TrustDex 0.25.1은 git 커밋·태그 메시지를 파일 경로로 읽지 않습니다. 메시지에 "~"나 " / "가 있는 평범한 커밋이 더 이상 막히지 않습니다.
-- 미출시: `trustdex init --agent gemini`가 Claude Code 훅과 같은 검사를 하는 Gemini CLI `BeforeTool` 훅을 추가해, Gemini CLI 세션도 보호합니다.
-- 미출시: `trustdex init --agent codex`가 같은 검사를 하는 Codex `PreToolUse` 훅을 추가합니다. Devin CLI와 Cursor는 아직 지원하지 않습니다. Devin CLI는 훅 도구 이름만 문서화하고 입력과 거부 출력 형식은 문서화하지 않았고, Cursor 훅 문서는 확인하지 못했습니다.
+- TrustDex 0.26.0은 Gemini CLI와 Codex 세션도 보호합니다. `trustdex init --agent gemini`, `--agent codex`, `--agent all`(찾은 에이전트 전부, yes 한 번)이 Claude Code 훅과 같은 검사를 하는 훅을 추가합니다. 에이전트가 SSH 로그인 파일이나 프로그램을 실행하는 git 설정을 바꾸기 전에 묻고, 에이전트 플러그인 설치와 12월 악성 릴리스를 더 막고, 모든 파일을 허용하는 규칙을 넓은 허용으로 판정합니다. Devin CLI와 Cursor는 아직 지원하지 않습니다. Devin CLI는 훅 도구 이름만 문서화하고 입력과 거부 출력 형식은 문서화하지 않았고, Cursor 훅 문서는 확인하지 못했습니다.
 
 ## 현재: 경계 강화
 
