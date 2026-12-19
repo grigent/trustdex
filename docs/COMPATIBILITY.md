@@ -14,7 +14,7 @@ This page lists what TrustDex is tested against. Every row is backed by a test f
 | Windows (`windows-latest`) | 22 |
 | macOS (`macos-latest`) | 22 |
 
-Node.js 20 is the minimum supported version. `trustdex init` sets up the Claude Code hook on macOS, Linux, and Windows (Windows needs Git for Windows). It sets up the Gemini CLI and Codex hooks (`--agent gemini`, `--agent codex`, `--agent all`) on macOS, Linux, and Windows; on Windows they run a `.cmd` launcher in cmd.exe or PowerShell and need a user folder path without spaces.
+Node.js 20 is the minimum supported version. `trustdex init` sets up the Claude Code hook on macOS, Linux, and Windows (Windows needs Git for Windows). It sets up the Gemini CLI and Codex hooks (`--agent gemini`, `--agent codex`, `--agent all`) on macOS, Linux, and Windows; on Windows they run a `.cmd` launcher in cmd.exe or PowerShell and work in user folders with spaces or non-English letters (not with `%`, `$`, `&`, quotes or brackets in the name).
 
 ## Inputs
 

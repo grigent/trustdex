@@ -14,7 +14,7 @@
 | Windows (`windows-latest`) | 22 |
 | macOS (`macos-latest`) | 22 |
 
-지원하는 최소 버전은 Node.js 20입니다. `trustdex init`은 Claude Code 훅을 macOS, Linux, Windows에 설정합니다(Windows는 Git for Windows가 필요합니다). Gemini CLI와 Codex 훅(`--agent gemini`, `--agent codex`, `--agent all`)도 macOS, Linux, Windows에 설정합니다. Windows에서는 cmd.exe나 PowerShell에서 `.cmd` 실행 파일을 거쳐 돌며, 사용자 폴더 경로에 공백이 없어야 합니다.
+지원하는 최소 버전은 Node.js 20입니다. `trustdex init`은 Claude Code 훅을 macOS, Linux, Windows에 설정합니다(Windows는 Git for Windows가 필요합니다). Gemini CLI와 Codex 훅(`--agent gemini`, `--agent codex`, `--agent all`)도 macOS, Linux, Windows에 설정합니다. Windows에서는 cmd.exe나 PowerShell에서 `.cmd` 실행 파일을 거쳐 돌며, 띄어쓰기나 한글이 들어간 사용자 폴더도 됩니다(이름에 `%`, `$`, `&`, 따옴표, 괄호가 있으면 안 됩니다).
 
 ## 입력
 
