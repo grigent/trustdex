@@ -35,6 +35,10 @@ npx trustdex@0.25.1 init
 
 Gemini CLI나 Codex도 쓰시나요? `trustdex init --agent all`이 이 컴퓨터의 에이전트(Claude Code와, 설정 폴더가 있으면 Gemini CLI·Codex)를 찾아 `yes` 한 번으로 모두 같은 검사를 설정합니다. `--agent gemini`나 `--agent codex`는 하나만 설정합니다. Gemini CLI와 Codex는 훅에 "물어보기" 답이 없어서 위험한 행동을 거부하고, Codex는 새 훅을 `/hooks`로 한 번 신뢰해 달라고 합니다. Gemini CLI와 Codex는 지금은 macOS와 리눅스에서만 설정합니다. [Gemini CLI](docs/GEMINI.ko.md#훅-모든-도구-호출-검사)와 [Codex](docs/CODEX.ko.md#훅-모든-도구-호출-검사) 안내를 보세요.
 
+### 제대로 지키는지 확인: `trustdex doctor`
+
+`trustdex doctor`는 이 컴퓨터의 에이전트(Claude Code, Codex, Gemini CLI)마다 TrustDex가 실제로 지키고 있는지 알려 줍니다. **OK**, **MISSING**(설정 안 됨), **BROKEN**(설정은 됐지만 훅이 쓰는 node나 TrustDex 복사본이 없어졌거나, `init`이 정한 도구를 더 이상 다 검사하지 않거나, 윈도우에서 Git Bash나 `trustdex.cmd`가 없음), **OUTDATED**(설치된 것 중 가장 새 버전보다 오래된 복사본을 실행) 중 하나입니다. 문제마다 고치는 명령(예: `trustdex init --agent codex`)을 함께 보여 줍니다. `trustdex doctor --test`는 제대로 된 훅을 임시 폴더에서 한 번은 무해한 행동으로, 한 번은 개인 키 읽기로 실제 실행해, 앞의 것은 통과시키고 뒤의 것은 막는지 확인합니다. 진짜 키는 읽지 않습니다. doctor는 어떤 파일도 바꾸지 않으므로 에이전트가 실행해도 됩니다. 손볼 것이 있으면 1로 끝나고, `--json`은 스크립트용 결과를 출력합니다.
+
 Grok Build도 `~/.claude/settings.json`의 훅을 실행하므로, 같은 훅이 Grok Build 세션도 검사합니다([Grok Build](docs/CLAUDE_HOOK.ko.md#grok-build) 참고).
 
 에이전트가 받는 멈춤 안내는 이렇게 생겼습니다.

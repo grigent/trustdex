@@ -6,6 +6,8 @@
 
 ## 미출시
 
+- 새 명령 `trustdex doctor`가 아무것도 바꾸지 않고, 이 컴퓨터의 AI 에이전트(Claude Code, Codex, Gemini CLI)마다 TrustDex가 실제로 지키고 있는지 쉬운 말로 알려 줍니다. OK, MISSING, BROKEN(node나 TrustDex 복사본이 없어짐, 훅이 `init`이 정한 도구를 다 검사하지 않음, 훅을 손으로 바꿈, 윈도우에서 Git Bash나 `trustdex.cmd`가 없음), OUTDATED 중 하나와 문제마다 고치는 명령을 보여 줍니다. `--test`는 제대로 된 훅을 임시 폴더에서 무해한 행동과 개인 키 읽기로 한 번씩 실행해 통과시키고 막는지 확인하고, `--json`은 결과를 JSON으로 출력합니다. 손볼 것이 있으면 1로 끝납니다. 에이전트도 실행할 수 있고, `trustdex init`은 계속 막힙니다.
+
 ## 0.26.0 - 2026-12-19
 
 - 내장 권고 목록이 GitHub가 2026년 12월 16일과 18일에 악성으로 지정한 MCP 서버 릴리스 `@reachdog/mcp@0.1.1`(GHSA-26w2-f4rr-5w8m)과 `tencent-pcmgr-mcp@1.0.9`(GHSA-7x2r-9frc-mwc6)도 차단합니다. npm이 지웠기 때문에 버전을 고정한 설치는 지금까지 ASK(`version-not-found`)였습니다.

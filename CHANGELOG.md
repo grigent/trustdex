@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- New `trustdex doctor` checks, without changing anything, whether TrustDex is really protecting each AI agent on this computer (Claude Code, Codex, Gemini CLI) and says so in plain words: OK, MISSING, BROKEN (its node or TrustDex copy is gone, the hook no longer covers the tools `init` sets, the hook was changed by hand, or on Windows Git Bash or `trustdex.cmd` is missing) or OUTDATED, with the exact fix command for each problem. `--test` runs each working hook once with a harmless action and once with a private-key read in a temporary folder and checks that it allows and stops them; `--json` prints the result. It exits 1 when something needs attention. Agents may run it; `trustdex init` stays blocked for them.
+
 ## 0.26.0 - 2026-12-19
 
 - The bundled advisories now also block the MCP server releases `@reachdog/mcp@0.1.1` (GHSA-26w2-f4rr-5w8m) and `tencent-pcmgr-mcp@1.0.9` (GHSA-7x2r-9frc-mwc6), which GitHub marked as malware on December 16 and 18, 2026. npm removed them, so a pinned install was only ASK (`version-not-found`).
