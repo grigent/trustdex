@@ -44,9 +44,17 @@ function snapshot(dir) {
   for (const entry of fs.readdirSync(dir, { recursive: true })) {
     const file = path.join(dir, entry);
     const stat = fs.lstatSync(file);
-    files[entry] = stat.isFile()
-      ? `${stat.mtimeMs}:${crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')}`
-      : `${stat.isDirectory() ? 'dir' : 'other'}:${stat.mtimeMs}`;
+    if (!stat.isFile()) {
+      files[entry] = `${stat.isDirectory() ? 'dir' : 'other'}:${stat.mtimeMs}`;
+      continue;
+    }
+    // Read through one descriptor, so the time and the content come from the same file.
+    const fd = fs.openSync(file, 'r');
+    try {
+      files[entry] = `${fs.fstatSync(fd).mtimeMs}:${crypto.createHash('sha256').update(fs.readFileSync(fd)).digest('hex')}`;
+    } finally {
+      fs.closeSync(fd);
+    }
   }
   return files;
 }
