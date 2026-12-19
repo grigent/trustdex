@@ -6,6 +6,9 @@
 
 ## Unreleased
 
+- The hook now also protects the node program it starts (and its real path when it is a link), so an agent cannot change what runs the checks. Run `trustdex init` again to add this to an existing setup.
+- On Windows, the Gemini CLI and Codex launcher now treats any non-zero exit of TrustDex, including a crash code, as a reason to deny; only the cmd.exe in the Windows system folder is used for user folders with spaces, and curly quotes in a folder name are refused.
+
 ## 0.27.1 - 2026-12-19
 
 - `trustdex gui` has a **Protect all agents** button: it shows the setup plan for every detected agent that is not protected, asks for one confirmation, sets each one up with its own one-time plan and shows a result line per agent (one that fails is reported and the rest go on). The server and its checks are unchanged. See [docs/GUI.md](docs/GUI.md).
