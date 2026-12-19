@@ -269,6 +269,40 @@ test('agent plugins and extensions, which bring their own hooks, are checked', (
   assert.deepEqual(bash('cat app.code-workspace'), []);
 });
 
+test('SSH login files and git settings that make git run programs are startup items', () => {
+  const bash = (command) => guardBashCommand(command, PATHS, { cwd: '/Users/tester/project', home: HOME }).map((item) => item.signals[0]);
+  const file = (tool, filePath) => guardFileTool(tool, { file_path: filePath }, PATHS, { cwd: '/Users/tester/project', home: HOME }).map((item) => item.signals[0]);
+  for (const target of ['/Users/tester/.ssh/authorized_keys', '/Users/tester/.ssh/rc', '/Users/tester/.ssh/config', '/Users/tester/.gitconfig',
+    '/Users/tester/.config/git/config', '.git/config', '/Users/tester/project/.git/config']) {
+    assert.deepEqual(file('Write', target), ['persistence-change'], target);
+    assert.deepEqual(file('Read', target), [], target);
+  }
+  for (const command of [
+    'echo key >> ~/.ssh/authorized_keys',
+    'git config --global init.templateDir ~/.templates',
+    'git config --global core.fsmonitor "sh x"',
+    'git config core.sshCommand "ssh -o ProxyCommand=x"',
+    'git config --global alias.st "!sh x"',
+    'git config --global credential.helper "!sh x"',
+    'git config filter.x.smudge "sh x"',
+    'git config --global gpg.program ./x'
+  ]) {
+    assert.ok(bash(command).includes('persistence-change'), command);
+  }
+  for (const command of [
+    'git config --global user.name Example',
+    'git config --get core.fsmonitor',
+    'git config --global credential.helper osxkeychain',
+    'git config --global alias.st status',
+    'git config --global pull.rebase true',
+    'cat ~/.ssh/config',
+    'ssh -F ~/.ssh/config host uptime',
+    'git status'
+  ]) {
+    assert.deepEqual(bash(command), [], command);
+  }
+});
+
 test('credential stores cannot be read or copied, but their existence can be checked', () => {
   for (const command of [
     'cat ~/.ssh/id_ed25519',

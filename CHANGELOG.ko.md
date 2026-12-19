@@ -6,6 +6,7 @@
 
 ## 미출시
 
+- `claude-hook`(그리고 Gemini CLI·Codex 훅)이 에이전트가 SSH 로그인 파일(`~/.ssh/authorized_keys`, `~/.ssh/rc`, `~/.ssh/config`), 전역·저장소 git 설정 파일, git이 프로그램을 실행하게 하는 설정(`init.templateDir`, `core.fsmonitor`, `core.sshCommand`, `core.gitProxy`, 필터, `gpg.program`, `!`로 시작하는 별칭과 인증 도우미)을 바꾸기 전에 묻습니다(`persistence-change`, ASK). AI 도구를 노리는 웜이 나중에 다시 실행되거나 새 프로젝트로 퍼지려고 쓰는 방법입니다. 읽기, `ssh -F`, 평범한 git 설정은 계속 허용합니다.
 - `inspect-claude-settings`가 경로가 파일 시스템 전체, 홈 폴더, 프로젝트 루트 또는 작업 디렉터리 전체를 덮는 파일 도구 허용 규칙(`Edit(//**)`, `Write(~/**)`, `Edit(/**)`, `Read(**)` 등)을 경로 없는 `Edit`, `Write`, `Read` 규칙과 같이 광범위한 권한(`claude-broad-auto-approve`, BLOCK)으로 판정합니다. 이전에는 ASK로만 판정했습니다. `Edit(src/**)`처럼 더 좁은 경로는 그대로입니다.
 - 모든 검증 명령(`verify-runtime-inventory`, `snapshot-runtime-tools`, `verify`, `recheck` 계열)의 `--public`이 이제 `key-id`와 키셋처럼 정규 Ed25519 `PUBLIC KEY` PEM 블록 하나만 받습니다. 예전에는 개인 키 PEM을 넣어도 공개 키를 뽑아 써서 `VERIFIED`가 나올 수 있었지만, 이제 `<파일> is not a PEM public key.` 오류와 종료 코드 2로 실패합니다. 검증하는 쪽에 개인 키를 복사할 일이 없어집니다.
 - `trustdex init --agent all`이 컴퓨터의 AI 에이전트(Claude Code와, 설정 폴더가 있으면 Codex·Gemini CLI)를 찾아 "yes" 한 번으로 모두 TrustDex 훅을 설정합니다. `--uninstall`도 같은 방식으로 모두 뺍니다.
