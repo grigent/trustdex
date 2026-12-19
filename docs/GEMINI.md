@@ -78,7 +78,7 @@ It shows the plan, asks for "yes", and adds one `BeforeTool` hook to `~/.gemini/
 - The hook checks `run_shell_command`, `read_file`, `read_many_files`, `write_file`, `replace`, `glob`, `grep_search` (and its old name `search_file_content`), `list_directory`, and every MCP tool. Tools that touch no files, such as web search and to-do lists, are not sent to it.
 - Gemini CLI has no "ask" answer before a tool runs, so a risky call is denied. If the person still wants it, they allow it once with `trustdex allow-once <code>` in their own terminal, as with the Claude Code hook.
 - A call the hook cannot check (an unknown tool, missing input, or a different hook event) is denied, and if TrustDex cannot run at all the hook exits with code 2, which Gemini CLI treats as a block. Other exit codes would only be a warning there.
-- On Windows, Gemini CLI and Codex run hook commands in cmd.exe or PowerShell, so the hook runs a small `.cmd` launcher in `~/.local/bin` that answers "deny" when TrustDex cannot start. Your user folder path must not contain spaces. Agents cannot edit or remove the launcher.
+- On Windows, Gemini CLI and Codex run hook commands in cmd.exe or PowerShell, so the hook runs a small `.cmd` launcher in `~/.local/bin` that answers "deny" when TrustDex cannot start. A user folder with spaces or non-English letters works too (the hook then runs the launcher through cmd.exe by its full path); a folder name with characters such as `%`, `$`, `&`, quotes or brackets is refused. Agents cannot edit or remove the launcher.
 
 ## Inspect and gate
 
