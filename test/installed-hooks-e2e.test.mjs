@@ -39,7 +39,7 @@ test.after(() => {
 function hookEntry(home, file, event) {
   const settings = JSON.parse(fs.readFileSync(path.join(home, file), 'utf8'));
   const hooks = (settings.hooks?.[event] || []).flatMap((group) => group.hooks || [])
-    .filter((hook) => /trustdex\.mjs['"]?\s+(?:claude|codex|gemini)-hook|trustdex-(?:codex|gemini)-hook\.cmd$/.test(String(hook.command)));
+    .filter((hook) => /(?:trustdex\.mjs['"]?\s+(?:claude|codex|gemini)-hook|trustdex-(?:codex|gemini)-hook\.cmd$)/.test(String(hook.command)));
   assert.equal(hooks.length, 1, `exactly one TrustDex ${event} hook in ${file}`);
   return hooks[0];
 }
@@ -101,12 +101,14 @@ function checkWindowsLauncher(home, hook, risky, harmless, decide, env) {
     const allowed = runWindows(shell, hook.command, harmless, env);
     assert.equal(allowed.status, 0, `${shell[0]}: ${allowed.stderr}`);
   }
-  // A launcher whose node is missing exits 2 in both shells.
+  // A launcher whose node is missing answers "deny" itself in both shells (PowerShell
+  // would turn a failing exit code into 1, which the agents only warn about).
   fs.writeFileSync(hook.command, launcher.replace(`"${process.execPath}"`, `"${path.join(home, 'no-such-dir', 'node.exe')}"`));
   try {
     for (const shell of WINDOWS_SHELLS) {
       const out = runWindows(shell, hook.command, risky, env);
-      assert.equal(out.status, 2, `${shell[0]}: a launcher whose node is missing exits 2 (stderr: ${out.stderr})`);
+      assert.equal(out.status, 0, `${shell[0]}: ${out.stderr}`);
+      assert.equal(decide(JSON.parse(out.stdout)), 'deny', `${shell[0]}: a launcher whose node is missing denies the action`);
       assert.match(out.stderr, /TrustDex could not run, so this action was stopped\./);
     }
   } finally {

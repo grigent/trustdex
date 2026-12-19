@@ -6,7 +6,7 @@
 
 ## 미출시
 
-- `trustdex init --agent gemini`, `--agent codex`, `--agent all`이 윈도우에서도 동작합니다. 그곳의 Gemini CLI와 Codex는 훅 명령을 cmd.exe나 PowerShell로 실행하므로, 훅이 `~/.local/bin`의 작은 `.cmd` 실행 파일을 거칩니다. 이 파일은 TrustDex가 시작하지 못하면 두 에이전트 모두 차단으로 보는 종료 코드 2로 끝냅니다. 사용자 폴더 경로에 공백이 없어야 합니다. 윈도우에서는 Codex 훅이 셸 명령을 PowerShell 명령으로도 검사합니다.
+- `trustdex init --agent gemini`, `--agent codex`, `--agent all`이 윈도우에서도 동작합니다. 그곳의 Gemini CLI와 Codex는 훅 명령을 cmd.exe나 PowerShell로 실행하므로, 훅이 `~/.local/bin`의 작은 `.cmd` 실행 파일을 거칩니다. 이 파일은 TrustDex가 시작하지 못하면 에이전트의 "거부" 답을 직접 보냅니다(PowerShell에서는 종료 코드만으로는 경고로 끝나기 때문입니다). 사용자 폴더 경로에 공백이 없어야 합니다. 윈도우에서는 Codex 훅이 셸 명령을 PowerShell 명령으로도 검사합니다.
 
 ## 0.26.0 - 2026-12-19
 

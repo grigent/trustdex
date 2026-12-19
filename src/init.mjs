@@ -69,9 +69,10 @@ export function planInit({ home, sourceRoot, version, nodePath, onRisk = 'ask', 
   const settingsPath = p.join(home, ...spec.settings);
   const entry = p.join(installDir, 'bin', 'trustdex.mjs');
   // On Windows, Gemini CLI and Codex run a hook command in cmd.exe or PowerShell, not
-  // Git Bash. The hook runs a small .cmd launcher that turns any failure to start
-  // TrustDex (node or the copy missing) into exit code 2, which both agents treat as
-  // a block; their other non-zero exit codes would let the action run. The launcher's
+  // Git Bash. The hook runs a small .cmd launcher that, when TrustDex cannot start
+  // (node or the copy missing), prints the agent's own "deny" answer and exits 0.
+  // An exit code alone is not enough: PowerShell reports a failed .cmd as exit 1,
+  // which both agents treat as a warning and let the action run. The launcher's
   // path is the whole command, unquoted, so it runs the same in cmd.exe and PowerShell;
   // a path with spaces or shell characters is refused instead.
   const launcher = windows && agent !== 'claude' ? p.join(home, '.local', 'bin', `trustdex-${agent}-hook.cmd`) : null;
@@ -95,7 +96,9 @@ export function planInit({ home, sourceRoot, version, nodePath, onRisk = 'ask', 
       '--protect', cmdQuote(wrapper), '--protect', cmdQuote(wrapperCmd), '--protect', cmdQuote(launcher)].join(' '),
     'if errorlevel 1 (',
     '  echo TrustDex could not run, so this action was stopped. 1>&2',
-    '  exit /b 2',
+    `  echo ${agent === 'gemini'
+      ? '{"decision":"deny","reason":"TrustDex could not run, so this action was stopped."}'
+      : '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"TrustDex could not run, so this action was stopped."}}'}`,
     ')',
     'exit /b 0',
     ''
@@ -119,7 +122,7 @@ export function describePlan(plan) {
       : `  2. write a small "trustdex" command to ${plan.wrapper}`,
     `  3. create ${plan.policyPath} if it does not exist (an existing policy is kept)`,
     `  4. add one ${plan.event ?? 'PreToolUse'} hook to ${plan.settingsPath} (backed up first; other settings and hooks are kept)`,
-    ...(plan.launcher ? [`     It runs ${plan.launcher}, which stops the action if TrustDex cannot start.`] : []),
+    ...(plan.launcher ? [`     It runs ${plan.launcher}, which denies the action if TrustDex cannot start.`] : []),
     ...(plan.gitBash ? [`The hook runs through Git Bash (${plan.gitBash}) and also checks the PowerShell tool.`] : []),
     `Risky actions are ${plan.onRisk === 'ask' ? `shown as a ${plan.agentName ?? 'Claude Code'} dialog when they are ASK level, and denied when they are BLOCK level` : 'denied; you allow one with trustdex allow-once in your own terminal'}.`,
     'If node or this copy goes missing later, the hook stops actions instead of letting them through.'

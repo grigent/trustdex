@@ -6,7 +6,7 @@
 
 ## Unreleased
 
-- `trustdex init --agent gemini`, `--agent codex`, and `--agent all` now also work on Windows. Gemini CLI and Codex run hook commands in cmd.exe or PowerShell there, so the hook runs a small `.cmd` launcher in `~/.local/bin` that turns a failure to start TrustDex into exit code 2, which both agents treat as a block. The user folder path must not contain spaces. On Windows the Codex hook also checks shell commands as PowerShell.
+- `trustdex init --agent gemini`, `--agent codex`, and `--agent all` now also work on Windows. Gemini CLI and Codex run hook commands in cmd.exe or PowerShell there, so the hook runs a small `.cmd` launcher in `~/.local/bin` that answers with the agent's own "deny" when TrustDex cannot start (in PowerShell an exit code alone would only be a warning). The user folder path must not contain spaces. On Windows the Codex hook also checks shell commands as PowerShell.
 
 ## 0.26.0 - 2026-12-19
 

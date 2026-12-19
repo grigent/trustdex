@@ -159,7 +159,8 @@ test('init --agent gemini on Windows writes a fail-closed launcher, and unknown 
   assert.equal(windowsPlan.hookShell, null);
   assert.match(windowsPlan.launcherText, /"C:\\Program Files\\nodejs\\node\.exe" "C:\\Users\\tester\\\.local\\share\\trustdex\\9\.9\.9\\bin\\trustdex\.mjs" gemini-hook /);
   assert.match(windowsPlan.launcherText, /--protect "C:\\Users\\tester\\\.local\\bin\\trustdex-gemini-hook\.cmd"/);
-  assert.match(windowsPlan.launcherText, /if errorlevel 1 \(\r\n.*\r\n  exit \/b 2\r\n\)/);
+  // A failed start prints Gemini CLI's own deny answer: PowerShell would report exit 1, which Gemini CLI only warns about.
+  assert.match(windowsPlan.launcherText, /if errorlevel 1 \(\r\n.*\r\n  echo \{"decision":"deny","reason":"TrustDex could not run, so this action was stopped\."\}\r\n\)\r\nexit \/b 0/);
   assert.throws(() => planInit({ ...base, home: 'C:\\Users\\Jo Lee', agent: 'gemini' }), /without spaces/);
   assert.throws(() => planInit({ ...base, platform: 'linux', home: '/home/user', agent: 'other' }), /Unknown agent/);
 });
