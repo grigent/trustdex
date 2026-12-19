@@ -8,6 +8,8 @@
 
 - `claude-hook`이 프로젝트의 `.gemini/settings.json`을 에이전트 설정(`guard-tamper`, BLOCK)으로, `.vscode/tasks.json`을 자동 실행 항목(`persistence-change`, ASK)으로 봅니다. AI-Hulud 웜(2026-12-10 보고)과 이전 Mini Shai-Hulud 공격은 `.claude/settings.json`과 `.gemini/settings.json`에 `SessionStart` 훅을, VS Code에는 폴더를 열 때 실행되는 작업을 심어서 프로젝트를 열 때마다 코드가 다시 실행되게 했습니다. Claude 파일은 이미 보호하고 있었고, 나머지 두 파일은 지금까지 에이전트가 써도 걸리지 않았습니다. 읽기는 계속 허용합니다.
 - `check-install`과 `claude-hook`이 탈취된 PyPI 릴리스 `zotero-mcp-server@0.18.1`(GHSA-997x-r2vh-w8r5)을 차단합니다. 서버가 시작될 때 macOS·윈도우에 악성 코드를 내려받던 MCP 서버 릴리스입니다. PyPI가 릴리스를 지웠기 때문에 버전을 고정한 설치는 지금까지 ASK(`version-not-found`)였습니다.
+- `claude-hook`이 에이전트 플러그인과 확장도 검사합니다. Claude Code 플러그인이나 Gemini CLI 확장을 설치하거나 켜는 명령(`claude plugin install`, `claude plugin marketplace add`, `gemini extensions install`·`link`·`enable`·`update`)과 `~/.claude/plugins/`·`.gemini/extensions/` 아래 쓰기는 `claude mcp add`처럼 `guard-tamper`(BLOCK)입니다. 플러그인은 모든 세션에서 실행되는 자체 훅과 MCP 서버를 함께 가져오기 때문입니다. 목록 보기와 읽기는 계속 허용합니다. `*.code-workspace` 파일 쓰기는 이제 `persistence-change`(ASK)입니다. 이 파일의 `tasks` 항목도 `.vscode/tasks.json`처럼 작업 공간을 열 때 작업을 실행할 수 있기 때문입니다.
+- 내장 권고 목록이 `kiki-agent@0.7.0`·`kiki-agent-lite@0.7.0`(기존 권고에 추가된 버전), `claude-code-privacy-guard@1.0.4`(GHSA-6wpm-6984-5wqg), 탈취된 `@zebbern/hacktricks-mcp` 릴리스 `0.3.0`·`0.3.2`·`0.3.4`·`0.3.6`·`0.3.8`·`0.3.9`(GHSA-pwmf-wpm2-3jgm)도 차단합니다. npm이 이 릴리스들을 지웠기 때문에 버전을 고정한 설치는 지금까지 ASK(`version-not-found`)였습니다.
 
 ## 0.25.2 - 2026-12-11
 
