@@ -15,7 +15,7 @@ import { remoteFindings } from './remote.mjs';
 import { DOTENV_RE, ENV_DUMPERS, KEYCHAIN_READ, KEY_USERS, NETWORK_SENDERS } from './secrets.mjs';
 import { signalItem } from './signals.mjs';
 import { sshRemote } from './ssh-host.mjs';
-import { inlineCodeRunsTrustdexInit, isTrustdexWord, runsTrustdexInit } from './trustdex-self.mjs';
+import { inlineCodeRunsTrustdexInit, isTrustdexWord, runsTrustdexGui, runsTrustdexInit } from './trustdex-self.mjs';
 
 const path = nodePath.posix;
 
@@ -219,6 +219,9 @@ export function guardBashCommand(command, paths, options = {}) {
     // agent's own settings. Only a dry run without --uninstall changes nothing.
     if (runsTrustdexInit(argv, program, trustdexAliases) || inlineCodeRunsTrustdexInit(program, words)) {
       add('command:trustdex-init', 'guard-tamper', 'Installs, changes, or removes the TrustDex hook in the agent settings; a person runs this in their own terminal.');
+    }
+    if (runsTrustdexGui(argv, program, trustdexAliases)) {
+      add('command:trustdex-gui', 'guard-tamper', 'Opens the TrustDex screen, which can change the TrustDex hook; a person runs this in their own terminal.');
     }
     if (startsAgentWithoutGuardrails(words)) {
       add('command:agent-without-guardrails', 'agent-permission-bypass', 'Starts an AI coding agent with its permission or sandbox checks switched off.');

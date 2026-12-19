@@ -108,6 +108,7 @@ AI agents are multiplying, and most people who run them are not security enginee
 - one step for every agent on the computer, on macOS, Linux, and Windows (`trustdex init --agent all`; done for Claude Code, Codex, and Gemini CLI)
 - `trustdex doctor`: show in plain words whether each agent is really protected, with the exact fix, and a safe self-test
 - `trustdex scan-repo`: check a cloned repository for files that run code when it is opened (agent hooks, folder-open tasks, auto-applied rules) before opening it with an agent or editor
+- `trustdex gui`: a local screen in the browser to check protection, set up an agent, see waiting approvals and scan a project, with no terminal needed afterwards
 - Windows user folders with spaces for the Gemini CLI and Codex hooks
 - Devin CLI and Cursor hooks once their official documentation specifies tool inputs and the deny answer
 - faster malware advisory updates: a signed, offline-verifiable advisory file that can be refreshed between releases, without trusting the network at check time
