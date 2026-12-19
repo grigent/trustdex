@@ -160,6 +160,16 @@ test('gui setup keeps a strict Claude Code hook strict', async (t) => {
   assert.ok(home);
 });
 
+test('gui refuses to set up an older copy than the newest one installed', async (t) => {
+  const { request, home } = await setup(t);
+  const newer = path.join(home, '.local', 'share', 'trustdex', '999.0.0', 'bin');
+  fs.mkdirSync(newer, { recursive: true });
+  fs.writeFileSync(path.join(newer, 'trustdex.mjs'), '');
+  const plan = await request('POST', '/api/setup/plan', { body: { agent: 'claude' } });
+  assert.equal(plan.status, 409);
+  assert.match(plan.json.error, /newer TrustDex \(999\.0\.0\)/);
+});
+
 test('gui has no route to uninstall, approve, loosen the policy, or switch hooks off', async (t) => {
   const { request } = await setup(t);
   for (const route of ['/api/uninstall', '/api/setup/uninstall', '/api/allow-once', '/api/approve', '/api/pending/approve',
