@@ -9,7 +9,7 @@ import { parseStrictJson } from '../canonical.mjs';
 import { getPolicyPack, mergePolicy, validatePolicyOverlay } from '../policy-packs.mjs';
 import { parseTrustStore } from '../provenance.mjs';
 import { createDecisionReport } from '../decisions.mjs';
-import { parseKeysetText } from '../keyset.mjs';
+import { parseEd25519PublicKeyPem, parseKeysetText } from '../keyset.mjs';
 
 // Read the version from the package manifest so --version cannot drift from releases.
 export const TRUSTDEX_ROOT = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
@@ -191,7 +191,13 @@ export async function loadVerifier(args) {
   if (keysetPaths.length > 1) throw new Error('--keyset may be given only once.');
   if (publicPaths.length > 1) throw new Error('--public may be given only once.');
   if (keysetPaths.length) return parseKeysetText(await fs.readFile(keysetPaths[0], 'utf8'));
-  return publicPaths.length ? fs.readFile(publicPaths[0], 'utf8') : null;
+  if (!publicPaths.length) return null;
+  // --public takes exactly one SPKI "PUBLIC KEY" block, as key-id and keysets do. Node would
+  // derive a public key from a private-key PEM, which invites copying private keys to
+  // verifiers, so anything else fails before verification. The error names only the file.
+  const pem = await fs.readFile(publicPaths[0], 'utf8');
+  parseEd25519PublicKeyPem(pem, path.basename(publicPaths[0]));
+  return pem;
 }
 
 export function hasVerifier(verifier) {

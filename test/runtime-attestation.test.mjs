@@ -243,3 +243,40 @@ test('CLI signs, verifies, and requires authenticated runtime evidence without l
   assert.equal(maxAgeWithoutAttestation.status, 2);
   assert.match(maxAgeWithoutAttestation.stderr, /requires --attestation and --public/);
 });
+
+test('runtime inventory --public rejects a private-key PEM instead of deriving its public key', t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'trustdex-runtime-public-only-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const keys = generateTrustKeyPair();
+  const privatePath = path.join(directory, 'producer-private.pem');
+  const inventoryPath = path.join(directory, 'inventory.json');
+  const bindingsPath = path.join(directory, 'bindings.json');
+  const attestationPath = path.join(directory, 'attestation.json');
+  const verifiedPath = path.join(directory, 'verified.json');
+  fs.writeFileSync(privatePath, keys.privateKey, { mode: 0o600 });
+  fs.writeFileSync(inventoryPath, `${JSON.stringify(inventory({ capturedAt: new Date().toISOString() }), null, 2)}\n`);
+  fs.writeFileSync(bindingsPath, `${JSON.stringify(createToolPermissionBindingSnapshot({
+    runtime: 'claude',
+    results: [{ name: 'reviewed', action: 'allow', provenance: { status: 'verified' }, signals: [] }],
+    grants: [{ name: 'reviewed', automaticGrant: 'scoped', grantRuleCount: 1, toolScopeWildcard: false }],
+    policy: getPolicyPack('strict')
+  }), null, 2)}\n`);
+  const sign = run('sign-runtime-inventory', inventoryPath, '--private', privatePath, '--out', attestationPath);
+  assert.equal(sign.status, 0, sign.stderr);
+
+  // The attestation is genuine and the private key matches it, yet --public must not accept it.
+  for (const args of [
+    ['verify-runtime-inventory', inventoryPath, '--attestation', attestationPath, '--public', privatePath],
+    ['verify-runtime-inventory', inventoryPath, '--attestation', attestationPath, '--public', privatePath, '--json'],
+    ['snapshot-runtime-tools', bindingsPath, inventoryPath, '--attestation', attestationPath,
+      '--public', privatePath, '--require-authenticated', '--out', verifiedPath]
+  ]) {
+    const result = run(...args);
+    assert.equal(result.status, 2, args.join(' '));
+    assert.equal(result.stdout.includes('VERIFIED'), false);
+    assert.equal(result.stdout.includes('"valid": true'), false);
+    assert.match(result.stderr, /producer-private\.pem is not a PEM public key\./);
+    assert.equal(`${result.stdout}${result.stderr}`.includes('PRIVATE'), false);
+    assert.equal(fs.existsSync(verifiedPath), false);
+  }
+});
