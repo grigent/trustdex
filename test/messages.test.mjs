@@ -89,7 +89,7 @@ test('the plain sentence names the kind of risk and the dialog wording', async (
   const remote = await claudeHookResponse({ tool_name: 'Bash', tool_input: { command: 'ssh app.example.com "cat /srv/app/.env"' } }, options);
   assert.equal(remote.hookSpecificOutput.permissionDecision, 'deny');
   assert.match(remote.hookSpecificOutput.permissionDecisionReason.split('\n')[0], /another server/);
-  assert.ok(!remote.hookSpecificOutput.permissionDecisionReason.split('\n')[0].includes('app.example.com'), 'the plain sentence names no host');
+  assert.doesNotMatch(remote.hookSpecificOutput.permissionDecisionReason.split('\n')[0], /example/, 'the plain sentence names no host');
 });
 
 test('unchecked and failed calls get a plain sentence without the tool name', async () => {
