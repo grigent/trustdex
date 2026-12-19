@@ -63,7 +63,7 @@ JSON 파일로 복사하세요. `settings.json` 전체는 거부합니다. 다�
 
 ## 훅: 모든 도구 호출 검사
 
-TrustDex는 Gemini CLI가 도구를 실행하기 전에 [Claude Code 훅](CLAUDE_HOOK.ko.md)과 같은 검사를 합니다. 위험한 패키지 설치, 에이전트 설정이나 TrustDex 자체 변경, 인증 정보 저장소 접근, 자동 실행 항목을 막습니다. macOS와 리눅스에서는 한 번에 설정합니다.
+TrustDex는 Gemini CLI가 도구를 실행하기 전에 [Claude Code 훅](CLAUDE_HOOK.ko.md)과 같은 검사를 합니다. 위험한 패키지 설치, 에이전트 설정이나 TrustDex 자체 변경, 인증 정보 저장소 접근, 자동 실행 항목을 막습니다. macOS, 리눅스, 윈도우에서 한 번에 설정합니다.
 
 ```bash
 npx trustdex@<exact-version> init --agent gemini
@@ -74,7 +74,7 @@ npx trustdex@<exact-version> init --agent gemini
 - 훅은 `run_shell_command`, `read_file`, `read_many_files`, `write_file`, `replace`, `glob`, `grep_search`(옛 이름 `search_file_content`), `list_directory`와 모든 MCP 도구를 검사합니다. 웹 검색이나 할 일 목록처럼 파일을 건드리지 않는 도구는 훅으로 보내지 않습니다.
 - Gemini CLI는 도구 실행 전에 "물어보기" 답을 받지 않으므로 위험한 호출은 거부합니다. 그래도 필요하면 사람이 자기 터미널에서 `trustdex allow-once <코드>`로 한 번 허용합니다. Claude Code 훅과 같습니다.
 - 검사할 수 없는 호출(모르는 도구, 입력 없음, 다른 훅 이벤트)은 거부하고, TrustDex가 아예 실행되지 못하면 훅이 종료 코드 2로 끝나 Gemini CLI가 막습니다. 다른 종료 코드는 Gemini CLI에서 경고로만 처리됩니다.
-- 윈도우는 아직 지원하지 않습니다. Gemini CLI가 그곳에서 쓰는 셸에서는 검사 실패 시 동작을 확실히 멈추게 하는 방법을 아직 확인하지 못했기 때문입니다.
+- 윈도우에서는 Gemini CLI와 Codex가 훅 명령을 cmd.exe나 PowerShell로 실행하므로, 훅이 `~/.local/bin`의 작은 `.cmd` 실행 파일을 거칩니다. 이 파일은 TrustDex가 시작하지 못하면 "거부"로 답합니다. 사용자 폴더 경로에 공백이 없어야 합니다. 에이전트는 이 파일을 고치거나 지울 수 없습니다.
 
 ## 검사와 게이트
 

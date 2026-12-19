@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- `trustdex init --agent gemini`, `--agent codex`, and `--agent all` now also work on Windows. Gemini CLI and Codex run hook commands in cmd.exe or PowerShell there, so the hook runs a small `.cmd` launcher in `~/.local/bin` that answers with the agent's own "deny" when TrustDex cannot start (in PowerShell an exit code alone would only be a warning). The user folder path must not contain spaces. On Windows the Codex hook also checks shell commands as PowerShell.
+
 ## 0.26.0 - 2026-12-19
 
 - The bundled advisories now also block the MCP server releases `@reachdog/mcp@0.1.1` (GHSA-26w2-f4rr-5w8m) and `tencent-pcmgr-mcp@1.0.9` (GHSA-7x2r-9frc-mwc6), which GitHub marked as malware on December 16 and 18, 2026. npm removed them, so a pinned install was only ASK (`version-not-found`).
