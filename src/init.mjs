@@ -15,22 +15,42 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { GEMINI_HOOK_EVENT, GEMINI_HOOK_MATCHER } from './gemini-hook.mjs';
+
 // mcp__.* sends every MCP tool call to the hook: servers can read and write files or
 // run commands (see guardMcpTool), and a Slack connection acting as the user could
 // approve a stopped action (see isSlackReactionTool in claude-hook.mjs).
 export const HOOK_MATCHER = 'Bash|PowerShell|Read|Grep|Glob|Write|Edit|MultiEdit|NotebookEdit|mcp__.*';
 // Matches our hook with or without quoted paths.
-const HOOK_MARKER = /trustdex\.mjs['"]?\s+claude-hook/;
+const HOOK_MARKER = /trustdex\.mjs['"]?\s+(?:claude|gemini)-hook/;
+
+// Where each agent keeps its hooks. `--agent gemini` adds a Gemini CLI BeforeTool
+// hook to ~/.gemini/settings.json (Gemini CLI's hook timeout is in milliseconds).
+export const AGENTS = {
+  claude: { name: 'Claude Code', settings: ['.claude', 'settings.json'], event: 'PreToolUse', matcher: HOOK_MATCHER, command: 'claude-hook', timeout: 60 },
+  gemini: { name: 'Gemini CLI', settings: ['.gemini', 'settings.json'], event: GEMINI_HOOK_EVENT, matcher: GEMINI_HOOK_MATCHER, command: 'gemini-hook', timeout: 60000 }
+};
+
+export function agentSettingsPath(agent, home, platform = process.platform) {
+  const spec = AGENTS[agent];
+  if (!spec) throw new Error(`Unknown agent "${agent}"; use claude or gemini.`);
+  return (platform === 'win32' ? path.win32 : path.posix).join(home, ...spec.settings);
+}
 const isTrustdexHook = (hook) => HOOK_MARKER.test(String(hook.command || ''));
 const COPIED = ['bin', 'src', 'package.json', 'LICENSE'];
 
 const quote = (value) => `'${String(value).replace(/'/g, `'\\''`)}'`;
 
-export function planInit({ home, sourceRoot, version, nodePath, onRisk = 'ask', platform = process.platform, gitBash = null }) {
+export function planInit({ home, sourceRoot, version, nodePath, onRisk = 'ask', platform = process.platform, gitBash = null, agent = 'claude' }) {
+  const spec = AGENTS[agent];
+  if (!spec) throw new Error(`Unknown agent "${agent}"; use claude or gemini.`);
+  if (agent === 'gemini' && platform === 'win32') {
+    throw new Error('Setting up the Gemini CLI hook on Windows is not supported yet: TrustDex cannot yet make sure a failed check stops the action there. Nothing was changed.');
+  }
   if (!['ask', 'deny'].includes(onRisk)) throw new Error('onRisk must be "ask" or "deny".');
   if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(String(version))) throw new Error('Unexpected TrustDex version.');
   const windows = platform === 'win32';
-  if (windows && !gitBash) {
+  if (windows && agent === 'claude' && !gitBash) {
     throw new Error('On Windows, Claude Code runs hooks with Git Bash, and the TrustDex hook needs it to stop an action when the check itself cannot run. Install Git for Windows (or set CLAUDE_CODE_GIT_BASH_PATH), then run init again. Nothing was changed.');
   }
   const p = windows ? path.win32 : path.posix;
@@ -38,19 +58,21 @@ export function planInit({ home, sourceRoot, version, nodePath, onRisk = 'ask', 
   const wrapper = p.join(home, '.local', 'bin', 'trustdex');
   const wrapperCmd = windows ? `${wrapper}.cmd` : null;
   const policyPath = p.join(home, '.config', 'trustdex', 'install-policy.json');
-  const settingsPath = p.join(home, '.claude', 'settings.json');
+  const settingsPath = p.join(home, ...spec.settings);
   const entry = p.join(installDir, 'bin', 'trustdex.mjs');
   // Git Bash accepts C:/x paths; backslashes would need escaping.
   const forShell = (value) => (windows ? String(value).replace(/\\/g, '/') : String(value));
   const hookCommand = [
-    quote(forShell(nodePath)), quote(forShell(entry)), 'claude-hook',
+    quote(forShell(nodePath)), quote(forShell(entry)), spec.command,
     '--install-policy', quote(forShell(policyPath)),
     '--protect', quote(forShell(wrapper)),
     ...(wrapperCmd ? ['--protect', quote(forShell(wrapperCmd))] : []),
-    '--on-risk', onRisk
+    // Gemini CLI has no "ask" answer for BeforeTool; the gemini hook always denies.
+    ...(agent === 'claude' ? ['--on-risk', onRisk] : [])
   ].join(' ') + " || { echo 'TrustDex could not run, so this action was stopped.' >&2; exit 2; }";
   return {
-    home, sourceRoot, version, nodePath, onRisk, platform, installDir, wrapper, wrapperCmd, policyPath, settingsPath, entry, hookCommand,
+    agent, agentName: spec.name, event: spec.event, matcher: spec.matcher, timeout: spec.timeout,
+    home, sourceRoot, version, nodePath, onRisk: agent === 'claude' ? onRisk : 'deny', platform, installDir, wrapper, wrapperCmd, policyPath, settingsPath, entry, hookCommand,
     gitBash: windows ? gitBash : null,
     hookShell: windows ? 'bash' : null
   };
@@ -64,9 +86,9 @@ export function describePlan(plan) {
       ? `  2. write small "trustdex" commands to ${plan.wrapper} (Git Bash) and ${plan.wrapperCmd} (PowerShell, cmd)`
       : `  2. write a small "trustdex" command to ${plan.wrapper}`,
     `  3. create ${plan.policyPath} if it does not exist (an existing policy is kept)`,
-    `  4. add one PreToolUse hook to ${plan.settingsPath} (backed up first; other settings and hooks are kept)`,
+    `  4. add one ${plan.event ?? 'PreToolUse'} hook to ${plan.settingsPath} (backed up first; other settings and hooks are kept)`,
     ...(plan.gitBash ? [`The hook runs through Git Bash (${plan.gitBash}) and also checks the PowerShell tool.`] : []),
-    `Risky actions are ${plan.onRisk === 'ask' ? 'shown as a Claude Code dialog when they are ASK level, and denied when they are BLOCK level' : 'denied; you allow one with trustdex allow-once in your own terminal'}.`,
+    `Risky actions are ${plan.onRisk === 'ask' ? `shown as a ${plan.agentName ?? 'Claude Code'} dialog when they are ASK level, and denied when they are BLOCK level` : 'denied; you allow one with trustdex allow-once in your own terminal'}.`,
     'If node or this copy goes missing later, the hook stops actions instead of letting them through.'
   ].join('\n');
 }
@@ -147,24 +169,31 @@ export function applyInit(plan, { now = Date.now() } = {}) {
   // 4. Exactly one TrustDex hook, everything else kept.
   const backupPath = existed ? backup(plan.settingsPath, now) : null;
   const hooks = { ...(settings.hooks || {}) };
-  hooks.PreToolUse = [
-    ...withoutTrustdexHooks(hooks.PreToolUse),
-    { matcher: HOOK_MATCHER, hooks: [{ type: 'command', ...(plan.hookShell ? { shell: plan.hookShell } : {}), command: plan.hookCommand, timeout: 60 }] }
+  const event = plan.event ?? 'PreToolUse';
+  hooks[event] = [
+    ...withoutTrustdexHooks(hooks[event]),
+    {
+      matcher: plan.matcher ?? HOOK_MATCHER,
+      hooks: [{
+        type: 'command', ...(plan.agent === 'gemini' ? { name: 'trustdex' } : {}), ...(plan.hookShell ? { shell: plan.hookShell } : {}),
+        command: plan.hookCommand, timeout: plan.timeout ?? 60
+      }]
+    }
   ];
   writeAtomic(plan.settingsPath, `${JSON.stringify({ ...settings, hooks }, null, 2)}\n`, 0o600);
   return { backupPath, policyCreated };
 }
 
 // With dryRun it only counts the TrustDex hooks it would remove and writes nothing.
-export function applyUninstall({ settingsPath, now = Date.now(), dryRun = false }) {
+export function applyUninstall({ settingsPath, now = Date.now(), dryRun = false, event = 'PreToolUse' }) {
   const { settings, existed } = readSettings(settingsPath);
   if (!existed) return { removed: 0, backupPath: null };
-  const before = (settings.hooks?.PreToolUse || []).flatMap((group) => group.hooks || [])
+  const before = (settings.hooks?.[event] || []).flatMap((group) => group.hooks || [])
     .filter(isTrustdexHook).length;
   if (!before || dryRun) return { removed: before, backupPath: null };
   const backupPath = backup(settingsPath, now);
-  const hooks = { ...settings.hooks, PreToolUse: withoutTrustdexHooks(settings.hooks.PreToolUse) };
-  if (!hooks.PreToolUse.length) delete hooks.PreToolUse;
+  const hooks = { ...settings.hooks, [event]: withoutTrustdexHooks(settings.hooks[event]) };
+  if (!hooks[event].length) delete hooks[event];
   writeAtomic(settingsPath, `${JSON.stringify({ ...settings, hooks }, null, 2)}\n`, 0o600);
   return { removed: before, backupPath };
 }
