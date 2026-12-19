@@ -10,7 +10,8 @@
 - **Set up protection**: for an agent that is not protected, the screen shows the same plan as `trustdex init --agent <agent>` and changes nothing until you press **Confirm and set up**. For Claude Code you can choose to stop risky actions instead of asking (`--strict`); a setup that is already strict stays strict.
 - **Actions waiting for your approval**: what `trustdex allow-once --list` shows (code, what was stopped and why). The screen cannot approve them: type `trustdex allow-once <code>` in your own terminal, or approve in Slack if you set that up.
 - **Check a downloaded project**: type a folder path and it runs `trustdex scan-repo` on it (read-only).
-- **한국어 / English** switches the language; the first one follows your computer's language, like the terminal text. **Quit** stops the screen.
+- **한국어 / English** switches the language for that tab (nothing is saved); the first one follows your browser's language. **Quit** stops the screen.
+- In Korean, each problem the status check finds is shown as a plain Korean sentence, and each finding of a project check says which file it is in Korean (the finding itself stays in English).
 
 `--no-open` prints the address without opening a browser.
 

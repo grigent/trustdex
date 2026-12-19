@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- `trustdex gui` now starts in Korean when the browser's language is Korean (English otherwise), and the 한국어/English switch changes only that tab. In Korean, every problem from the status check is shown as a plain Korean sentence by its stable code (an unknown code falls back to the English text), and project-check findings say in Korean which file they are in. See [docs/GUI.md](docs/GUI.md).
+
 ## 0.27.0 - 2026-12-19
 
 - New `trustdex gui [--no-open]` opens a simple local screen in the browser so a person can use TrustDex without the terminal on macOS, Windows and Linux: protection status (`doctor`, with `--test`), setting up an agent after the same plan as `init` is shown and confirmed, actions waiting for approval (read-only; approve with `trustdex allow-once` in your own terminal or Slack), and `scan-repo` on a typed folder, in Korean or English. It is served by Node's built-in `http` module with no new dependency or remote asset, on 127.0.0.1 only with a random 32-byte key checked in constant time, exact Host and Origin checks, a strict CSP and `X-Frame-Options: DENY`, and stops after 30 minutes idle. It has no way to uninstall, approve or loosen anything, and the hook stops an agent's `trustdex gui` like `trustdex init`. See [docs/GUI.md](docs/GUI.md).
