@@ -63,6 +63,21 @@ test('Claude stack merges permission lists and applies documented scalar precede
   assert.equal(evaluate(result).action, 'block');
 });
 
+test('Claude stack rates a match-all path rule from any scope as a broad grant', () => {
+  const narrow = inspectClaudeSettingsStack([
+    { scope: 'user', settings: { permissions: { allow: ['Edit(src/**)'] } } }
+  ]);
+  assert.ok(!narrow.signals.includes('claude-broad-auto-approve'));
+  assert.equal(evaluate(narrow).action, 'ask');
+
+  const broad = inspectClaudeSettingsStack([
+    { scope: 'user', settings: { permissions: { allow: ['Edit(src/**)'] } } },
+    { scope: 'project', settings: { permissions: { allow: ['Write(~/**)'] } } }
+  ]);
+  assert.ok(broad.signals.includes('claude-broad-auto-approve'));
+  assert.equal(evaluate(broad).action, 'block');
+});
+
 test('Claude project and local sources cannot activate auto or bypass default modes', () => {
   const result = inspectClaudeSettingsStack([
     { scope: 'user', settings: { permissions: { defaultMode: 'plan' } } },
