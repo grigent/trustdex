@@ -7,6 +7,13 @@ Usage:
   trustdex inspect <mcp.json> [--pack strict|official-first|development]
       [--policy policy.json] [--trust-store trust-store.json] [--json]
 
+  trustdex scan-repo [dir] [--json]
+      Check a cloned repository before opening it with an AI agent or editor: agent hooks
+      (Claude Code, Codex, Gemini CLI, Cursor, Devin CLI), MCP servers, VS Code tasks that run
+      on folder open, always-applied Cursor rules that ask for a command, and shipped git
+      hooks. Offline and read-only; symlinks are not followed and no values are printed.
+      Exit 0 nothing found, 1 ASK, 2 BLOCK.
+
   trustdex inspect-skill <SKILL.md> [--pack ...] [--policy policy.json] [--json]
   trustdex inspect-plugin <plugin.json> [--pack ...] [--policy policy.json] [--json]
   trustdex inspect-ide-extensions <extensions-dir> [--pack ...] [--policy policy.json] [--json]

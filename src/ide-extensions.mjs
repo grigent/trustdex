@@ -101,7 +101,7 @@ async function openRegular(file) {
 
 // Read a regular file without following a symlink. Returns null when it does not
 // exist and { nonRegular: true } when it is a symlink, FIFO, device, or directory.
-async function readRegularFile(file, maxBytes) {
+export async function readRegularFile(file, maxBytes) {
   const opened = await openRegular(file);
   if (!opened || opened.nonRegular) return opened;
   const { handle } = opened;
