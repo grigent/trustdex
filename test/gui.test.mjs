@@ -283,7 +283,8 @@ test('gui has plain Korean for every doctor problem code and scan-repo file kind
 });
 
 // Runs the page script against a tiny stand-in for the browser.
-async function runPage({ languages, doctor, findings }) {
+async function runPage({ languages, doctor, findings, routes }) {
+  const calls = [];
   const nodes = new Map();
   const make = (tag) => ({
     tag, textContent: '', hidden: false, className: '', dataset: {}, children: [], value: '', placeholder: '', type: '', disabled: false,
@@ -304,13 +305,21 @@ async function runPage({ languages, doctor, findings }) {
   const context = vm.createContext({
     document, navigator: { languages, language: languages[0] }, location: { hash: '' }, history: { replaceState() {} },
     sessionStorage: { getItem: () => 'token', setItem() {}, removeItem() {} },
-    fetch: async (route) => ({ ok: true, json: async () => answers[route] }),
+    fetch: async (route, options = {}) => {
+      const body = options.body ? JSON.parse(options.body) : undefined;
+      calls.push({ method: options.method, route, body });
+      const custom = routes && routes(route, body);
+      if (custom) return { ok: custom.status === 200, status: custom.status, json: async () => custom.json };
+      return { ok: true, json: async () => typeof answers[route] === 'function' ? answers[route]() : answers[route] };
+    },
     Object, String, JSON, Promise, Error, Date
   });
   vm.runInContext(PAGE_JS, context);
   for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
   const text = (node) => typeof node === 'string' ? node : [node.textContent, ...node.children.map(text)].join(' ');
-  return { nodes, text, scan: async () => { await nodes.get('scan').listeners.click(); for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve)); } };
+  const settle = async () => { for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+  const click = async (id) => { await nodes.get(id).listeners.click(); await settle(); };
+  return { nodes, text, calls, click, scan: () => click('scan') };
 }
 
 test('gui page follows the browser language and shows doctor problems in plain Korean', async () => {
@@ -337,4 +346,62 @@ test('gui page follows the browser language and shows doctor problems in plain K
   // The switch changes the language in place.
   en.nodes.get('lang').listeners.click();
   assert.match(en.text(en.nodes.get('agents')), /Claude Code에는 TrustDex가 설정돼 있지 않아요/);
+});
+
+test('gui "Protect all agents" plans every agent that needs it, asks once, and reports each one', async () => {
+  let doctor = { agents: [
+    { agent: 'claude', name: 'Claude Code', status: 'MISSING', problems: [] },
+    { agent: 'gemini', name: 'Gemini CLI', status: 'OK', problems: [] },
+    { agent: 'codex', name: 'Codex', status: 'OUTDATED', problems: [] },
+    { agent: 'devin', name: 'Devin CLI', status: 'BROKEN', problems: [] }
+  ] };
+  const steps = { version: '9.9.9', installDir: '/i', wrapper: '/w', policyPath: '/p', settingsPath: '/s' };
+  const routes = (route, body) => {
+    if (route === '/api/doctor') return { status: 200, json: doctor };
+    if (route === '/api/setup/plan') {
+      if (body.agent === 'devin') return { status: 409, json: { error: 'A newer TrustDex (10.0.0) is already installed.' } };
+      return { status: 200, json: { planId: 'plan-' + body.agent, agent: body.agent, agentName: body.agent, onRisk: 'ask', keptStrict: false, steps } };
+    }
+    if (route === '/api/setup/apply') {
+      if (body.planId === 'plan-codex') return { status: 409, json: { error: 'Refused: no downgrade.' } };
+      return { status: 200, json: { agent: 'claude', agentName: 'Claude Code' } };
+    }
+    return null;
+  };
+  const page = await runPage({ languages: ['en-US'], doctor, findings: { findings: [] }, routes });
+  assert.equal(page.nodes.get('setupAll').hidden, false, 'the button shows when an agent is not OK');
+  assert.equal(page.nodes.get('setupAllBox').hidden, true);
+
+  await page.click('setupAll');
+  const plans = page.calls.filter((c) => c.route === '/api/setup/plan');
+  assert.deepEqual(plans.map((c) => c.body), [
+    { agent: 'claude', strict: false }, { agent: 'codex', strict: false }, { agent: 'devin', strict: false }
+  ], 'only agents that are not OK, never stricter or looser than the default');
+  assert.equal(page.calls.filter((c) => c.route === '/api/setup/apply').length, 0, 'nothing changes before the one confirmation');
+  const planText = page.text(page.nodes.get('allPlans'));
+  assert.match(planText, /Claude Code .*Copy TrustDex 9\.9\.9/);
+  assert.match(planText, /Devin CLI Cannot be set up from this screen: A newer TrustDex/);
+  assert.doesNotMatch(planText, /Gemini CLI/);
+  assert.equal(page.nodes.get('setupAllBox').hidden, false);
+  assert.equal(page.nodes.get('applyAll').hidden, false);
+
+  doctor = { agents: doctor.agents.map((a) => a.agent === 'claude' ? { ...a, status: 'OK' } : a) };
+  await page.click('applyAll');
+  const applies = page.calls.filter((c) => c.route === '/api/setup/apply');
+  assert.deepEqual(applies.map((c) => c.body), [{ planId: 'plan-claude', confirm: true }, { planId: 'plan-codex', confirm: true }]);
+  const results = page.text(page.nodes.get('allResults'));
+  assert.match(results, /Claude Code: Done\./);
+  assert.match(results, /Codex: Could not do that: Refused: no downgrade\./);
+  assert.match(results, /Devin CLI: Not set up: A newer TrustDex/);
+  assert.equal(page.nodes.get('applyAll').hidden, true, 'the confirmation is used once');
+  assert.equal(page.calls.at(-1).route, '/api/doctor', 'the status is checked again afterwards');
+  assert.match(page.text(page.nodes.get('agents')), /TrustDex checks what Claude Code does/);
+
+  // Korean texts exist for the new strings.
+  page.nodes.get('lang').listeners.click();
+  assert.match(page.text(page.nodes.get('allResults')), /Devin CLI: 설정하지 못했어요: /);
+  assert.ok(PAGE_JS.includes("setupAll: '모든 에이전트 보호하기'"));
+
+  const allOk = await runPage({ languages: ['en-US'], doctor: { agents: [{ agent: 'claude', name: 'Claude Code', status: 'OK', problems: [] }] }, findings: { findings: [] } });
+  assert.equal(allOk.nodes.get('setupAll').hidden, true, 'nothing to protect, no button');
 });
