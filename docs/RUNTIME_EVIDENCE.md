@@ -196,6 +196,71 @@ The contracts are defined by
 and [`effective-runtime-tools-diff-v2.schema.json`](../schemas/effective-runtime-tools-diff-v2.schema.json).
 
 
+## Transporting signed inventories
+
+The producer signature protects the message, not the channel. An inventory and its
+attestation can travel by file copy, CI artifact, or HTTP upload, and verification gives
+the same answer, because TrustDex checks only the two files, the pinned key or keyset, and
+the verifier's own clock. It never contacts the producer.
+
+### What a verifier rejects
+
+`verify-runtime-inventory` prints `INVALID` and exits `2`, and `snapshot-runtime-tools`
+refuses to write a snapshot, when:
+
+- **Mutated.** Any value in the inventory, or any signed field in the attestation, was
+  changed. Reformatting the JSON (whitespace, member order) is not a change, because the
+  digest covers the canonical form. An attestation with a missing or unknown field, or a
+  signature that is not canonical base64, is rejected before any key is used.
+- **Unknown key.** The `producerKeyId` does not match the `--public` key, or the keyset does
+  not list the key, the key lacks the `runtime-producer` purpose, it is revoked, or the
+  signed `createdAt` is outside its `notBefore`/`notAfter` window.
+- **Expired.** The verifier's clock is at or after `expiresAt`. The producer cannot sign a
+  lifetime longer than 24 hours (`--ttl-seconds`, default 300).
+- **Stale.** The capture is older than `--max-age-seconds` (default 3600).
+- **Future-dated.** `createdAt` or `capturedAt` is more than five minutes ahead of the
+  verifier's clock, or `capturedAt` is more than five minutes after `createdAt`.
+
+### What the signature does not cover
+
+- **Replay inside the window.** An attestation carries no nonce, audience, or host name,
+  and the verifier keeps no record of what it already accepted. Anyone who sees a valid
+  pair can present it again, to the same verifier or to any other that trusts the key,
+  until it expires or exceeds the maximum age. That includes withholding a newer inventory
+  and resending an older one that is still fresh. Expiry and `--max-age-seconds` are the
+  only bounds.
+- **Confidentiality.** Nothing is encrypted. The files hold no tool names or credentials,
+  but server names, tool counts, the runtime, and timestamps are readable on the channel.
+- **Availability.** Whoever controls the channel can drop or delay a pair. A late pair
+  fails as expired or stale, which is safe but means no evidence. Use
+  `--require-authenticated` so that a missing attestation stops `snapshot-runtime-tools`
+  instead of producing unauthenticated evidence.
+- **Clocks.** All time checks use the verifier's local clock. A verifier whose clock is
+  wrong can accept an expired attestation or reject a fresh one.
+- **Which key to trust.** The attestation names its key but cannot vouch for it.
+
+### Operator guidance
+
+1. Distribute the producer's public key or the keyset out of band, never in the same
+   channel as the inventory. Review keyset changes like code, add new keys with
+   `notBefore`, close old ones with `notAfter`, and revoke a suspected key without
+   `revokedAt` (see the keyset sections above).
+2. Send only the inventory and the attestation. The private key stays on the producer
+   host and is never copied, uploaded, or attached. A keyset refuses anything but a
+   single `PUBLIC KEY` block, but `--public` derives the public key from any PEM it is
+   given, including a private key, and still verifies. Before installing a received key
+   file, run `key-id` on it: it refuses private keys and prints the ID to compare with the
+   one you received out of band.
+3. Use authenticated transport anyway, such as TLS for uploads or access-controlled or
+   signed CI artifacts. It adds confidentiality, protects key and keyset files in
+   transit, and makes dropping or replaying harder. It does not replace verification.
+4. Sign right after capture, verify on arrival, and set `--ttl-seconds` and
+   `--max-age-seconds` just above the expected delivery delay. Where a pair must not be
+   accepted on another host, give each host or agent its own producer key.
+5. Keep verifier clocks synchronized.
+6. Treat every failure as final. Do not raise `--max-age-seconds`, switch keys, or skip
+   `--require-authenticated` to make a pair pass; capture and sign again.
+
 ## Build a Claude inventory from the documented init event
 
 Claude Code documents a `system/init` event as part of `--output-format stream-json`. It
