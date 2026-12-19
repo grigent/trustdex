@@ -131,6 +131,30 @@
       ]
     },
     {
+      "id": "gemini-hook",
+      "commands": [
+        "gemini-hook",
+        "init",
+        "allow-once"
+      ],
+      "tests": [
+        "gemini-hook.test.mjs",
+        "init-all.test.mjs"
+      ]
+    },
+    {
+      "id": "codex-hook",
+      "commands": [
+        "codex-hook",
+        "init",
+        "allow-once"
+      ],
+      "tests": [
+        "codex-hook.test.mjs",
+        "init-all.test.mjs"
+      ]
+    },
+    {
       "id": "codex-toml",
       "commands": [
         "inspect-codex",
