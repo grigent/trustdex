@@ -6,6 +6,7 @@
 
 ## 미출시
 
+- `trustdex init --agent codex`가 macOS·리눅스에서 `~/.codex/hooks.json`에 Codex `PreToolUse` 훅(`trustdex codex-hook`)을 설정합니다. 셸 명령, `apply_patch`가 건드리는 모든 파일, MCP 도구를 검사하고 위험한 호출은 거부합니다(Codex는 훅의 물어보기 답을 지원하지 않습니다). 에이전트가 Codex 훅 파일(`~/.codex/hooks.json`, `.codex/hooks.json`, `/etc/codex/`)과 Devin CLI 훅 파일(`.devin/hooks.v1.json`, `.devin/config*.json`, `~/.config/devin/config.json`)을 고치는 것도 막습니다. 모든 세션에서 실행되는 코드를 심을 수 있기 때문입니다(`guard-tamper`, BLOCK).
 - `trustdex init --agent gemini`가 macOS·리눅스에서 Gemini CLI `BeforeTool` 훅(`trustdex gemini-hook`)을 설정합니다. 셸 명령, 파일 읽기·쓰기, 검색, MCP 도구에 Claude Code 훅과 같은 검사를 하고, 위험한 호출은 거부합니다(Gemini CLI에는 물어보기 답이 없고, `trustdex allow-once`는 그대로 쓸 수 있습니다). 모르는 도구나 다른 훅 이벤트처럼 검사할 수 없는 호출도 거부합니다.
 
 ## 0.25.3 - 2026-12-19

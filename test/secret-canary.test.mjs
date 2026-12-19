@@ -655,6 +655,15 @@ test('network-facing, hook, approval, setup, codex review, and runtime commands 
     }
   }
   check(['claude-hook', '--state-dir', state], { input: `{"tool_name": "Bash", "tool_input": {"command": ${canary()}}}`, env: hookEnv });
+  // codex-hook: Codex PreToolUse input with planted values.
+  for (const input of [
+    { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: ['bash', '-lc', `cat ~/.ssh/id_rsa # ${canary()}`] } },
+    { hook_event_name: 'PreToolUse', tool_name: 'apply_patch', tool_input: { command: `*** Begin Patch\n*** Update File: ~/.codex/hooks.json\n+${canary()}\n*** End Patch` } },
+    { hook_event_name: 'PreToolUse', tool_name: `mcp__${canary()}__write_file`, tool_input: { path: '~/.codex/config.toml', content: canary() } },
+    { hook_event_name: 'PreToolUse', tool_name: canary(), tool_input: { [canary()]: canary() } }
+  ]) {
+    check(['codex-hook', '--state-dir', state], { input: JSON.stringify(input), env: hookEnv });
+  }
   // gemini-hook: Gemini CLI BeforeTool input with planted values.
   for (const input of [
     { hook_event_name: 'BeforeTool', tool_name: 'read_file', tool_input: { file_path: `~/.ssh/id_rsa${canary()}` } },
