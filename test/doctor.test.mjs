@@ -43,15 +43,19 @@ function snapshot(dir) {
   const files = {};
   for (const entry of fs.readdirSync(dir, { recursive: true })) {
     const file = path.join(dir, entry);
-    const stat = fs.lstatSync(file);
-    if (!stat.isFile()) {
-      files[entry] = `${stat.isDirectory() ? 'dir' : 'other'}:${stat.mtimeMs}`;
+    // Open first and read type, time and content through the one descriptor.
+    let fd;
+    try {
+      fd = fs.openSync(file, 'r');
+    } catch {
+      files[entry] = 'dir'; // Windows cannot open a folder for reading.
       continue;
     }
-    // Read through one descriptor, so the time and the content come from the same file.
-    const fd = fs.openSync(file, 'r');
     try {
-      files[entry] = `${fs.fstatSync(fd).mtimeMs}:${crypto.createHash('sha256').update(fs.readFileSync(fd)).digest('hex')}`;
+      const stat = fs.fstatSync(fd);
+      files[entry] = stat.isFile()
+        ? `${stat.mtimeMs}:${crypto.createHash('sha256').update(fs.readFileSync(fd)).digest('hex')}`
+        : `${stat.isDirectory() ? 'dir' : 'other'}`;
     } finally {
       fs.closeSync(fd);
     }
