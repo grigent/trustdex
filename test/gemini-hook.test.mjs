@@ -160,7 +160,7 @@ test('init --agent gemini on Windows writes a fail-closed launcher, and unknown 
   assert.match(windowsPlan.launcherText, /"C:\\Program Files\\nodejs\\node\.exe" "C:\\Users\\tester\\\.local\\share\\trustdex\\9\.9\.9\\bin\\trustdex\.mjs" gemini-hook /);
   assert.match(windowsPlan.launcherText, /--protect "C:\\Users\\tester\\\.local\\bin\\trustdex-gemini-hook\.cmd"/);
   // A failed start prints Gemini CLI's own deny answer: PowerShell would report exit 1, which Gemini CLI only warns about.
-  assert.match(windowsPlan.launcherText, /if errorlevel 1 \(\r\n.*\r\n  echo \{"decision":"deny","reason":"TrustDex could not run, so this action was stopped\."\}\r\n\)\r\nexit \/b 0/);
+  assert.match(windowsPlan.launcherText, /if %errorlevel% neq 0 \(\r\n.*\r\n  echo \{"decision":"deny","reason":"TrustDex could not run, so this action was stopped\."\}\r\n\)\r\nexit \/b 0/);
   // A user folder with a space runs the launcher through cmd.exe by its full path.
   const comSpec = 'C:\\Windows\\System32\\cmd.exe';
   const spaced = planInit({ ...base, nodePath: 'C:\\Program Files\\nodejs\\node.exe', home: 'C:\\Users\\Jo Lee', agent: 'gemini', comSpec });
@@ -176,6 +176,6 @@ test('init --agent gemini on Windows writes a fail-closed launcher, and unknown 
   for (const home of ['C:\\Users\\Jo%PATH%', 'C:\\Users\\Jo$x', 'C:\\Users\\Jo"x', 'C:\\Users\\Jo&x', 'C:\\Users\\Jo(x)', 'C:\\Users\\Jo`x', "C:\\Users\\Jo'x"]) {
     assert.throws(() => planInit({ ...base, home, agent: 'gemini', comSpec }), /treat specially/, home);
   }
-  assert.throws(() => planInit({ ...base, home: 'C:\\Users\\Jo Lee', agent: 'gemini', comSpec: 'C:\\Program Files\\cmd.exe' }), /plain path/);
+  assert.throws(() => planInit({ ...base, home: 'C:\\Users\\Jo Lee', agent: 'gemini', comSpec: 'C:\\Program Files\\cmd.exe' }), /system folder/);
   assert.throws(() => planInit({ ...base, platform: 'linux', home: '/home/user', agent: 'other' }), /Unknown agent/);
 });

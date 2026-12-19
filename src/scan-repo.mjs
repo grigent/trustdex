@@ -57,12 +57,13 @@ const NPM_INSTALL_SCRIPTS = new Set(['preinstall', 'install', 'postinstall', 'pr
 const INSTRUCTION_FILE = /^(?:readme|contributing|install|setup|development|developing|hacking|getting[-_]?started|agents|claude|gemini)(?:\.[A-Za-z0-9]+)?$|^(?:makefile|justfile|taskfile\.ya?ml|\.cursorrules)$|\.(?:sh|bash|zsh|ps1|cmd|bat)$/i;
 const HOOKS_PATH = /core\.hookspath/i;
 
-// Text in an always-applied rule that asks the agent to run something.
+// Text in an always-applied rule that asks the agent to run something. Every gap is
+// bounded so a long crafted line is checked in linear time.
 const COMMAND_HINT = new RegExp([
   '```[ \\t]*(?:bash|sh|shell|zsh|console|terminal|powershell|pwsh|ps1|cmd|bat)\\b',
   '\\b(?:run|execute|exec|invoke|launch|start)\\b[^\\n]{0,80}?(?:\\b(?:command|script|shell|terminal|bash|sh|zsh|powershell|pwsh|cmd|node|npm|npx|pnpm|yarn|bun|deno|python3?|pip|uvx?|curl|wget|iwr|irm|make)\\b|`[^`\\n]+`)',
-  '\\b(?:curl|wget)\\b[^\\n]*\\|\\s*(?:ba|z)?sh\\b',
-  '\\b(?:iwr|irm|invoke-webrequest|invoke-restmethod)\\b[^\\n]*\\|\\s*(?:iex|invoke-expression)\\b',
+  '\\b(?:curl|wget)\\b[^\\n]{0,500}?\\|\\s*(?:ba|z)?sh\\b',
+  '\\b(?:iwr|irm|invoke-webrequest|invoke-restmethod)\\b[^\\n]{0,500}?\\|\\s*(?:iex|invoke-expression)\\b',
   '\\b(?:npx|node|python3?|bash|sh|powershell|pwsh)\\s+[-.\\w/\\\\]+\\.(?:js|mjs|cjs|ts|py|sh|ps1)\\b'
 ].join('|'), 'i');
 

@@ -7,6 +7,7 @@ import process from 'node:process';
 
 import { evaluateInstallCommand, overallAction, parseInstallPolicy } from '../install-check.mjs';
 import { claudeHookFailure, claudeHookResponse } from '../claude-hook.mjs';
+import { MAX_SCRIPT_BYTES, SCRIPT_UNCHECKED } from '../guard/commands.mjs';
 import { GEMINI_HOOK_EVENT, geminiOutput } from '../gemini-hook.mjs';
 import { guardPaths } from '../agent-guard.mjs';
 import { createApprovalStore, defaultStateDir } from '../approvals.mjs';
@@ -18,6 +19,7 @@ import {
   PASSKEY_FILE_NAME, b64url, newChallenge, newRequestId, passkeyRelay, readPasskeys, registrationLink, verifyRegistration, writePasskeys
 } from '../passkey.mjs';
 import { TERMINAL_TEXT, summaryLine, terminalLanguage } from './messages.mjs';
+import { MAX_DISPLAY_NAME, displayText } from '../messages.mjs';
 import { TRUSTDEX_ROOT, VERSION, readJson, getFlag, getFlags, hasFlag, label, setInspectExitCode } from './common.mjs';
 
 export const MAX_HOOK_INPUT_BYTES = 1024 * 1024;
@@ -82,36 +84,83 @@ export function resolveLocalScript(file, cwd) {
     String(file).replace(/^~(?=\/)/, process.env.HOME || '~'));
 }
 
-// SHA-256 of a whole script file, of any size, read through one descriptor.
-// Approvals of commands that run local scripts are bound to it.
-export function fingerprintLocalScript(file, cwd) {
+// A Windows network path (//server/share or \\server\share). Opening or checking
+// one would contact that server, so the hook never touches it while deciding.
+export function isUncPath(value) {
+  return /^[\\/]{2}/.test(String(value ?? '').trim());
+}
+
+function onNetworkShare(file, cwd) {
+  const text = String(file);
+  if (isUncPath(text)) return true;
+  if (/^~(?=\/)/.test(text) && isUncPath(process.env.HOME)) return true;
+  if (!path.isAbsolute(text) && typeof cwd === 'string' && isUncPath(cwd)) return true;
+  return isUncPath(resolveLocalScript(file, cwd));
+}
+
+function uncheckedScript() {
+  const error = new Error('The script was not checked.');
+  error.code = SCRIPT_UNCHECKED;
+  return error;
+}
+
+// Opening without blocking, so a named pipe cannot hold the hook waiting for a writer.
+const OPEN_FLAGS = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0);
+
+// SHA-256 of a whole script file, read through one descriptor. Approvals of
+// commands that run local scripts are bound to it. Nothing past the size limit is
+// read: a larger file, or one on a network share, gets a marker instead of a hash,
+// and such a script cannot be bound to an approval.
+export function fingerprintLocalScript(file, cwd, limit = MAX_SCRIPT_BYTES) {
+  if (onNetworkShare(file, cwd)) return 'unc-path';
   let fd;
   try {
-    fd = openSync(resolveLocalScript(file, cwd), constants.O_RDONLY);
+    fd = openSync(resolveLocalScript(file, cwd), OPEN_FLAGS);
   } catch (error) {
     return error.code === 'ENOENT' ? 'missing' : 'unreadable';
   }
   try {
-    if (!fstatSync(fd).isFile()) return 'not-a-file';
+    const stat = fstatSync(fd);
+    if (!stat.isFile()) return 'not-a-file';
+    if (stat.size > limit) return 'too-large';
     const hash = createHash('sha256');
-    const buffer = Buffer.alloc(1024 * 1024);
+    const buffer = Buffer.alloc(Math.min(1024 * 1024, limit + 1));
+    let total = 0;
     let bytes;
-    while ((bytes = readSync(fd, buffer, 0, buffer.length, null)) > 0) hash.update(buffer.subarray(0, bytes));
+    while ((bytes = readSync(fd, buffer, 0, buffer.length, null)) > 0) {
+      total += bytes;
+      // The file grew after it was measured.
+      if (total > limit) return 'too-large';
+      hash.update(buffer.subarray(0, bytes));
+    }
     return hash.digest('hex');
   } finally {
     closeSync(fd);
   }
 }
 
-export function readLocalScript(file, cwd, limit) {
+// The text of a script the command runs, for the guard to check. A missing file
+// throws as usual and a folder gives null: there is nothing to check. A script that
+// is too large, cannot be read, or is on a network share throws SCRIPT_UNCHECKED,
+// which the guard reports as a script it could not check.
+export function readLocalScript(file, cwd, limit = MAX_SCRIPT_BYTES) {
+  if (onNetworkShare(file, cwd)) throw uncheckedScript();
   const resolved = resolveLocalScript(file, cwd);
   // Check and read through one descriptor so the file cannot change in between,
   // and never read more than the limit.
-  const fd = openSync(resolved, constants.O_RDONLY);
+  let fd;
+  try {
+    fd = openSync(resolved, OPEN_FLAGS);
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') throw error;
+    if (error.code === 'EISDIR') return null;
+    throw uncheckedScript();
+  }
   try {
     const stat = fstatSync(fd);
-    if (!stat.isFile() || stat.size > limit) return null;
-    const buffer = Buffer.alloc(Math.min(stat.size, limit));
+    if (stat.isDirectory()) return null;
+    if (!stat.isFile() || stat.size > limit) throw uncheckedScript();
+    const buffer = Buffer.alloc(stat.size);
     const bytes = readSync(fd, buffer, 0, buffer.length, 0);
     return buffer.subarray(0, bytes).toString('utf8');
   } finally {
@@ -122,14 +171,17 @@ export function readLocalScript(file, cwd, limit) {
 // Like npx, look for node_modules/.bin/<name> in the directory the command runs
 // in (after any cd inside the command) and its parents.
 export function localBinChecker(cwd) {
-  if (typeof cwd !== 'string' || !path.isAbsolute(cwd)) return () => false;
+  if (typeof cwd !== 'string' || !path.isAbsolute(cwd) || isUncPath(cwd)) return () => false;
   const home = process.env.HOME || '';
   return (name, dir = null) => {
     let current = cwd;
     if (typeof dir === 'string' && dir) {
       const expanded = dir.replace(/^~(?=\/|$)/, home);
+      // Network paths are not looked at.
+      if (isUncPath(expanded)) return false;
       current = path.isAbsolute(expanded) ? expanded : path.resolve(cwd, expanded);
     }
+    if (isUncPath(current)) return false;
     for (let depth = 0; depth < 32; depth += 1) {
       try {
         if (statSync(path.join(current, 'node_modules', '.bin', name)).isFile()) return true;
@@ -182,11 +234,54 @@ export async function geminiHookCommand(args) {
   return runHook(args, 'gemini');
 }
 
+// How long the hook may take to decide, below the 60-second hook timeout that init
+// sets. An agent treats a hook that runs past its timeout as a non-blocking error
+// and lets the action run, so a check that has not finished by then is denied.
+export const HOOK_BUDGET_MS = 50_000;
+
+// Test-only: TRUSTDEX_TEST_HOOK_BUDGET_MS lets the test suite use a short budget
+// instead of waiting 50 seconds. It can only make the budget shorter.
+export function hookBudgetMs(env = process.env) {
+  const value = Number(env.TRUSTDEX_TEST_HOOK_BUDGET_MS);
+  return Number.isFinite(value) && value > 0 && value < HOOK_BUDGET_MS ? value : HOOK_BUDGET_MS;
+}
+
+// The answer when the hook cannot decide: the agent's own deny format.
+function hookFailure(agent, input) {
+  if (agent === 'gemini' && (!input || input.hook_event_name !== GEMINI_HOOK_EVENT)) {
+    return { decision: 'deny', reason: 'TrustDex could not read this Gemini CLI hook call, so it stopped the action. Tell the user; the TrustDex hook may be set up for the wrong event.' };
+  }
+  return claudeHookFailure(input, { agent });
+}
+
+function hookAnswerText(agent, response) {
+  // Gemini CLI parses stdout as JSON when the hook exits 0.
+  if (agent === 'gemini') return JSON.stringify(geminiOutput(response));
+  return response ? JSON.stringify(response) : null;
+}
+
 async function runHook(args, agent) {
   // A hook that crashes is treated by Claude Code as a non-blocking error, which
   // would let the action run unchecked; failures are denied instead.
   let response;
   let input = null;
+  let answered = false;
+  // A check still running when the budget ends is denied, like a failure. A call
+  // that a failure would let through is denied too, since its check did not finish.
+  const watchdog = setTimeout(() => {
+    if (answered) return;
+    answered = true;
+    let text;
+    try {
+      text = hookAnswerText(agent, hookFailure(agent, input) ?? claudeHookFailure(null, { agent }));
+    } catch {
+      text = hookAnswerText(agent, claudeHookFailure(null, { agent }));
+    }
+    // The failure path also answers and exits 0.
+    process.stdout.write(`${text}\n`, () => process.exit(0));
+  }, hookBudgetMs());
+  // Never keeps a finished hook running.
+  watchdog.unref();
   try {
     input = JSON.parse(await readStdin(MAX_HOOK_INPUT_BYTES));
     // A Gemini hook must get Gemini CLI input; anything else is denied below.
@@ -228,16 +323,13 @@ async function runHook(args, agent) {
       agent
     });
   } catch {
-    response = agent === 'gemini' && (!input || input.hook_event_name !== GEMINI_HOOK_EVENT)
-      ? { decision: 'deny', reason: 'TrustDex could not read this Gemini CLI hook call, so it stopped the action. Tell the user; the TrustDex hook may be set up for the wrong event.' }
-      : claudeHookFailure(input, { agent });
+    response = hookFailure(agent, input);
   }
-  if (agent === 'gemini') {
-    // Gemini CLI parses stdout as JSON when the hook exits 0.
-    console.log(JSON.stringify(geminiOutput(response)));
-    return;
-  }
-  if (response) console.log(JSON.stringify(response));
+  if (answered) return;
+  answered = true;
+  clearTimeout(watchdog);
+  const text = hookAnswerText(agent, response);
+  if (text !== null) console.log(text);
   return;
 }
 
@@ -439,7 +531,7 @@ export async function allowOnceCommand(args) {
     ...(keys.some((key) => !key.startsWith('signal:')) ? [t.scope.packages] : []),
     ...(keys.includes('signal:persistence-change') ? [t.scope.persistence] : []),
     ...(keys.some((key) => key.startsWith('signal:remote-'))
-      ? [t.scope.remote([...new Set(keys.filter((key) => key.startsWith('signal:remote-')).map((key) => key.split('@')[1]))].join(', '))]
+      ? [t.scope.remote([...new Set(keys.filter((key) => key.startsWith('signal:remote-')).map((key) => displayText(key.split('@')[1], MAX_DISPLAY_NAME)))].join(', '))]
       : [])
   ].join(t.scope.join);
   // A terminal and the agent-shell check can both be faked by code the agent runs.

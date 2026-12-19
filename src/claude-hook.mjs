@@ -23,7 +23,7 @@ import nodePath from 'node:path';
 import { guardBashCommand, guardFileTool, guardMcpTool, guardPaths, signalItem, toPosix } from './agent-guard.mjs';
 import { actionDigest } from './approvals.mjs';
 import { mentionsPackageTool } from './install-command.mjs';
-import { plainStopLine } from './messages.mjs';
+import { MAX_DISPLAY_NAME, displayText, plainStopLine } from './messages.mjs';
 import { guardPowerShellCommand } from './powershell-guard.mjs';
 
 const posixPath = nodePath.posix;
@@ -203,7 +203,7 @@ function scopeText(keys) {
   const parts = [];
   if (keys.some((key) => !key.startsWith('signal:'))) parts.push('these exact package versions for 24 hours');
   if (keys.includes('signal:persistence-change')) parts.push('changes to startup items and scheduled jobs for 1 hour');
-  const hosts = (prefix) => [...new Set(keys.filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length)))].join(', ');
+  const hosts = (prefix) => [...new Set(keys.filter((key) => key.startsWith(prefix)).map((key) => displayText(key.slice(prefix.length), MAX_DISPLAY_NAME)))].join(', ');
   if (hosts('signal:remote-secret-access@')) parts.push(`reading secret files on ${hosts('signal:remote-secret-access@')} over SSH for 1 hour`);
   if (hosts('signal:remote-config-change@')) parts.push(`changing settings and secret files on ${hosts('signal:remote-config-change@')} over SSH for 1 hour`);
   return `That allows ${parts.join(' and ')}, in any command.`;
@@ -214,7 +214,7 @@ function reasonText(items, code, itemKeys, { paused = false, lang } = {}) {
   const packageScoped = itemScoped && itemKeys.some((key) => !key.startsWith('signal:'));
   const remoteOnly = itemScoped && itemKeys.every((key) => key.startsWith('signal:remote-'));
   const risky = items.filter((item) => item.action !== 'allow');
-  const lines = risky.map((item) => `- ${item.name} [${item.signals.join(', ')}]: ${item.reasons.join(' ')}`);
+  const lines = risky.map((item) => `- ${displayText(item.name, MAX_DISPLAY_NAME)} [${item.signals.join(', ')}]: ${displayText(item.reasons.join(' '))}`);
   // A plain sentence for the person first; the technical lines after it are for the agent.
   const plain = plainStopLine({
     kind: packageScoped ? 'package' : remoteOnly ? 'remote' : itemScoped ? 'persistence' : 'general',
@@ -253,7 +253,7 @@ function reasonText(items, code, itemKeys, { paused = false, lang } = {}) {
 function summary(items) {
   return items
     .filter((item) => item.action !== 'allow')
-    .map((item) => ({ name: item.name, signals: item.signals, reasons: item.reasons }));
+    .map((item) => ({ name: displayText(item.name, MAX_DISPLAY_NAME), signals: item.signals, reasons: item.reasons.map((reason) => displayText(reason)) }));
 }
 
 // The part of a tool call an approval is bound to: what the action does, not
@@ -361,6 +361,8 @@ export async function evaluateToolCall(input, options = {}) {
 // A fingerprint per script file the check read: the full-file hash from
 // options.fingerprintScript when available (it also covers files too large to
 // check), otherwise a hash of the text the check saw, or 'unreadable'.
+const UNBOUND_SCRIPT_FINGERPRINTS = new Set(['too-large', 'unc-path']);
+
 function scriptFingerprints(scriptsRead, fingerprintScript) {
   return [...scriptsRead.values()]
     .map(({ file, cwd, content }) => {
@@ -414,7 +416,10 @@ export async function claudeHookResponse(rawInput, options = {}) {
   const digest = actionDigest(input.tool_name, subject);
   const itemKeys = itemApprovalKeys(items);
   // A malware advisory takes precedence over new and previously issued approvals.
-  const store = items.some((item) => item.signals.includes('known-malicious-release')) ? null : options.approvals;
+  // A script too large to fingerprint, or on a network share, cannot be bound to an
+  // approval, so such an action gets no approval code.
+  const unbound = (subject.scripts ?? []).some(([, , fingerprint]) => UNBOUND_SCRIPT_FINGERPRINTS.has(fingerprint));
+  const store = unbound || items.some((item) => item.signals.includes('known-malicious-release')) ? null : options.approvals;
   if (store?.consume(digest, itemKeys ?? [])) return null;
 
   if (action === 'ask' && options.onRisk === 'ask') {

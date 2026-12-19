@@ -86,8 +86,14 @@ function collectCommands(fullText, depth = 0) {
 // When a command runs a local script file (bash x.sh, python3 x.py, source x),
 // read that file through options.readScript and check it like a here-document:
 // shell scripts are parsed, other interpreters have their mentioned paths
-// checked. An unreadable or oversized script yields nothing extra.
-const MAX_SCRIPT_BYTES = 1024 * 1024;
+// checked. A script that exists but is too large or cannot be read is reported
+// as unchecked (see SCRIPT_UNCHECKED).
+export const MAX_SCRIPT_BYTES = 1024 * 1024;
+
+// Error code a readScript function throws for a script that exists but that it
+// cannot or will not read (too large, not readable, on a network share). Any other
+// failure, or a null result, means there is nothing to check (no such file).
+export const SCRIPT_UNCHECKED = 'TRUSTDEX_SCRIPT_UNCHECKED';
 
 // Programs whose output is the content of the files they name, so `cat x.sh | sh`
 // runs x.sh.
@@ -210,7 +216,8 @@ function plannedFiles(commands, bodies = []) {
 // shell scripts are parsed, other interpreters have their mentioned paths
 // checked. A script that the same command line creates is checked by the content
 // the line gives it, or by the file it is copied from. A script that runs but
-// cannot be read at all is reported through options.unreadScripts.
+// cannot be read at all is reported through options.unreadScripts, and one that
+// exists but is too large or unreadable through options.uncheckedScripts.
 function scriptFileCommands(commands, options, depth = 0, planned = null) {
   if (depth > 2) return [];
   const created = planned || plannedFiles(commands, options.heredocBodies || []);
@@ -220,7 +227,8 @@ function scriptFileCommands(commands, options, depth = 0, planned = null) {
     try {
       const content = options.readScript(file, options.cwd, MAX_SCRIPT_BYTES);
       return typeof content === 'string' ? content : null;
-    } catch {
+    } catch (error) {
+      if (error?.code === SCRIPT_UNCHECKED && Array.isArray(options.uncheckedScripts)) options.uncheckedScripts.push(file);
       return null;
     }
   };
