@@ -12,6 +12,8 @@
 // `tool_input.command`; each file it adds, updates, deletes, or moves to is
 // checked as a write.
 
+import nodePath from 'node:path';
+
 export const CODEX_HOOK_MATCHER = '^(?:Bash|apply_patch|mcp__.+)$';
 
 const CODEX_PROBLEMS = {
@@ -21,15 +23,26 @@ const CODEX_PROBLEMS = {
   'wrong-event': 'TrustDex was called for a Codex event other than PreToolUse, so it cannot check the action.'
 };
 
-const PATCH_FILE = /^\*\*\* (?:Add|Update|Delete) File: (.+)$|^\*\*\* Move to: (.+)$/;
+// Header matching is looser than Codex's own parser (any case and spacing), so
+// a header Codex accepts is never missed; a looser match only adds checks.
+const PATCH_FILE = /^\*\*\*\s*(?:(?:Add|Update|Delete)\s+File|Move\s+to)\s*:\s*(.+)$/i;
+// Codex trims patch lines with Rust's Unicode trim, which also removes U+0085.
+const PATCH_SPACE = /^[\s\u0085]+|[\s\u0085]+$/g;
 
 export function patchFiles(patch) {
   const files = [];
-  for (const line of String(patch).split(/\r?\n/)) {
-    const match = PATCH_FILE.exec(line.trim());
-    if (match) files.push((match[1] ?? match[2]).trim());
+  // Split on every line break a parser might honor (lone CR included), so no
+  // header can hide at the end of another line.
+  for (const line of String(patch).split(/\r\n?|[\n\u0085\u2028\u2029]/)) {
+    const match = PATCH_FILE.exec(line.replace(PATCH_SPACE, ''));
+    if (match) files.push(match[1].replace(PATCH_SPACE, ''));
   }
   return [...new Set(files.filter(Boolean))];
+}
+
+// Single-quotes a folder for a shell `cd`.
+function cdCommand(dir, command) {
+  return `cd '${dir.replace(/'/g, `'\\''`)}' && ${command}`;
 }
 
 // A shell command may arrive as one string or as an argv list such as
@@ -52,17 +65,35 @@ export function normalizeCodexInput(input) {
   });
   if (input.hook_event_name !== 'PreToolUse') return base('Codex', {}, 'wrong-event');
   if (/^mcp__.+?__.+$/i.test(tool)) return base(tool, raw ?? {}, raw ? null : 'missing-input');
+  // A command or patch may run in another folder (`workdir`); it must be a string.
+  const badWorkdir = Boolean(raw && raw.workdir !== undefined && typeof raw.workdir !== 'string');
+  const workdir = raw && typeof raw.workdir === 'string' && raw.workdir.trim()
+    ? (nodePath.posix.isAbsolute(raw.workdir) || cwd === undefined ? raw.workdir : nodePath.posix.join(cwd, raw.workdir)) : null;
+  const runIn = workdir ?? cwd;
+  const writes = (files) => files.map((file) => ({ tool_name: 'Write', tool_input: { file_path: file }, ...(runIn !== undefined ? { cwd: runIn } : {}) }));
   if (tool === 'Bash') {
     const command = raw ? shellText(raw.command) : null;
-    return base('Bash', command ? { command } : {}, !raw ? 'missing-input' : !command || !command.trim() ? 'missing-field' : null);
+    const problem = !raw ? 'missing-input' : !command || !command.trim() || badWorkdir ? 'missing-field' : null;
+    const extraCalls = [];
+    if (!problem) {
+      // Codex also applies a patch given to the shell (`apply_patch <<'EOF' ...`
+      // or ["apply_patch", patch]) itself, so its files are checked as writes.
+      if (/\*\*\*\s*Begin\s+Patch/i.test(command)) extraCalls.push(...writes(patchFiles(command)));
+      // The shell guard reads relative paths against `cd`, so a command run in
+      // another folder is also checked as `cd <folder> && <command>`.
+      if (workdir && workdir !== cwd) extraCalls.push({ tool_name: 'Bash', tool_input: { command: cdCommand(workdir, command) }, ...(cwd !== undefined ? { cwd } : {}) });
+    }
+    return base('Bash', command ? { command } : {}, problem, { extraCalls });
   }
   if (tool === 'apply_patch') {
     const patch = raw && typeof raw.command === 'string' ? raw.command : raw && typeof raw.patch === 'string' ? raw.patch : null;
     const files = patch ? patchFiles(patch) : [];
-    const calls = files.map((file) => ({ tool_name: 'Write', tool_input: { file_path: file }, ...(cwd !== undefined ? { cwd } : {}) }));
-    return base('Write', calls[0]?.tool_input ?? {}, !raw ? 'missing-input' : !files.length ? 'missing-field' : null, {
+    const calls = writes(files);
+    const out = base('Write', calls[0]?.tool_input ?? {}, !raw ? 'missing-input' : !files.length || badWorkdir ? 'missing-field' : null, {
       extraCalls: calls.slice(1), approvalInput: { tool, patch }
     });
+    // Relative patch paths are relative to the folder the patch is applied in.
+    return runIn !== undefined ? { ...out, cwd: runIn } : out;
   }
   return base('Codex', {}, 'unknown-tool');
 }
