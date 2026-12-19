@@ -187,6 +187,18 @@ export function guardBashCommand(command, paths, options = {}) {
     if (program === 'git' && words.some((word) => /^core\.hookspath$/i.test(word)) && words[1] === 'config' && words.length > 3) {
       add('command:startup-item', 'persistence-change', 'Points git at a different hooks directory, which runs code on every commit or checkout.');
     }
+    // Other git settings that make git run a program: on every git command (fsmonitor),
+    // when it talks to a remote (sshCommand, gitProxy), in every new repository
+    // (init.templateDir copies its hooks), or through aliases and helpers starting with !.
+    if (program === 'git' && words[1] === 'config' && words.length > 3 && !words.some((word) => /^--(?:get|get-all|get-regexp|list|unset|unset-all|remove-section|show-origin)$/.test(word))) {
+      const keyIndex = words.findIndex((word, index) => index >= 2 && !word.startsWith('-'));
+      const key = (words[keyIndex] || '').toLowerCase();
+      const value = words[keyIndex + 1] || '';
+      const runsProgram = /^(?:core\.fsmonitor|core\.sshcommand|core\.gitproxy|init\.templatedir|gpg\.program|gpg\.\w+\.program)$/.test(key) ||
+        /^filter\..+\.(?:clean|smudge|process)$/.test(key) || /^diff\..+\.(?:textconv|command)$/.test(key) ||
+        (/^(?:alias\..+|credential(?:\..+)?\.helper)$/.test(key) && value.startsWith('!'));
+      if (runsProgram) add('command:startup-item', 'persistence-change', 'Sets a git option that makes git run a program later, for example on every git command or in every new repository.');
+    }
 
     const trustdexIndex = argv.findIndex((word) => isTrustdexWord(word, trustdexAliases));
     const trustdexArgs = trustdexIndex >= 0 ? argv.slice(trustdexIndex + 1) : [];
@@ -307,7 +319,8 @@ export function guardBashCommand(command, paths, options = {}) {
         if (kinds.includes('config') && !readOnly) {
           add('command:agent-or-gate-config', 'guard-tamper', 'Changes agent settings, MCP configuration, or TrustDex itself; a changed gate can no longer protect you.');
         }
-        if (kinds.includes('persistence') && !readOnly) {
+        // ssh reads its config and keys (-F, -i); it does not change them.
+        if (kinds.includes('persistence') && !readOnly && !/^(?:ssh|autossh|mosh|ssh-add)$/.test(program)) {
           add('command:startup-item', 'persistence-change', 'Adds or changes something that runs automatically at login or on a schedule.');
         }
       }

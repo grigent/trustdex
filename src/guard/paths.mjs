@@ -77,6 +77,11 @@ export function guardPaths({ home: rawHome = os.homedir(), trustdexRoot: rawRoot
       '/etc/crontab', '/etc/profile', '/etc/zshrc', '/etc/bashrc',
       ...['.zshrc', '.zshenv', '.zprofile', '.zlogin', '.bashrc', '.bash_profile', '.profile', '.config/fish/config.fish'].map(h),
       h('.config/autostart/'), h('.config/systemd/user/'),
+      // SSH runs ~/.ssh/rc at every login and ProxyCommand or LocalCommand from its
+      // config; authorized_keys decides who can log in. Global git config can make git
+      // run a program on every command.
+      h('.ssh/authorized_keys'), h('.ssh/authorized_keys2'), h('.ssh/rc'), h('.ssh/config'),
+      h('.gitconfig'), h('.config/git/config'), '/etc/gitconfig', '/etc/ssh/sshrc',
       // Windows: the Startup folders run their contents at every sign-in.
       h('AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/'),
       '/C:/ProgramData/Microsoft/Windows/Start Menu/Programs/StartUp/'
@@ -86,7 +91,9 @@ export function guardPaths({ home: rawHome = os.homedir(), trustdexRoot: rawRoot
     // A VS Code workspace task can run when its folder is opened (runOn: folderOpen),
     // from .vscode/tasks.json or the "tasks" section of a .code-workspace file.
     persistenceNames: [/(^|\/)\.git\/hooks\/[^/]+$/i, /(^|\/)Documents\/(?:Windows)?PowerShell\/[^/]*profile\.ps1$/i,
-      /(^|\/)\.vscode\/tasks\.json$/i, /\.code-workspace$/i]
+      /(^|\/)\.vscode\/tasks\.json$/i, /\.code-workspace$/i,
+      // A repository's own git config can also make git run a program (core.fsmonitor, hooksPath).
+      /(^|\/)\.git\/config$/i]
   };
 }
 
