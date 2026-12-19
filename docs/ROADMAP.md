@@ -101,6 +101,18 @@ TrustDex is early-stage. This roadmap communicates direction and is not a releas
 - TrustDex 0.25.1 stops reading git commit and tag messages as file paths, so an ordinary commit whose message contains "~" or " / " is no longer stopped.
 - TrustDex 0.26.0 protects Gemini CLI and Codex sessions too: `trustdex init --agent gemini`, `--agent codex`, or `--agent all` (every agent found, after one yes) adds hooks with the same checks as the Claude Code hook. It also asks before agents change SSH login files or git settings that run programs, blocks agent plugin installs and more December malware releases, and rates match-all file rules as broad. Devin CLI and Cursor are not covered yet: Devin CLI documents its hook tool names but not their inputs or deny output, and Cursor's hook reference could not be checked.
 
+## Now: protect everyone by default
+
+AI agents are multiplying, and most people who run them are not security engineers. TrustDex should keep everyone away from dangerous actions with its defaults alone, and be easy to set up and check without a terminal habit.
+
+- one step for every agent on the computer, on macOS, Linux, and Windows (`trustdex init --agent all`; done for Claude Code, Codex, and Gemini CLI)
+- `trustdex doctor`: show in plain words whether each agent is really protected, with the exact fix, and a safe self-test
+- `trustdex scan-repo`: check a cloned repository for files that run code when it is opened (agent hooks, folder-open tasks, auto-applied rules) before opening it with an agent or editor
+- Windows user folders with spaces for the Gemini CLI and Codex hooks
+- Devin CLI and Cursor hooks once their official documentation specifies tool inputs and the deny answer
+- faster malware advisory updates: a signed, offline-verifiable advisory file that can be refreshed between releases, without trusting the network at check time
+- plain-language Korean and English messages for every stop, so a person knows what was stopped and what to do
+
 ## Now: harden the boundary
 
 - keep expanding adversarial fixtures for MCP JSON, Codex TOML, skills, and plugin manifests
