@@ -194,6 +194,19 @@ function renameWithRetry(from, to, { tries = 12 } = {}) {
   }
 }
 
+// fs.cpSync is not used: on Windows some Node versions silently skip folders whose
+// path has non-English letters (a Korean user folder), leaving a copy without code.
+function copyTree(from, to) {
+  const stat = fs.lstatSync(from);
+  if (stat.isSymbolicLink()) return;
+  if (stat.isDirectory()) {
+    fs.mkdirSync(to, { recursive: true });
+    for (const name of fs.readdirSync(from)) copyTree(path.join(from, name), path.join(to, name));
+  } else if (stat.isFile()) {
+    fs.copyFileSync(from, to);
+  }
+}
+
 function writeAtomic(file, text, mode) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const temporary = `${file}.${process.pid}.tmp`;
@@ -228,9 +241,15 @@ export function applyInit(plan, { now = Date.now() } = {}) {
     fs.mkdirSync(staging, { recursive: true });
     for (const item of COPIED) {
       const from = path.join(plan.sourceRoot, item);
-      if (fs.existsSync(from)) fs.cpSync(from, path.join(staging, item), { recursive: true });
+      if (fs.existsSync(from)) copyTree(from, path.join(staging, item));
+    }
+    if (!fs.existsSync(path.join(staging, 'bin', 'trustdex.mjs'))) {
+      fs.rmSync(staging, { recursive: true, force: true });
+      throw new Error(`Copying TrustDex to ${plan.installDir} did not work. Nothing was changed.`);
     }
     fs.mkdirSync(path.dirname(plan.installDir), { recursive: true });
+    // A copy left incomplete by an earlier version of init (no entry file) is replaced.
+    if (fs.existsSync(plan.installDir)) fs.rmSync(plan.installDir, { recursive: true, force: true });
     renameWithRetry(staging, plan.installDir);
   }
 
