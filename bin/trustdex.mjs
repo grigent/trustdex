@@ -51,6 +51,7 @@ import {
 import {
   initCommand
 } from '../src/cli/init.mjs';
+import { doctorCommand } from '../src/cli/doctor.mjs';
 import {
   provenanceCommand,
   trustSourceCommand,
@@ -97,6 +98,7 @@ const COMMANDS = new Map([
   ['gemini-hook', geminiHookCommand],
   ['codex-hook', codexHookCommand],
   ['init', initCommand],
+  ['doctor', doctorCommand],
   ['slack-approver', slackApproverCommand],
   ['allow-once', allowOnceCommand],
   ['provenance', provenanceCommand],

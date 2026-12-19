@@ -1,0 +1,272 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+import { guardBashCommand, guardPaths } from '../src/agent-guard.mjs';
+import { compareVersions, matcherCovers, requiredTools, splitHookCommand } from '../src/doctor.mjs';
+import { AGENTS } from '../src/init.mjs';
+import { findGitBash } from '../src/cli/init.mjs';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const cli = path.join(root, 'bin', 'trustdex.mjs');
+const windows = process.platform === 'win32';
+
+function tempHome(t) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'trustdex-doctor-test-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(home, '.codex'));
+  fs.mkdirSync(path.join(home, '.gemini'));
+  return home;
+}
+
+function run(home, ...args) {
+  return spawnSync(process.execPath, [cli, ...args], {
+    cwd: home, encoding: 'utf8', timeout: 120_000, env: { ...process.env, HOME: home, USERPROFILE: home }
+  });
+}
+
+function doctorJson(home, ...args) {
+  const result = run(home, 'doctor', '--json', ...args);
+  assert.ok([0, 1].includes(result.status), result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.kind, 'trustdex-doctor');
+  return { result, report, byAgent: Object.fromEntries(report.agents.map((entry) => [entry.agent, entry])) };
+}
+
+// Every file under the home folder with its content hash and modification time.
+function snapshot(dir) {
+  const files = {};
+  for (const entry of fs.readdirSync(dir, { recursive: true })) {
+    const file = path.join(dir, entry);
+    // Open first and read type, time and content through the one descriptor.
+    let fd;
+    try {
+      fd = fs.openSync(file, 'r');
+    } catch {
+      files[entry] = 'dir'; // Windows cannot open a folder for reading.
+      continue;
+    }
+    try {
+      const stat = fs.fstatSync(fd);
+      files[entry] = stat.isFile()
+        ? `${stat.mtimeMs}:${crypto.createHash('sha256').update(fs.readFileSync(fd)).digest('hex')}`
+        : `${stat.isDirectory() ? 'dir' : 'other'}`;
+    } finally {
+      fs.closeSync(fd);
+    }
+  }
+  return files;
+}
+
+function settingsFile(home, agent) {
+  return path.join(home, ...AGENTS[agent].settings);
+}
+
+function editHook(home, agent, change) {
+  const file = settingsFile(home, agent);
+  const settings = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const group = settings.hooks[AGENTS[agent].event].at(-1);
+  change(group, group.hooks[0]);
+  fs.writeFileSync(file, JSON.stringify(settings, null, 2));
+}
+
+// init --agent all in a fresh home; on Windows the Claude Code hook needs Git Bash.
+function initAll(t, home) {
+  if (windows && !findGitBash()) {
+    t.skip('Git Bash is not installed, and init needs it on Windows');
+    return false;
+  }
+  const result = run(home, 'init', '--agent', 'all', '--yes');
+  assert.equal(result.status, 0, result.stderr);
+  return true;
+}
+
+test('a fresh home folder: every agent found is MISSING, with the command that fixes it', (t) => {
+  const home = tempHome(t);
+  const before = snapshot(home);
+  const { result, report, byAgent } = doctorJson(home);
+  assert.equal(result.status, 1);
+  assert.deepEqual(report.agents.map((entry) => entry.agent), ['claude', 'codex', 'gemini']);
+  for (const entry of report.agents) {
+    assert.equal(entry.status, 'MISSING');
+    assert.equal(entry.settingsPath, settingsFile(home, entry.agent));
+    assert.ok(entry.problems.length > 0);
+    for (const item of entry.problems) assert.equal(typeof item.message, 'string');
+  }
+  assert.equal(byAgent.claude.fix, 'trustdex init --agent claude');
+  assert.equal(byAgent.codex.fix, 'trustdex init --agent codex');
+  assert.equal(byAgent.gemini.fix, 'trustdex init --agent gemini');
+
+  const text = run(home, 'doctor');
+  assert.equal(text.status, 1);
+  assert.match(text.stdout, /Claude Code: MISSING/);
+  assert.match(text.stdout, /Fix: trustdex init --agent claude/);
+  assert.match(text.stdout, /0 of 3 protected\. 3 need attention/);
+  assert.deepEqual(snapshot(home), before, 'doctor wrote nothing');
+});
+
+test('after init --agent all every agent is OK, and --test sees each hook allow and deny', (t) => {
+  const home = tempHome(t);
+  if (!initAll(t, home)) return;
+  const { result, byAgent } = doctorJson(home);
+  assert.equal(byAgent.claude.status, 'OK');
+  assert.equal(byAgent.claude.fix, null);
+  assert.equal(result.status, 0);
+  for (const agent of ['codex', 'gemini']) assert.equal(byAgent[agent].status, 'OK', JSON.stringify(byAgent[agent]));
+
+  const text = run(home, 'doctor');
+  assert.equal(text.status, 0, text.stdout);
+  assert.match(text.stdout, /All 3 agents are protected by TrustDex\./);
+  assert.match(text.stdout, /trustdex doctor --test/);
+
+  const before = snapshot(home);
+  const tested = doctorJson(home, '--test');
+  assert.equal(tested.result.status, 0, tested.result.stdout);
+  for (const entry of tested.report.agents) {
+    assert.deepEqual(entry.test, { allowed: true, denied: true, passed: true }, entry.agent);
+    assert.equal(entry.status, 'OK');
+  }
+  const testText = run(home, 'doctor', '--test');
+  assert.equal(testText.status, 0);
+  assert.match(testText.stdout, /The test passed\./);
+  assert.deepEqual(snapshot(home), before, 'doctor --test wrote nothing in the home folder');
+  assert.ok(!fs.existsSync(path.join(home, '.config', 'trustdex', 'state')), 'the stopped sample left no approval record behind');
+});
+
+test('a hook whose node is gone is BROKEN, and doctor names the fix', (t) => {
+  const home = tempHome(t);
+  if (!initAll(t, home)) return;
+  const missing = path.join(home, 'no-such-dir', windows ? 'node.exe' : 'node').replace(/\\/g, '/');
+  editHook(home, 'claude', (group, hook) => {
+    hook.command = hook.command.replace(/^'[^']*'/, `'${missing}'`);
+  });
+  const before = snapshot(home);
+  const { result, byAgent } = doctorJson(home, ...(windows ? [] : ['--test']));
+  assert.equal(result.status, 1);
+  assert.equal(byAgent.claude.status, 'BROKEN');
+  assert.deepEqual(byAgent.claude.problems.map((item) => item.code), ['node-missing']);
+  assert.equal(byAgent.claude.fix, 'trustdex init --agent claude');
+  assert.equal(byAgent.claude.test, undefined, 'a BROKEN hook is not run');
+  const text = run(home, 'doctor');
+  assert.match(text.stdout, /Claude Code: BROKEN/);
+  assert.match(text.stdout, /node program the hook starts no longer exists/);
+  assert.match(text.stdout, /Fix: trustdex init --agent claude/);
+  assert.ok(!text.stdout.includes(missing), 'doctor prints no value from the settings file');
+  assert.deepEqual(snapshot(home), before, 'doctor wrote nothing');
+});
+
+test('a narrowed matcher, a lost fail-safe ending, a hand-changed command or a missing copy is BROKEN', (t) => {
+  const home = tempHome(t);
+  if (!initAll(t, home)) return;
+  const original = fs.readFileSync(settingsFile(home, 'claude'), 'utf8');
+  const codes = (change) => {
+    fs.writeFileSync(settingsFile(home, 'claude'), original);
+    editHook(home, 'claude', change);
+    const { byAgent } = doctorJson(home);
+    assert.equal(byAgent.claude.status, 'BROKEN');
+    return byAgent.claude.problems.map((item) => item.code);
+  };
+  assert.deepEqual(codes((group) => { group.matcher = 'Bash'; }), ['matcher-gap']);
+  assert.deepEqual(codes((group, hook) => { hook.command = hook.command.replace(/ \|\| \{.*$/, ''); }), ['no-fail-closed']);
+  assert.ok(codes((group, hook) => { hook.command = `$(echo node) ${hook.command}`; }).includes('hook-changed'));
+  fs.writeFileSync(settingsFile(home, 'claude'), original);
+  const policy = path.join(home, '.config', 'trustdex', 'install-policy.json');
+  fs.renameSync(policy, `${policy}.moved`);
+  assert.deepEqual(doctorJson(home).byAgent.claude.problems.map((item) => item.code), ['policy-missing']);
+  fs.renameSync(`${policy}.moved`, policy);
+  assert.equal(doctorJson(home).byAgent.claude.status, 'OK');
+});
+
+test('a hook running an older copy than the newest installed one is OUTDATED', (t) => {
+  const home = tempHome(t);
+  if (!initAll(t, home)) return;
+  const newer = path.join(home, '.local', 'share', 'trustdex', '99.0.0', 'bin');
+  fs.mkdirSync(newer, { recursive: true });
+  fs.writeFileSync(path.join(newer, 'trustdex.mjs'), '');
+  // A folder without a TrustDex copy, or with a name that is not a version, does not count.
+  fs.mkdirSync(path.join(home, '.local', 'share', 'trustdex', '100.0.0'));
+  fs.mkdirSync(path.join(home, '.local', 'share', 'trustdex', '101.0.0.tmp', 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(home, '.local', 'share', 'trustdex', '101.0.0.tmp', 'bin', 'trustdex.mjs'), '');
+  const { result, byAgent } = doctorJson(home);
+  assert.equal(result.status, 1);
+  assert.equal(byAgent.claude.status, 'OUTDATED');
+  assert.deepEqual(byAgent.claude.problems.map((item) => item.code), ['older-version']);
+  assert.match(byAgent.claude.problems[0].message, /\(99\.0\.0\)/);
+  assert.equal(byAgent.claude.fix, 'trustdex init --agent claude');
+  assert.match(run(home, 'doctor').stdout, /Claude Code: OUTDATED/);
+});
+
+test('doctor takes only --test and --json', (t) => {
+  const home = tempHome(t);
+  const result = run(home, 'doctor', '--fix');
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /doctor takes only --test and --json/);
+});
+
+test('agents may run trustdex doctor (read-only) but not trustdex init', () => {
+  const home = '/Users/tester';
+  const paths = guardPaths({
+    home,
+    trustdexRoot: '/Users/tester/.local/share/trustdex/0.26.0',
+    policyPath: '~/.config/trustdex/install-policy.json',
+    stateDir: '~/.config/trustdex/state'
+  });
+  const signals = (command) => guardBashCommand(command, paths, { cwd: '/Users/tester/project', home }).map((item) => item.signals[0]);
+  for (const command of [
+    'trustdex doctor',
+    'trustdex doctor --test',
+    'trustdex doctor --json',
+    'trustdex doctor --test --json',
+    "'/c/Users/tester/.local/bin/trustdex.cmd' doctor --test"
+  ]) {
+    assert.deepEqual(signals(command), [], command);
+  }
+  for (const command of ['trustdex init --yes', 'trustdex init --agent all --yes', 'trustdex doctor && trustdex init --agent codex --yes']) {
+    assert.ok(signals(command).includes('guard-tamper'), command);
+  }
+});
+
+test('the installed Claude Code hook lets an agent run trustdex doctor --test and still stops trustdex init', { skip: windows ? 'the hook runs through Git Bash on Windows; covered by the guard test above' : false }, (t) => {
+  const home = tempHome(t);
+  if (!initAll(t, home)) return;
+  const settings = JSON.parse(fs.readFileSync(settingsFile(home, 'claude'), 'utf8'));
+  const command = settings.hooks.PreToolUse.at(-1).hooks[0].command;
+  const ask = (bash) => spawnSync('/bin/sh', ['-c', command], {
+    input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: bash }, cwd: home }),
+    encoding: 'utf8', env: { ...process.env, HOME: home }, timeout: 60_000
+  });
+  for (const bash of ['trustdex doctor', 'trustdex doctor --test --json']) {
+    const out = ask(bash);
+    assert.equal(out.status, 0, out.stderr);
+    assert.equal(out.stdout.trim(), '', `${bash} is allowed`);
+  }
+  const init = ask('trustdex init --agent all --yes');
+  assert.equal(init.status, 0, init.stderr);
+  assert.equal(JSON.parse(init.stdout).hookSpecificOutput.permissionDecision, 'deny');
+});
+
+test('hook command words, matcher coverage and version order', () => {
+  assert.deepEqual(splitHookCommand("'/usr/bin/node' '/h/.local/share/trustdex/1.0.0/bin/trustdex.mjs' claude-hook --protect '/a b/it'\\''s' || { exit 2; }"),
+    ['/usr/bin/node', '/h/.local/share/trustdex/1.0.0/bin/trustdex.mjs', 'claude-hook', '--protect', "/a b/it's"]);
+  assert.equal(splitHookCommand('$(curl x) trustdex.mjs claude-hook'), null);
+  assert.equal(splitHookCommand("'unterminated"), null);
+  for (const agent of Object.keys(AGENTS)) {
+    assert.ok(matcherCovers(agent, AGENTS[agent].matcher), agent);
+    assert.ok(matcherCovers(agent, undefined), agent);
+    assert.ok(requiredTools(agent).length >= 3, agent);
+  }
+  assert.ok(requiredTools('claude').includes('Read'));
+  assert.ok(!matcherCovers('claude', 'Bash|Read'));
+  assert.ok(!matcherCovers('claude', 'Bash|PowerShell|Read|Grep|Glob|Write|Edit|MultiEdit|NotebookEdit'), 'MCP tools are no longer covered');
+  assert.ok(!matcherCovers('codex', '^(?:Bash|mcp__.+)$'), 'apply_patch is no longer covered');
+  assert.ok(!matcherCovers('gemini', '('));
+  assert.ok(matcherCovers('gemini', '.*'));
+  assert.equal(compareVersions('0.26.0', '0.27.0'), -1);
+  assert.equal(compareVersions('1.0.0', '1.0.0-beta.1'), 1);
+  assert.equal(compareVersions('0.10.0', '0.9.9'), 1);
+});
