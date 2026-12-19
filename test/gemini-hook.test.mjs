@@ -161,6 +161,21 @@ test('init --agent gemini on Windows writes a fail-closed launcher, and unknown 
   assert.match(windowsPlan.launcherText, /--protect "C:\\Users\\tester\\\.local\\bin\\trustdex-gemini-hook\.cmd"/);
   // A failed start prints Gemini CLI's own deny answer: PowerShell would report exit 1, which Gemini CLI only warns about.
   assert.match(windowsPlan.launcherText, /if errorlevel 1 \(\r\n.*\r\n  echo \{"decision":"deny","reason":"TrustDex could not run, so this action was stopped\."\}\r\n\)\r\nexit \/b 0/);
-  assert.throws(() => planInit({ ...base, home: 'C:\\Users\\Jo Lee', agent: 'gemini' }), /without spaces/);
+  // A user folder with a space runs the launcher through cmd.exe by its full path.
+  const comSpec = 'C:\\Windows\\System32\\cmd.exe';
+  const spaced = planInit({ ...base, nodePath: 'C:\\Program Files\\nodejs\\node.exe', home: 'C:\\Users\\Jo Lee', agent: 'gemini', comSpec });
+  assert.equal(spaced.hookCommand, 'C:\\Windows\\System32\\cmd.exe /d /c "C:\\Users\\Jo Lee\\.local\\bin\\trustdex-gemini-hook.cmd"');
+  assert.match(spaced.launcherText, /"C:\\Users\\Jo Lee\\\.local\\share\\trustdex\\9\.9\.9\\bin\\trustdex\.mjs" gemini-hook /);
+  // Non-English letters: paths under the user folder come from the launcher's own folder,
+  // because cmd.exe reads the .cmd file in the console code page.
+  const korean = planInit({ ...base, nodePath: 'C:\\Program Files\\nodejs\\node.exe', home: 'C:\\Users\\홍길동', agent: 'gemini', comSpec });
+  assert.equal(korean.hookCommand, 'C:\\Windows\\System32\\cmd.exe /d /c "C:\\Users\\홍길동\\.local\\bin\\trustdex-gemini-hook.cmd"');
+  assert.match(korean.launcherText, /"C:\\Program Files\\nodejs\\node\.exe" "%~dp0\.\.\\share\\trustdex\\9\.9\.9\\bin\\trustdex\.mjs" gemini-hook --install-policy "%~dp0\.\.\\\.\.\\\.config\\trustdex\\install-policy\.json"/);
+  assert.doesNotMatch(korean.launcherText, /홍길동/);
+  assert.throws(() => planInit({ ...base, home: 'C:\\Users\\홍길동', nodePath: 'C:\\Users\\홍길동\\node.exe', agent: 'gemini', comSpec }), /only English letters/);
+  for (const home of ['C:\\Users\\Jo%PATH%', 'C:\\Users\\Jo$x', 'C:\\Users\\Jo"x', 'C:\\Users\\Jo&x', 'C:\\Users\\Jo(x)', 'C:\\Users\\Jo`x', "C:\\Users\\Jo'x"]) {
+    assert.throws(() => planInit({ ...base, home, agent: 'gemini', comSpec }), /treat specially/, home);
+  }
+  assert.throws(() => planInit({ ...base, home: 'C:\\Users\\Jo Lee', agent: 'gemini', comSpec: 'C:\\Program Files\\cmd.exe' }), /plain path/);
   assert.throws(() => planInit({ ...base, platform: 'linux', home: '/home/user', agent: 'other' }), /Unknown agent/);
 });

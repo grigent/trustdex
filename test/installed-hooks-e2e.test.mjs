@@ -39,7 +39,7 @@ test.after(() => {
 function hookEntry(home, file, event) {
   const settings = JSON.parse(fs.readFileSync(path.join(home, file), 'utf8'));
   const hooks = (settings.hooks?.[event] || []).flatMap((group) => group.hooks || [])
-    .filter((hook) => /(?:trustdex\.mjs['"]?\s+(?:claude|codex|gemini)-hook|trustdex-(?:codex|gemini)-hook\.cmd$)/.test(String(hook.command)));
+    .filter((hook) => /(?:trustdex\.mjs['"]?\s+(?:claude|codex|gemini)-hook|trustdex-(?:codex|gemini)-hook\.cmd"?$)/.test(String(hook.command)));
   assert.equal(hooks.length, 1, `exactly one TrustDex ${event} hook in ${file}`);
   return hooks[0];
 }
@@ -86,14 +86,21 @@ function assertFailsClosed(shell, home, command, input, env) {
 const WINDOWS_SHELLS = [['cmd.exe', ['/d', '/s', '/c']], ['powershell.exe', ['-NoProfile', '-NonInteractive', '-Command']]];
 
 function runWindows([shell, args], command, input, env) {
-  return spawnSync(shell, [...args, command], { input: JSON.stringify(input), encoding: 'utf8', env, timeout: 60_000 });
+  // cmd.exe gets the command quoted and as is, the way Node runs one with shell: true.
+  const cmd = shell === 'cmd.exe';
+  return spawnSync(shell, [...args, cmd ? `"${command}"` : command], {
+    input: JSON.stringify(input), encoding: 'utf8', env, timeout: 60_000, windowsVerbatimArguments: cmd
+  });
 }
 
 function checkWindowsLauncher(home, hook, risky, harmless, decide, env) {
-  assert.match(hook.command, /^[A-Za-z]:\\\S+trustdex-(?:codex|gemini)-hook\.cmd$/);
-  const launcher = fs.readFileSync(hook.command, 'utf8');
+  const form = /^(?:[A-Za-z]:\\[\w.\\-]+\\cmd\.exe \/d \/c "([A-Za-z]:\\[^"]+trustdex-(?:codex|gemini)-hook\.cmd)"|([A-Za-z]:\\\S+trustdex-(?:codex|gemini)-hook\.cmd))$/.exec(hook.command);
+  assert.ok(form, hook.command);
+  const file = form[1] || form[2];
+  const launcher = fs.readFileSync(file, 'utf8');
   const installed = path.join(home, '.local', 'share', 'trustdex', version, 'bin', 'trustdex.mjs');
-  assert.ok(launcher.includes(`"${installed}"`), 'the launcher runs the installed copy');
+  const relative = `"%~dp0${path.relative(path.dirname(file), installed)}"`;
+  assert.ok(launcher.includes(`"${installed}"`) || launcher.includes(relative), 'the launcher runs the installed copy');
   for (const shell of WINDOWS_SHELLS) {
     const denied = runWindows(shell, hook.command, risky, env);
     assert.equal(denied.status, 0, `${shell[0]}: ${denied.stderr}`);
@@ -103,7 +110,7 @@ function checkWindowsLauncher(home, hook, risky, harmless, decide, env) {
   }
   // A launcher whose node is missing answers "deny" itself in both shells (PowerShell
   // would turn a failing exit code into 1, which the agents only warn about).
-  fs.writeFileSync(hook.command, launcher.replace(`"${process.execPath}"`, `"${path.join(home, 'no-such-dir', 'node.exe')}"`));
+  fs.writeFileSync(file, launcher.replace(`"${process.execPath}"`, `"${path.join(home, 'no-such-dir', 'node.exe')}"`));
   try {
     for (const shell of WINDOWS_SHELLS) {
       const out = runWindows(shell, hook.command, risky, env);
@@ -112,7 +119,7 @@ function checkWindowsLauncher(home, hook, risky, harmless, decide, env) {
       assert.match(out.stderr, /TrustDex could not run, so this action was stopped\./);
     }
   } finally {
-    fs.writeFileSync(hook.command, launcher);
+    fs.writeFileSync(file, launcher);
   }
 }
 
@@ -200,4 +207,39 @@ test('installed Gemini CLI hook denies an SSH key read and allows a harmless com
   assert.deepEqual(JSON.parse(harmless.stdout), {});
 
   assertFailsClosed(shell, home, hook.command, risky, env);
+});
+
+// A Windows user folder with a space and Korean letters: the Gemini CLI and Codex
+// hooks run through cmd.exe by full path, and doctor reads them back as OK.
+test('Windows: Gemini CLI and Codex hooks work in a user folder with a space and Korean letters', { skip: !windows && 'Windows only' }, () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'trustdex e2e 홍길동-'));
+  try {
+    fs.mkdirSync(path.join(home, '.codex'));
+    fs.mkdirSync(path.join(home, '.gemini'));
+    const env = { ...process.env, HOME: home, USERPROFILE: home };
+    const installDir = path.join(home, '.local', 'share', 'trustdex', version);
+    for (const agent of ['gemini', 'codex']) {
+      const before = fs.existsSync(installDir) ? fs.readdirSync(installDir).join(',') : '(none)';
+      const result = spawnSync(process.execPath, [cli, 'init', '--agent', agent, '--yes'], { cwd: home, encoding: 'utf8', env });
+      assert.equal(result.status, 0, `${agent}: ${result.stderr} (install folder before: ${before}; entry there: ${fs.existsSync(path.join(installDir, 'bin', 'trustdex.mjs'))})`);
+    }
+    const key = path.join(home, '.ssh', 'id_rsa');
+    checkWindowsLauncher(home, hookEntry(home, path.join('.codex', 'hooks.json'), 'PreToolUse'),
+      { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: `Get-Content '${key}'` }, cwd: home },
+      { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'Get-Date' }, cwd: home },
+      (out) => out.hookSpecificOutput?.permissionDecision, env);
+    checkWindowsLauncher(home, hookEntry(home, path.join('.gemini', 'settings.json'), 'BeforeTool'),
+      { hook_event_name: 'BeforeTool', tool_name: 'read_file', tool_input: { file_path: key }, cwd: home },
+      { hook_event_name: 'BeforeTool', tool_name: 'run_shell_command', tool_input: { command: 'Get-Date' }, cwd: home },
+      (out) => out.decision, env);
+    const doctor = spawnSync(process.execPath, [cli, 'doctor', '--test', '--json'], { cwd: home, encoding: 'utf8', env, timeout: 120_000 });
+    const report = JSON.parse(doctor.stdout);
+    for (const agent of ['gemini', 'codex']) {
+      const entry = report.agents.find((a) => a.agent === agent);
+      assert.equal(entry?.status, 'OK', `${agent}: ${JSON.stringify(entry)}`);
+      assert.equal(entry?.test?.passed, true, `${agent} self-test: ${JSON.stringify(entry?.test)}`);
+    }
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 });

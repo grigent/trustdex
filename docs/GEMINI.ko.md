@@ -74,7 +74,7 @@ npx trustdex@<exact-version> init --agent gemini
 - 훅은 `run_shell_command`, `read_file`, `read_many_files`, `write_file`, `replace`, `glob`, `grep_search`(옛 이름 `search_file_content`), `list_directory`와 모든 MCP 도구를 검사합니다. 웹 검색이나 할 일 목록처럼 파일을 건드리지 않는 도구는 훅으로 보내지 않습니다.
 - Gemini CLI는 도구 실행 전에 "물어보기" 답을 받지 않으므로 위험한 호출은 거부합니다. 그래도 필요하면 사람이 자기 터미널에서 `trustdex allow-once <코드>`로 한 번 허용합니다. Claude Code 훅과 같습니다.
 - 검사할 수 없는 호출(모르는 도구, 입력 없음, 다른 훅 이벤트)은 거부하고, TrustDex가 아예 실행되지 못하면 훅이 종료 코드 2로 끝나 Gemini CLI가 막습니다. 다른 종료 코드는 Gemini CLI에서 경고로만 처리됩니다.
-- 윈도우에서는 Gemini CLI와 Codex가 훅 명령을 cmd.exe나 PowerShell로 실행하므로, 훅이 `~/.local/bin`의 작은 `.cmd` 실행 파일을 거칩니다. 이 파일은 TrustDex가 시작하지 못하면 "거부"로 답합니다. 사용자 폴더 경로에 공백이 없어야 합니다. 에이전트는 이 파일을 고치거나 지울 수 없습니다.
+- 윈도우에서는 Gemini CLI와 Codex가 훅 명령을 cmd.exe나 PowerShell로 실행하므로, 훅이 `~/.local/bin`의 작은 `.cmd` 실행 파일을 거칩니다. 이 파일은 TrustDex가 시작하지 못하면 "거부"로 답합니다. 띄어쓰기나 한글이 들어간 사용자 폴더도 됩니다(이때 훅은 cmd.exe를 통해 실행 파일을 전체 경로로 실행해요). `%`, `$`, `&`, 따옴표, 괄호 같은 문자가 들어간 폴더 이름은 설정을 거절합니다. 에이전트는 이 파일을 고치거나 지울 수 없습니다.
 
 ## 검사와 게이트
 

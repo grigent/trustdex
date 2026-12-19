@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- On Windows, `trustdex init --agent gemini|codex` now works in a user folder with spaces or non-English letters (for example Korean). The hook runs the launcher through cmd.exe by its full path, the launcher names the folders under the user folder relative to itself, and `trustdex doctor` reads both forms. Folder names with `%`, `$`, `&`, quotes or brackets are still refused. On Windows, init also tries again for a few seconds when a just-copied folder is briefly held open (for example by a virus scanner).
+- `trustdex init` no longer leaves an incomplete copy (without its code) in a Windows user folder with non-English letters, which some Node versions caused by silently skipping folders while copying; init now copies file by file, checks the copy, and replaces an incomplete one. Run `trustdex doctor` to see whether an earlier setup is affected.
 - When the hook stops or pauses an AI agent's action (Claude Code, Grok Build, Gemini CLI, Codex), its message now starts with one plain sentence a non-developer understands: what was stopped and what to do. It is in Korean when `TRUSTDEX_LANG` starts with `ko` or the locale is Korean (`TRUSTDEX_LANG=en` forces English). The technical lines for the agent follow unchanged, and every decision stays the same; only the text changed.
 - `trustdex gui` now starts in Korean when the browser's language is Korean (English otherwise), and the 한국어/English switch changes only that tab. In Korean, every problem from the status check is shown as a plain Korean sentence by its stable code (an unknown code falls back to the English text), and project-check findings say in Korean which file they are in. See [docs/GUI.md](docs/GUI.md).
 
