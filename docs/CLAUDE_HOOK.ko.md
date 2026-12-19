@@ -84,7 +84,9 @@ If the user understands it and still wants it, they type this in their own termi
 
 에이전트는 자기 행동을 승인할 수 없습니다. 훅은 `allow-once`가 들어간 에이전트 명령을 모두 멈춥니다(`trustdex allow-once --list`만 예외). 터미널 흉내 도구로 감싸거나, 따옴표 안에 넣거나, 스크립트에 적어도 마찬가지입니다. `allow-once` 자체도 AI 에이전트가 띄운 셸에서는 실행을 거부합니다(`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CODEX_SANDBOX`, `GEMINI_CLI`를 확인). 둘 다 정적 검사라 스스로 승인하기를 어렵게 할 뿐 불가능하게 만들지는 않습니다. 에이전트가 만들 수 없는 것은 휴대폰 인증번호이므로, 슬랙을 쓰지 않더라도 설정해 두세요. 에이전트가 실행한 코드도 내 계정으로 돌아 키 파일을 읽을 수는 있으니, 에이전트 권한은 최소로 두고 Claude Code 샌드박스도 함께 쓰세요.
 
-`allow-once`와 `slack-approver --setup-code`는 `TRUSTDEX_LANG=ko`를 설정하거나 시스템 언어가 한국어면 한글로 나옵니다(`TRUSTDEX_LANG=en`은 영어로 고정). 훅이 에이전트에게 보내는 메시지는 영어로 둡니다.
+`allow-once`와 `slack-approver --setup-code`는 `TRUSTDEX_LANG=ko`를 설정하거나 시스템 언어가 한국어면 한글로 나와요(`TRUSTDEX_LANG=en`은 영어로 고정).
+
+훅이 작업을 멈추거나 잠시 세우면, 메시지 첫 줄에 사람을 위한 쉬운 문장이 하나 나와요. 무엇을 멈췄고 어떻게 하면 되는지 알려 줘요. `TRUSTDEX_LANG`이 `ko`로 시작하거나, 그렇지 않을 때 `LC_ALL`, `LC_MESSAGES`, `LANG`이나 시스템 언어가 한국어면 한국어로 나오고, `TRUSTDEX_LANG=en`이면 영어로 고정돼요. 그다음 줄들(신호 이름, 코드, `allow-once` 안내)은 에이전트가 읽도록 영어로 그대로 둬요. 이 문장은 정해진 문구라서 명령, 경로, 파일 내용, 도구 이름을 담지 않아요.
 
 패키지 경고는 평소 작업이 막히지 않도록 다르게 다룹니다.
 - 대상: 너무 최근 릴리스, 설치 스크립트, 새 패키지, 사용 중단·철회 버전, 처음 보는 게시자, 유명 이름 흉내

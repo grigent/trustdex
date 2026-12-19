@@ -23,6 +23,7 @@ import nodePath from 'node:path';
 import { guardBashCommand, guardFileTool, guardMcpTool, guardPaths, signalItem, toPosix } from './agent-guard.mjs';
 import { actionDigest } from './approvals.mjs';
 import { mentionsPackageTool } from './install-command.mjs';
+import { plainStopLine } from './messages.mjs';
 import { guardPowerShellCommand } from './powershell-guard.mjs';
 
 const posixPath = nodePath.posix;
@@ -152,12 +153,13 @@ export function normalizeHookInput(input, { platform = process.platform, agent =
   };
 }
 
-function grokDenial(grok) {
+function grokDenial(grok, lang) {
   return {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
       permissionDecision: 'deny',
       permissionDecisionReason: [
+        plainStopLine({ kind: 'unchecked', next: 'update', lang }),
         `TrustDex stopped this Grok Build action (${Object.hasOwn(GROK_TOOLS, grok.tool) ? grok.tool : 'an unrecognized tool'}) because it could not check it.`,
         GROK_PROBLEMS[grok.problem],
         'Do not retry it in another form or work around this check. Tell the user; TrustDex may need an update for this Grok Build version.'
@@ -207,18 +209,27 @@ function scopeText(keys) {
   return `That allows ${parts.join(' and ')}, in any command.`;
 }
 
-function reasonText(items, code, itemKeys) {
+function reasonText(items, code, itemKeys, { paused = false, lang } = {}) {
   const itemScoped = Array.isArray(itemKeys) && itemKeys.length > 0;
   const packageScoped = itemScoped && itemKeys.some((key) => !key.startsWith('signal:'));
+  const remoteOnly = itemScoped && itemKeys.every((key) => key.startsWith('signal:remote-'));
   const risky = items.filter((item) => item.action !== 'allow');
   const lines = risky.map((item) => `- ${item.name} [${item.signals.join(', ')}]: ${item.reasons.join(' ')}`);
-  const head = packageScoped
+  // A plain sentence for the person first; the technical lines after it are for the agent.
+  const plain = plainStopLine({
+    kind: packageScoped ? 'package' : remoteOnly ? 'remote' : itemScoped ? 'persistence' : 'general',
+    next: paused ? 'ask' : code ? 'withCode' : 'noCode',
+    mode: paused ? 'paused' : 'stopped',
+    lang
+  });
+  const technical = packageScoped
     ? 'TrustDex stopped this action because a package version looks risky.'
     : itemScoped
-      ? (itemKeys.every((key) => key.startsWith('signal:remote-'))
+      ? (remoteOnly
         ? 'TrustDex stopped this action because it reads secrets or changes settings on a remote server over SSH.'
         : 'TrustDex stopped this action because it changes what runs automatically on this computer or settings on a server.')
       : 'TrustDex stopped this action because it could harm this computer or leak credentials.';
+  const head = paused ? technical.replace('TrustDex stopped', 'TrustDex flagged') : technical;
   const next = [];
   if (itemScoped) {
     if (packageScoped) next.push('If a safer alternative is named above (an older exact version, or --ignore-scripts), use it without asking the user.');
@@ -236,7 +247,7 @@ function reasonText(items, code, itemKeys) {
   } else {
     next.push('Do not retry it in another form or work around this check. Explain the risk to the user in plain words.');
   }
-  return [head, ...lines, ...next].join('\n');
+  return [plain, head, ...lines, ...next].join('\n');
 }
 
 function summary(items) {
@@ -374,9 +385,9 @@ export async function claudeHookResponse(rawInput, options = {}) {
   if (!input || typeof input !== 'object' || typeof input.tool_name !== 'string') {
     throw new Error('Invalid hook input.');
   }
-  if (input.grok?.problem) return grokDenial(input.grok);
-  if (input.gemini?.problem) return geminiDenial(input.gemini);
-  if (input.codex?.problem) return codexDenial(input.codex);
+  if (input.grok?.problem) return grokDenial(input.grok, options.lang);
+  if (input.gemini?.problem) return geminiDenial(input.gemini, options.lang);
+  if (input.codex?.problem) return codexDenial(input.codex, options.lang);
   // Remember which local script files the check read, so an approval of
   // `bash x.sh` is bound to what x.sh contained when the user approved it.
   const scriptsRead = new Map();
@@ -411,7 +422,7 @@ export async function claudeHookResponse(rawInput, options = {}) {
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
         permissionDecision: 'ask',
-        permissionDecisionReason: reasonText(items, null, itemKeys).replace('TrustDex stopped', 'TrustDex flagged')
+        permissionDecisionReason: reasonText(items, null, itemKeys, { paused: true, lang: options.lang })
       }
     };
   }
@@ -426,7 +437,7 @@ export async function claudeHookResponse(rawInput, options = {}) {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
       permissionDecision: 'deny',
-      permissionDecisionReason: reasonText(items, code, itemKeys)
+      permissionDecisionReason: reasonText(items, code, itemKeys, { lang: options.lang })
     }
   };
 }
@@ -442,9 +453,9 @@ export function claudeHookFailure(rawInput = null, options = {}) {
   } catch {
     input = null;
   }
-  if (input?.grok?.problem) return grokDenial(input.grok);
-  if (input?.gemini?.problem) return geminiDenial(input.gemini);
-  if (input?.codex?.problem) return codexDenial(input.codex);
+  if (input?.grok?.problem) return grokDenial(input.grok, options.lang);
+  if (input?.gemini?.problem) return geminiDenial(input.gemini, options.lang);
+  if (input?.codex?.problem) return codexDenial(input.codex, options.lang);
   if (input && typeof input === 'object' && typeof input.tool_name === 'string') {
     if (isMcpTool(input.tool_name) && !isSlackReactionTool(input.tool_name) && !slackCodeMessage(input.tool_name, input.tool_input)) {
       // An MCP call that names no path, command, or approval cannot touch what the guard protects.
@@ -473,7 +484,10 @@ export function claudeHookFailure(rawInput = null, options = {}) {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
       permissionDecision: 'deny',
-      permissionDecisionReason: 'TrustDex could not evaluate this action, so it stopped it. Tell the user; the TrustDex policy or installation may need attention.'
+      permissionDecisionReason: [
+        plainStopLine({ kind: 'unchecked', next: 'failure', lang: options.lang }),
+        'TrustDex could not evaluate this action, so it stopped it. Tell the user; the TrustDex policy or installation may need attention.'
+      ].join('\n')
     }
   };
 }

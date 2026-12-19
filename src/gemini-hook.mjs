@@ -14,6 +14,8 @@
 
 import nodePath from 'node:path';
 
+import { plainStopLine } from './messages.mjs';
+
 export const GEMINI_HOOK_EVENT = 'BeforeTool';
 
 const GEMINI_TOOLS = {
@@ -190,10 +192,11 @@ export function normalizeGeminiInput(input, { platform = process.platform } = {}
   };
 }
 
-export function geminiDenial(gemini) {
+export function geminiDenial(gemini, lang) {
   return {
     decision: 'deny',
     reason: [
+      plainStopLine({ kind: 'unchecked', next: 'update', lang }),
       `TrustDex stopped this Gemini CLI action (${Object.hasOwn(GEMINI_TOOLS, gemini.tool) || gemini.tool === 'read_many_files' ? gemini.tool : 'an unrecognized tool'}) because it could not check it.`,
       GEMINI_PROBLEMS[gemini.problem],
       'Do not retry it in another form or work around this check. Tell the user; TrustDex may need an update for this Gemini CLI version.'
