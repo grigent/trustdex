@@ -29,6 +29,7 @@ export const PAGE_HTML = `<!doctype html>
     <div class="row">
       <button id="check" type="button" data-t="check"></button>
       <button id="test" type="button" data-t="test"></button>
+      <button id="setupAll" type="button" class="primary" hidden data-t="setupAll"></button>
     </div>
     <ul id="agents" class="list"></ul>
   </section>
@@ -41,6 +42,16 @@ export const PAGE_HTML = `<!doctype html>
       <button id="apply" type="button" class="primary" data-t="apply"></button>
       <button id="cancel" type="button" data-t="cancel"></button>
     </div>
+  </section>
+  <section id="setupAllBox" hidden>
+    <h2 data-t="setupAll"></h2>
+    <p class="hint" data-t="allIntro"></p>
+    <ul id="allPlans" class="list"></ul>
+    <div class="row">
+      <button id="applyAll" type="button" class="primary" data-t="applyAll"></button>
+      <button id="cancelAll" type="button" data-t="cancel"></button>
+    </div>
+    <ul id="allResults" class="list"></ul>
   </section>
   <section>
     <h2 data-t="pendingTitle"></h2>
@@ -151,6 +162,9 @@ const TEXT = {
     onRisk: (r, n) => r === 'ask' ? 'Risky actions are shown as a ' + n + ' question; very risky ones are stopped.' : 'Risky actions are stopped; you allow one with trustdex allow-once in your own terminal.',
     keptStrict: 'Your current setup already stops risky actions, so it stays that way.',
     apply: 'Confirm and set up', cancel: 'Cancel',
+    setupAll: 'Protect all agents', applyAll: 'Confirm and set up all',
+    allIntro: 'TrustDex will make these changes for each agent that is not protected yet. Nothing changes until you press the button below.',
+    cannotPlan: 'Cannot be set up from this screen: ', notSetUp: 'Not set up: ',
     done: (r) => 'Done. Start a new ' + r.agentName + ' session for protection to take effect.' + (r.agent === 'codex' ? ' Then type /hooks in Codex and trust the TrustDex hook.' : '') + (r.backupPath ? ' Previous settings: ' + r.backupPath : ''),
     pendingTitle: 'Actions waiting for your approval',
     pendingHint: 'This screen only shows them. To allow one, type the command shown in your own terminal (or approve it in Slack if you set that up). Approve only if you asked for it yourself.',
@@ -180,6 +194,9 @@ const TEXT = {
     onRisk: (r, n) => r === 'ask' ? '위험한 작업은 ' + n + ' 확인 창으로 묻고, 매우 위험한 작업은 막아요.' : '위험한 작업은 막아요. 허용하려면 본인 터미널에서 trustdex allow-once 를 입력해요.',
     keptStrict: '지금 설정이 이미 위험한 작업을 바로 막고 있어서 그대로 유지해요.',
     apply: '확인하고 설정', cancel: '취소',
+    setupAll: '모든 에이전트 보호하기', applyAll: '확인하고 모두 설정',
+    allIntro: '아직 보호되지 않은 에이전트마다 TrustDex가 아래처럼 바꿔요. 아래 버튼을 누르기 전에는 아무것도 바뀌지 않아요.',
+    cannotPlan: '이 화면에서 설정할 수 없어요: ', notSetUp: '설정하지 못했어요: ',
     done: (r) => '완료. 보호가 적용되도록 ' + r.agentName + '을(를) 새로 시작하세요.' + (r.agent === 'codex' ? ' 그다음 Codex에서 /hooks 를 입력해 TrustDex 훅을 신뢰하세요.' : '') + (r.backupPath ? ' 이전 설정: ' + r.backupPath : ''),
     pendingTitle: '허용을 기다리는 작업',
     pendingHint: '이 화면은 보여주기만 해요. 허용하려면 보이는 명령을 본인 터미널에 입력하세요 (슬랙 승인을 설정했다면 슬랙에서도 돼요). 직접 요청한 작업일 때만 허용하세요.',
@@ -214,6 +231,10 @@ let lastDoctor = null;
 let lastPending = null;
 let lastFindings = null;
 let plan = null;
+// "Protect all agents": one entry per agent that is not OK, each with its own
+// one-time plan (or the error the server gave for it), then one result line each.
+let allPlans = null;
+let allResults = null;
 
 async function api(method, route, body) {
   const options = { method, headers: { 'X-TrustDex-Token': token }, cache: 'no-store', credentials: 'omit' };
@@ -271,6 +292,43 @@ function renderDoctor() {
     }
     list.append(item);
   }
+  $('setupAll').hidden = !needsSetup().length;
+}
+
+function needsSetup() {
+  return lastDoctor ? lastDoctor.agents.filter((a) => a.status !== 'OK') : [];
+}
+
+function planItems(p) {
+  return [...t.steps(p.steps).map((s) => el('li', s)), el('li', t.onRisk(p.onRisk, p.agentName))];
+}
+
+function renderAll() {
+  const box = $('setupAllBox');
+  box.hidden = !allPlans && !allResults;
+  const list = $('allPlans');
+  list.replaceChildren();
+  for (const entry of allPlans || []) {
+    const item = el('li');
+    item.append(el('strong', entry.name));
+    if (entry.plan) {
+      const steps = el('ol');
+      steps.replaceChildren(...planItems(entry.plan));
+      item.append(steps);
+      if (entry.plan.keptStrict) item.append(el('p', t.keptStrict, 'small'));
+    } else {
+      item.append(el('p', t.cannotPlan + entry.error, 'small'));
+    }
+    list.append(item);
+  }
+  $('applyAll').hidden = !(allPlans || []).some((entry) => entry.plan);
+  $('cancelAll').hidden = !allPlans;
+  const results = $('allResults');
+  results.replaceChildren();
+  for (const r of allResults || []) {
+    const text = r.result ? r.name + ': ' + t.done(r.result) : r.name + ': ' + (r.planned ? t.failed : t.notSetUp) + r.error;
+    results.append(el('li', text, r.result ? 'small' : 'small notice'));
+  }
 }
 
 function renderPlan() {
@@ -279,7 +337,7 @@ function renderPlan() {
   if (!plan) return;
   $('setupIntro').textContent = t.setupIntro(plan.agentName);
   const steps = $('setupSteps');
-  steps.replaceChildren(...t.steps(plan.steps).map((s) => el('li', s)), el('li', t.onRisk(plan.onRisk, plan.agentName)));
+  steps.replaceChildren(...planItems(plan));
   $('setupStrict').hidden = !plan.keptStrict;
 }
 
@@ -330,18 +388,47 @@ function render() {
   for (const node of document.querySelectorAll('[data-t]')) node.textContent = t[node.dataset.t];
   $('lang').textContent = t.other;
   $('folder').placeholder = t.folder;
-  renderDoctor(); renderPlan(); renderPending(); renderFindings();
+  renderDoctor(); renderPlan(); renderAll(); renderPending(); renderFindings();
 }
 
 async function loadDoctor(test) { lastDoctor = test ? await api('POST', '/api/doctor/test', {}) : await api('GET', '/api/doctor'); renderDoctor(); }
 async function loadPending() { lastPending = (await api('GET', '/api/pending')).pending; renderPending(); }
-async function showPlan(agent, strict) { notice(''); plan = await api('POST', '/api/setup/plan', { agent, strict }); renderPlan(); $('setup').scrollIntoView(); }
+async function showPlan(agent, strict) {
+  notice(''); allPlans = null; allResults = null; renderAll();
+  plan = await api('POST', '/api/setup/plan', { agent, strict }); renderPlan(); $('setup').scrollIntoView();
+}
+// Asks for every plan first and changes nothing; the one Confirm below applies them.
+// An agent whose plan or setup fails is reported on its own line and the rest go on.
+async function showAllPlans() {
+  notice(''); plan = null; renderPlan(); allPlans = null; allResults = null;
+  const entries = [];
+  for (const a of needsSetup()) {
+    try { entries.push({ agent: a.agent, name: a.name, plan: await api('POST', '/api/setup/plan', { agent: a.agent, strict: false }) }); }
+    catch (error) { entries.push({ agent: a.agent, name: a.name, error: error.message }); }
+  }
+  allPlans = entries; renderAll(); $('setupAllBox').scrollIntoView();
+}
+async function applyAllPlans() {
+  const entries = allPlans || [];
+  allPlans = null;
+  const results = [];
+  for (const entry of entries) {
+    if (!entry.plan) { results.push({ name: entry.name, error: entry.error }); continue; }
+    try { results.push({ name: entry.name, result: await api('POST', '/api/setup/apply', { planId: entry.plan.planId, confirm: true }) }); }
+    catch (error) { results.push({ name: entry.name, planned: true, error: error.message }); }
+  }
+  allResults = results; renderAll();
+  await loadDoctor(false);
+}
 
 $('lang').addEventListener('click', () => { lang = lang === 'ko' ? 'en' : 'ko'; render(); });
 $('check').addEventListener('click', () => busy($('check'), () => loadDoctor(false)));
 $('test').addEventListener('click', () => busy($('test'), () => loadDoctor(true)));
 $('pendingRefresh').addEventListener('click', () => busy($('pendingRefresh'), loadPending));
 $('cancel').addEventListener('click', () => { plan = null; renderPlan(); });
+$('setupAll').addEventListener('click', () => busy($('setupAll'), showAllPlans));
+$('applyAll').addEventListener('click', () => busy($('applyAll'), applyAllPlans));
+$('cancelAll').addEventListener('click', () => { allPlans = null; allResults = null; renderAll(); });
 $('apply').addEventListener('click', () => busy($('apply'), async () => {
   const result = await api('POST', '/api/setup/apply', { planId: plan.planId, confirm: true });
   plan = null; renderPlan();
