@@ -52,6 +52,7 @@ import {
   initCommand
 } from '../src/cli/init.mjs';
 import { doctorCommand } from '../src/cli/doctor.mjs';
+import { guiCommand } from '../src/cli/gui.mjs';
 import {
   provenanceCommand,
   trustSourceCommand,
@@ -99,6 +100,7 @@ const COMMANDS = new Map([
   ['codex-hook', codexHookCommand],
   ['init', initCommand],
   ['doctor', doctorCommand],
+  ['gui', guiCommand],
   ['slack-approver', slackApproverCommand],
   ['allow-once', allowOnceCommand],
   ['provenance', provenanceCommand],
