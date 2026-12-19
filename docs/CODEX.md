@@ -228,6 +228,22 @@ npx trustdex@0.12.0 inspect-plugin ./path/to/plugin.json --pack strict
 
 These report observable signals such as piped shell installers, references to sensitive paths, network URLs, and wildcard tool scopes. They do not prove a skill or plugin is safe.
 
+## Hook: check every tool call
+
+TrustDex can check each Codex tool call before it runs, with the same checks as the [Claude Code hook](CLAUDE_HOOK.md). Set it up in one step on macOS or Linux:
+
+```bash
+npx trustdex@<exact-version> init --agent codex
+```
+
+It shows the plan, asks for "yes", and adds one `PreToolUse` hook to `~/.codex/hooks.json` (backed up first; other hooks are kept). Codex runs a new hook only after you trust it, so type `/hooks` in Codex once and trust the TrustDex hook. Undo it with `trustdex init --agent codex --uninstall`.
+
+- The hook checks shell commands (`Bash`, including commands sent as an argument list), `apply_patch` (every file a patch adds, updates, deletes, or moves to is checked as a write), and every MCP tool.
+- Codex does not support an "ask" answer from a hook (it would let the tool run), so a risky call is denied. If the person still wants it, they allow it once with `trustdex allow-once <code>` in their own terminal.
+- A call the hook cannot check is denied, and if TrustDex cannot run at all the hook exits with code 2, which Codex treats as a block.
+- Agents cannot edit `~/.codex/hooks.json`, a project's `.codex/hooks.json`, or `/etc/codex/`, so they cannot remove the hook.
+- Windows is not supported yet.
+
 ## Gate MCP configuration in CI
 
 Repositories that ship an MCP configuration for agents can gate it on every pull request with the [TrustDex GitHub Action](../README.md#github-action). Pin the action to a reviewed commit SHA.

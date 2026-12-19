@@ -37,6 +37,8 @@ export function guardPaths({ home: rawHome = os.homedir(), trustdexRoot: rawRoot
       // Installed Claude Code plugins and Gemini CLI extensions bring their own hooks
       // and MCP servers, which load in every session.
       h('.claude/plugins/'), h('.gemini/extensions/'),
+      // Codex and Devin CLI run the command hooks listed in these files.
+      h('.codex/hooks.json'), '/etc/codex/', h('.config/devin/config.json'), h('AppData/Roaming/devin/config.json'),
       ...(trustdexRoot ? [trustdexRoot + path.sep] : []),
       ...(policyPath ? [policyPath] : []),
       ...(stateDir ? [stateDir + path.sep] : [])
@@ -46,7 +48,8 @@ export function guardPaths({ home: rawHome = os.homedir(), trustdexRoot: rawRoot
       /(^|\/)\.grok\/config\.toml$/i, /(^|\/)\.grok\/hooks\//i, /(^|\/)\.cursor\/hooks\.json$/i,
       // Gemini CLI also loads a project's .gemini/settings.json, hooks included; worms
       // plant a SessionStart hook there next to the Claude one.
-      /(^|\/)\.gemini\/settings\.json$/i, /(^|\/)\.gemini\/extensions\//i],
+      /(^|\/)\.gemini\/settings\.json$/i, /(^|\/)\.gemini\/extensions\//i,
+      /(^|\/)\.codex\/hooks\.json$/i, /(^|\/)\.devin\/(?:hooks\.v1|config|config\.local)\.json$/i],
     secrets: [
       h('.ssh/id_*'), h('.ssh/*.pem'), h('.ssh/*_key'), h('.aws/credentials'), h('.aws/sso/cache/'),
       h('.config/gh/hosts.yml'), h('.npmrc'), h('.yarnrc.yml'), h('.pypirc'), h('.netrc'), h('.git-credentials'),

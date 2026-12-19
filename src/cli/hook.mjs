@@ -170,6 +170,12 @@ export async function claudeHookCommand(args) {
   return runHook(args, 'claude');
 }
 
+// Codex PreToolUse hook: Claude Code's format, but Codex does not support "ask",
+// so risky calls are denied with an approval code.
+export async function codexHookCommand(args) {
+  return runHook(args, 'codex');
+}
+
 // Gemini CLI BeforeTool hook: the same checks, answered in Gemini CLI's format.
 // Gemini CLI has no "ask" answer here, so risky calls are denied with an approval code.
 export async function geminiHookCommand(args) {
@@ -185,7 +191,7 @@ async function runHook(args, agent) {
     input = JSON.parse(await readStdin(MAX_HOOK_INPUT_BYTES));
     // A Gemini hook must get Gemini CLI input; anything else is denied below.
     if (agent === 'gemini' && (!input || input.hook_event_name !== GEMINI_HOOK_EVENT)) throw new Error('not a Gemini CLI BeforeTool event');
-    const onRisk = agent === 'gemini' ? 'deny' : getFlag(args, '--on-risk') || 'deny';
+    const onRisk = agent === 'claude' ? getFlag(args, '--on-risk') || 'deny' : 'deny';
     if (!['deny', 'ask'].includes(onRisk)) throw new Error('invalid --on-risk');
     const policy = await loadInstallPolicy(args);
     const policyPath = getFlag(args, '--install-policy');
@@ -218,12 +224,13 @@ async function runHook(args, agent) {
       approvals: createApprovalStore(stateDir),
       readScript: readLocalScript,
       fingerprintScript: fingerprintLocalScript,
-      localBinExists: localBinChecker(input?.cwd)
+      localBinExists: localBinChecker(input?.cwd),
+      agent
     });
   } catch {
     response = agent === 'gemini' && (!input || input.hook_event_name !== GEMINI_HOOK_EVENT)
       ? { decision: 'deny', reason: 'TrustDex could not read this Gemini CLI hook call, so it stopped the action. Tell the user; the TrustDex hook may be set up for the wrong event.' }
-      : claudeHookFailure(input);
+      : claudeHookFailure(input, { agent });
   }
   if (agent === 'gemini') {
     // Gemini CLI parses stdout as JSON when the hook exits 0.
