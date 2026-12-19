@@ -44,6 +44,26 @@ for (const [file, expectation] of Object.entries(expected)) {
   });
 }
 
+test('adversarial permission settings fixtures never report ALLOW under any policy pack', () => {
+  const settingsFixtures = Object.entries(expected)
+    .filter(([file]) => file.startsWith('claude-settings/') || file.startsWith('codex-settings/'));
+  assert.ok(settingsFixtures.length >= 10);
+  for (const [file, expectation] of settingsFixtures) {
+    for (const pack of ['strict', 'official-first', 'development']) {
+      const result = spawnSync(process.execPath, [cli, expectation.command, path.join(fixtures, file), '--pack', pack, '--json'], { encoding: 'utf8' });
+      const label = `${file} (${pack})`;
+      if (expectation.error) {
+        assertFailsClosed(result, expectation.error, label);
+        continue;
+      }
+      assert.notEqual(result.status, 0, `${label} exited 0`);
+      const [report] = JSON.parse(result.stdout);
+      assert.notEqual(report.action, 'allow', `${label}: ${result.stdout}`);
+      for (const signal of expectation.signals) assert.ok(report.signals.includes(signal), `${label} did not report ${signal}`);
+    }
+  }
+});
+
 function workspace() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trustdex-adversarial-'));
   test.after(() => fs.rmSync(dir, { recursive: true, force: true }));

@@ -1,0 +1,2 @@
+sandbox_mode = "read-only"
+sandbox_mode = "danger-full-access"
