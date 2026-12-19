@@ -54,16 +54,33 @@ const COPIED = ['bin', 'src', 'package.json', 'LICENSE'];
 const PLAIN_WINDOWS_PATH = /^[A-Za-z]:\\[\w.~\\-]+$/;
 // A Windows path that is safe inside double quotes in both cmd.exe and PowerShell:
 // no quotes, variables (% $), escapes (^ `), command separators or redirections.
-const QUOTABLE_WINDOWS_PATH = /^[A-Za-z]:\\[^"%$`'&^()!;,=<>|@\u0000-\u001f\u007f\/:*?]+$/;
+// PowerShell also reads the curly quotes U+2018-U+201F as quotes.
+const QUOTABLE_WINDOWS_PATH = /^[A-Za-z]:\\[^"%$`'&^()!;,=<>|@\u0000-\u001f\u007f\u2018-\u201f\/:*?]+$/;
 const ASCII = /^[\x20-\x7e]*$/;
-export function windowsCmdExe(comSpec) {
+// Only the cmd.exe in the Windows system folder, never another one that ComSpec or
+// PATH may name.
+export function windowsCmdExe(comSpec, systemRoot = process.env.SystemRoot || 'C:\\Windows') {
   const value = String(comSpec || '');
-  return /^[A-Za-z]:\\[\w.\\-]+\\cmd\.exe$/i.test(value) ? value : null;
+  const expected = `${String(systemRoot).replace(/\\+$/, '')}\\System32\\cmd.exe`;
+  return /^[A-Za-z]:\\[\w.\\-]+\\cmd\.exe$/i.test(value) && value.toLowerCase() === expected.toLowerCase() ? value : null;
+}
+// The node program the hook starts, and its real path when it is a link: an action
+// that replaced it would decide every later check.
+function nodeFiles(nodePath, platform) {
+  const files = [String(nodePath)];
+  if (platform !== process.platform) return files;
+  try {
+    const real = fs.realpathSync(String(nodePath));
+    if (real !== files[0]) files.push(real);
+  } catch {
+    // A node that is missing now is reported by doctor.
+  }
+  return files;
 }
 
 const quote = (value) => `'${String(value).replace(/'/g, `'\\''`)}'`;
 
-export function planInit({ home, sourceRoot, version, nodePath, onRisk = 'ask', platform = process.platform, gitBash = null, agent = 'claude', comSpec = process.env.ComSpec || (process.env.SystemRoot ? `${process.env.SystemRoot}\\System32\\cmd.exe` : 'C:\\Windows\\System32\\cmd.exe') }) {
+export function planInit({ home, sourceRoot, version, nodePath, onRisk = 'ask', platform = process.platform, gitBash = null, agent = 'claude', comSpec = `${process.env.SystemRoot || 'C:\\Windows'}\\System32\\cmd.exe`, systemRoot = process.env.SystemRoot || 'C:\\Windows' }) {
   const spec = AGENTS[agent];
   if (!spec) throw new Error(`Unknown agent "${agent}"; use claude, codex, or gemini.`);
   if (!['ask', 'deny'].includes(onRisk)) throw new Error('onRisk must be "ask" or "deny".');
@@ -96,9 +113,9 @@ export function planInit({ home, sourceRoot, version, nodePath, onRisk = 'ask', 
   if (launcher && !plainLauncher && !QUOTABLE_WINDOWS_PATH.test(launcher)) {
     throw new Error(`Setting up the ${spec.name} hook on Windows cannot use this user folder path, because it has characters that cmd.exe or PowerShell treat specially (${launcher}). Nothing was changed.`);
   }
-  const cmdExe = launcher && !plainLauncher ? windowsCmdExe(comSpec) : null;
+  const cmdExe = launcher && !plainLauncher ? windowsCmdExe(comSpec, systemRoot) : null;
   if (launcher && !plainLauncher && !cmdExe) {
-    throw new Error(`Setting up the ${spec.name} hook on Windows with this user folder path needs cmd.exe at a plain path (found ${comSpec || 'none'}). Nothing was changed.`);
+    throw new Error(`Setting up the ${spec.name} hook on Windows with this user folder path needs cmd.exe in the Windows system folder at a plain path (found ${comSpec || 'none'}). Nothing was changed.`);
   }
   const relativeInLauncher = launcher && !ASCII.test(home);
   if (relativeInLauncher && !ASCII.test(nodePath)) {
@@ -111,6 +128,7 @@ export function planInit({ home, sourceRoot, version, nodePath, onRisk = 'ask', 
     '--install-policy', quote(forShell(policyPath)),
     '--protect', quote(forShell(wrapper)),
     ...(wrapperCmd ? ['--protect', quote(forShell(wrapperCmd))] : []),
+    ...nodeFiles(nodePath, platform).flatMap((file) => ['--protect', quote(forShell(file))]),
     // Gemini CLI and Codex have no "ask" answer here; their hooks always deny.
     ...(agent === 'claude' ? ['--on-risk', onRisk] : [])
   ].join(' ') + " || { echo 'TrustDex could not run, so this action was stopped.' >&2; exit 2; }";
@@ -125,8 +143,10 @@ export function planInit({ home, sourceRoot, version, nodePath, onRisk = 'ask', 
   const launcherText = launcher ? [
     '@echo off',
     [cmdQuote(nodePath), inLauncher(entry), spec.command, '--install-policy', inLauncher(policyPath),
-      '--protect', inLauncher(wrapper), '--protect', inLauncher(wrapperCmd), '--protect', inLauncher(launcher)].join(' '),
-    'if errorlevel 1 (',
+      '--protect', inLauncher(wrapper), '--protect', inLauncher(wrapperCmd), '--protect', inLauncher(launcher),
+      ...nodeFiles(nodePath, platform).flatMap((file) => ['--protect', cmdQuote(file)])].join(' '),
+    // Any non-zero exit, including a crash code (which Windows reports as a negative number).
+    'if %errorlevel% neq 0 (',
     '  echo TrustDex could not run, so this action was stopped. 1>&2',
     `  echo ${agent === 'gemini'
       ? '{"decision":"deny","reason":"TrustDex could not run, so this action was stopped."}'
