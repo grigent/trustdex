@@ -30,7 +30,7 @@ export async function initCommand(args) {
   const windows = process.platform === 'win32';
   const home = windows ? os.homedir() : process.env.HOME || os.homedir();
   const agent = getFlag(args, '--agent') || 'claude';
-  if (!Object.hasOwn(AGENTS, agent)) throw new Error(`Unknown --agent "${agent}"; use claude or gemini.`);
+  if (!Object.hasOwn(AGENTS, agent)) throw new Error(`Unknown --agent "${agent}"; use claude, codex, or gemini.`);
   const agentName = AGENTS[agent].name;
   // Both installing and removing the hook change Claude Code settings, so both
   // need a person at a terminal (or --yes); --dry-run never writes anything.
@@ -77,6 +77,7 @@ export async function initCommand(args) {
   console.log([
     '',
     `Done. Start a new ${agentName} session for the hook to take effect.`,
+    ...(agent === 'codex' ? ['Codex runs a new hook only after you trust it: type /hooks in Codex and trust the TrustDex hook.'] : []),
     result.backupPath ? `Previous settings: ${result.backupPath}` : `Created ${plan.settingsPath}.`,
     result.policyCreated ? `Created ${plan.policyPath}.` : `Kept your existing ${plan.policyPath}.`,
     `Make sure ${path.dirname(plan.wrapper)} is on your PATH to use "trustdex allow-once".`,
