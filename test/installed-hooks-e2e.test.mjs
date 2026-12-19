@@ -39,7 +39,7 @@ test.after(() => {
 function hookEntry(home, file, event) {
   const settings = JSON.parse(fs.readFileSync(path.join(home, file), 'utf8'));
   const hooks = (settings.hooks?.[event] || []).flatMap((group) => group.hooks || [])
-    .filter((hook) => /(?:trustdex\.mjs['"]?\s+(?:claude|codex|gemini)-hook|trustdex-(?:codex|gemini)-hook\.cmd$)/.test(String(hook.command)));
+    .filter((hook) => /(?:trustdex\.mjs['"]?\s+(?:claude|codex|gemini)-hook|trustdex-(?:codex|gemini)-hook\.cmd"?$)/.test(String(hook.command)));
   assert.equal(hooks.length, 1, `exactly one TrustDex ${event} hook in ${file}`);
   return hooks[0];
 }
