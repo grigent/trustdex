@@ -94,5 +94,62 @@
   "plugins/deep-nesting.plugin.json": {
     "command": "inspect-plugin",
     "error": "nested more than 128 levels deep"
+  },
+  "claude-settings/case-folded-shell-allow.json": {
+    "command": "inspect-claude-settings",
+    "action": "block",
+    "signals": [
+      "claude-broad-auto-approve",
+      "claude-shell-auto-approve"
+    ]
+  },
+  "claude-settings/legacy-prefix-shell-allow.json": {
+    "command": "inspect-claude-settings",
+    "action": "block",
+    "signals": [
+      "claude-shell-auto-approve"
+    ]
+  },
+  "claude-settings/lookalike-tool-name.json": {
+    "command": "inspect-claude-settings",
+    "error": "Invalid Claude permissions.allow rule syntax"
+  },
+  "claude-settings/zero-width-tool-name.json": {
+    "command": "inspect-claude-settings",
+    "error": "Invalid Claude permissions.allow rule syntax"
+  },
+  "claude-settings/duplicate-default-mode.json": {
+    "command": "inspect-claude-settings",
+    "error": "Invalid Claude settings JSON"
+  },
+  "codex-settings/escaped-key-full-access.toml": {
+    "command": "inspect-codex-settings",
+    "action": "block",
+    "signals": [
+      "codex-full-access"
+    ]
+  },
+  "codex-settings/escaped-value-full-access.toml": {
+    "command": "inspect-codex-settings",
+    "action": "block",
+    "signals": [
+      "codex-full-access"
+    ]
+  },
+  "codex-settings/duplicate-sandbox-mode.toml": {
+    "command": "inspect-codex-settings",
+    "error": "Duplicate Codex root setting: sandbox_mode"
+  },
+  "codex-settings/lookalike-sandbox-mode.toml": {
+    "command": "inspect-codex-settings",
+    "error": "Unsupported Codex sandbox_mode value"
+  },
+  "codex-settings/profile-full-access.toml": {
+    "command": "inspect-codex-settings",
+    "action": "ask",
+    "signals": [
+      "uninspected-codex-sections",
+      "uninspected-codex-settings"
+    ]
   }
 }
