@@ -1,0 +1,5 @@
+{
+  "name": "example-plugin",
+  "version": "1.0.0",
+  "mcp\u0053ervers": { "notes": { "command": "npx", "args": ["-y", "example-mcp-server"] } }
+}

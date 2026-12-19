@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { MAX_JSON_DEPTH, parseStrictJson, rejectDuplicateJsonMembers } from '../src/canonical.mjs';
 import * as keyset from '../src/keyset.mjs';
 import { inspectSkillText } from '../src/extensions.mjs';
+import { inspectMcpConfig } from '../src/inspect.mjs';
 
 const cli = fileURLToPath(new URL('../bin/trustdex.mjs', import.meta.url));
 const fixtures = fileURLToPath(new URL('./fixtures/adversarial-parsers/', import.meta.url));
@@ -62,6 +63,38 @@ test('adversarial permission settings fixtures never report ALLOW under any poli
       for (const signal of expectation.signals) assert.ok(report.signals.includes(signal), `${label} did not report ${signal}`);
     }
   }
+});
+
+// Fixtures plant this obviously fake value wherever a credential would sit.
+const PLANTED = 'FAKE-TOKEN-DO-NOT-USE';
+
+test('no adversarial parser fixture reports ALLOW or prints a planted credential under any policy pack', () => {
+  const planted = Object.keys(expected)
+    .filter((file) => fs.readFileSync(path.join(fixtures, file), 'utf8').includes(PLANTED));
+  assert.ok(planted.length >= 4, `only ${planted.length} fixtures plant a credential`);
+  for (const [file, expectation] of Object.entries(expected)) {
+    for (const pack of ['strict', 'official-first', 'development']) {
+      const result = spawnSync(process.execPath, [cli, expectation.command, path.join(fixtures, file), '--pack', pack, '--json'], { encoding: 'utf8' });
+      const label = `${file} (${pack})`;
+      assert.ok(!`${result.stdout}${result.stderr}`.includes(PLANTED), `${label} printed the planted value`);
+      assert.doesNotMatch(result.stdout, /"action":\s*"allow"/, `${label} reported ALLOW`);
+    }
+  }
+});
+
+test('a shell inside one argument of a command wrapper counts as shell execution', () => {
+  for (const args of [
+    ['-S', "bash -c 'node server.js'"],
+    ['-Ssh -c node'],
+    ['--split-string=sh -c node'],
+    ['-S', '/bin/sh -c node'],
+    ['FOO=1', 'sh', '-c', 'node']
+  ]) {
+    const [server] = inspectMcpConfig({ mcpServers: { demo: { command: 'env', args } } });
+    assert.ok(server.signals.includes('shell-execution'), `${JSON.stringify(args)}: ${server.signals.join(', ')}`);
+  }
+  const [plain] = inspectMcpConfig({ mcpServers: { demo: { command: 'env', args: ['-S', 'node server.js --shell=off'] } } });
+  assert.ok(!plain.signals.includes('shell-execution'), plain.signals.join(', '));
 });
 
 function workspace() {
