@@ -212,6 +212,22 @@ trustdex inspect-claude-settings path/to/repo/.claude/settings.json
 
 The check reports `claude-hooks-disabled` as BLOCK. Organisations can also deliver the hook through Claude Code's managed settings, which project files cannot override.
 
+## Check a repository before opening it
+
+Some worms (AI-Hulud and Mini Shai-Hulud, late 2026) spread by planting files in repositories that make code run as soon as the project is opened in an AI agent or editor. Before you open a freshly cloned repository, or in CI before an agent works on it, run:
+
+```bash
+trustdex scan-repo path/to/repo
+trustdex scan-repo path/to/repo --json
+```
+
+It reads the repository only (offline, nothing is run, symbolic links are reported and not followed, and file sizes and counts are capped) and prints one line per finding with the file, what it does, and a level:
+
+- BLOCK: a hook that runs a command in `.claude/settings.json`, `.claude/settings.local.json`, `.gemini/settings.json`, `.cursor/hooks.json`, `.codex/hooks.json`, `.codex/config.toml` (`[hooks]`, `notify`), `.devin/hooks.v1.json` or `.devin/config*.json`; a Claude Code status line command or `disableAllHooks`; a Gemini CLI `tools.discoveryCommand`; a VS Code task with `"runOn": "folderOpen"` in `.vscode/tasks.json` or a `*.code-workspace` file; git hooks in `.githooks/` that an npm install script turns on with `core.hooksPath`.
+- ASK: MCP servers (`.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json` and the agent settings above), hooks of other kinds, Claude Code credential helpers, plugins and MCP auto-enable settings, Cursor rules with `alwaysApply: true` (and `.cursorrules`) that tell the agent to run a command, `.githooks/` with instructions to set `core.hooksPath`, `task.allowAutomaticTasks: "on"`, and any of these files that cannot be parsed, is a symbolic link, or is too large.
+
+Commands, arguments, URLs, server names and task labels are never printed, because they can hold secrets or a payload; only the file path, the kind of finding and well-known hook event names (such as `SessionStart`) are shown. The exit code is 0 when nothing is found, 1 for ASK and 2 for BLOCK. A finding means "read this file before you open the project", not that the repository is malicious.
+
 ## Limits
 
 These are static checks of what a tool call says it will do:
