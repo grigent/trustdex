@@ -50,6 +50,19 @@ function requireStringArray(value, field) {
   return value;
 }
 
+// Claude Code reads Read/Edit path specifiers like gitignore patterns: `//path`
+// starts at the filesystem root, `~/path` at the home folder, `/path` at the
+// project root, and `path` or `./path` at the working directory. A pattern that
+// names its whole anchor (`//**`, `~/**`, `/**`, `**`, the bare anchor, or the
+// same with a trailing `/` or `/*` after `**`) reaches every file the bare tool
+// rule reaches from there, the agent's own settings and hooks included, so it
+// is rated like the bare rule. Anything narrower, such as `src/**`, is not.
+const MATCH_ALL_PATH_RE = /^(?:(?:\/\/|\/|~\/|\.\/)?\*\*(?:\/\*?)?|\/\/|\/|~\/?)$/;
+
+function pathMatchesAll(tool, specifier) {
+  return toolCategory(tool) === 'filesystem' && MATCH_ALL_PATH_RE.test(specifier.trim());
+}
+
 function parseRule(rule, list) {
   const value = rule.trim();
   const match = value.match(/^([A-Za-z0-9_*.-]+)(?:\(([\s\S]*)\))?$/);
@@ -73,7 +86,8 @@ function parseRule(rule, list) {
 
   return {
     tool,
-    matchesAll: specifier === null || specifier.trim() === '*' || specifier.trim() === 'domain:*',
+    matchesAll: specifier === null || specifier.trim() === '*' || specifier.trim() === 'domain:*' ||
+      pathMatchesAll(tool, specifier),
     mcpWildcard: isMcp && (tool.includes('*') || !tool.includes('__', 5))
   };
 }

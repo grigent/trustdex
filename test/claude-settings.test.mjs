@@ -72,6 +72,37 @@ test('Claude settings inspection blocks broad automatic approval and bypass mode
   assert.deepEqual(result.metadata.allowCategories, ['filesystem', 'mcp', 'network', 'shell', 'subagent']);
 });
 
+test('Claude settings inspection rates match-all path rules like the bare file tool rule', () => {
+  const matchAll = [
+    'Edit(//**)', 'Edit(/**)', 'Write(~/**)', 'Read(~/**)', 'Edit(**)', 'Edit(~)', 'Edit(~/)',
+    'Edit(//)', 'Edit(/)', 'Write(**/*)', 'Edit(./**)', 'Read(//**/)', 'Glob(/**/*)', 'edit( ~/** )'
+  ];
+  const bare = evaluate({ permissions: { allow: ['Edit'] } });
+  assert.equal(bare.action, 'block');
+  for (const rule of matchAll) {
+    const result = evaluate({ permissions: { allow: [rule] } });
+    assert.equal(result.action, bare.action, rule);
+    assert.deepEqual(result.signals, bare.signals, rule);
+    assert.equal(JSON.stringify(result).includes(rule), false, rule);
+  }
+});
+
+test('Claude settings inspection keeps narrower path rules at filesystem auto-approval', () => {
+  const narrow = [
+    'Edit(src/**)', 'Edit(/src/**)', 'Edit(~/projects/**)', 'Read(//etc/**)', 'Edit(**/*.md)',
+    'Edit(*.md)', 'Read(~/.zshrc)', 'Edit(//tmp/*)', 'Edit(/*)', 'Edit(.)'
+  ];
+  for (const rule of narrow) {
+    const result = evaluate({ permissions: { allow: [rule] } });
+    assert.equal(result.action, 'ask', rule);
+    assert.ok(result.signals.includes('claude-filesystem-auto-approve'), rule);
+    assert.ok(!result.signals.includes('claude-broad-auto-approve'), rule);
+  }
+  const shell = evaluate({ permissions: { allow: ['Bash(**)'] } });
+  assert.ok(shell.signals.includes('claude-shell-auto-approve'));
+  assert.ok(!shell.signals.includes('claude-broad-auto-approve'));
+});
+
 test('Claude settings inspection reports narrow auto-approval without retaining rule values', () => {
   const secret = 'INERT_RULE_SECRET';
   const result = evaluate({
