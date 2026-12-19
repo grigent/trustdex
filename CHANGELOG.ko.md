@@ -6,6 +6,8 @@
 
 ## 미출시
 
+## 0.26.0 - 2026-12-19
+
 - 내장 권고 목록이 GitHub가 2026년 12월 16일과 18일에 악성으로 지정한 MCP 서버 릴리스 `@reachdog/mcp@0.1.1`(GHSA-26w2-f4rr-5w8m)과 `tencent-pcmgr-mcp@1.0.9`(GHSA-7x2r-9frc-mwc6)도 차단합니다. npm이 지웠기 때문에 버전을 고정한 설치는 지금까지 ASK(`version-not-found`)였습니다.
 - `claude-hook`(그리고 Gemini CLI·Codex 훅)이 에이전트가 SSH 로그인 파일(`~/.ssh/authorized_keys`, `~/.ssh/rc`, `~/.ssh/config`), 전역·저장소 git 설정 파일, git이 프로그램을 실행하게 하는 설정(`init.templateDir`, `core.fsmonitor`, `core.sshCommand`, `core.gitProxy`, 필터, `gpg.program`, `!`로 시작하는 별칭과 인증 도우미)을 바꾸기 전에 묻습니다(`persistence-change`, ASK). AI 도구를 노리는 웜이 나중에 다시 실행되거나 새 프로젝트로 퍼지려고 쓰는 방법입니다. 읽기, `ssh -F`, 평범한 git 설정은 계속 허용합니다.
 - `inspect-claude-settings`가 경로가 파일 시스템 전체, 홈 폴더, 프로젝트 루트 또는 작업 디렉터리 전체를 덮는 파일 도구 허용 규칙(`Edit(//**)`, `Write(~/**)`, `Edit(/**)`, `Read(**)` 등)을 경로 없는 `Edit`, `Write`, `Read` 규칙과 같이 광범위한 권한(`claude-broad-auto-approve`, BLOCK)으로 판정합니다. 이전에는 ASK로만 판정했습니다. `Edit(src/**)`처럼 더 좁은 경로는 그대로입니다.
