@@ -35,6 +35,10 @@ It shows what it will change and asks for `yes`. It copies TrustDex to `~/.local
 
 Using Gemini CLI or Codex too? `trustdex init --agent all` finds the agents on this computer (Claude Code, and Gemini CLI or Codex when their settings folder exists) and sets up the same checks for each after one `yes`; `--agent gemini` or `--agent codex` sets up one. Gemini CLI and Codex have no "ask" answer for hooks, so risky actions there are denied, and Codex asks you once to trust the new hook with `/hooks`. On Windows, Gemini CLI and Codex need a user folder path without spaces. See [Gemini CLI](docs/GEMINI.md#hook-check-every-tool-call) and [Codex](docs/CODEX.md#hook-check-every-tool-call).
 
+### Check that it works: `trustdex doctor`
+
+`trustdex doctor` tells you, for each agent on this computer (Claude Code, Codex, Gemini CLI), whether TrustDex is really protecting it: **OK**, **MISSING** (not set up), **BROKEN** (set up, but its node or TrustDex copy is gone, it no longer covers the tools `init` sets, or on Windows Git Bash or `trustdex.cmd` is missing), or **OUTDATED** (runs an older copy than the newest one installed). For each problem it prints the command that fixes it, such as `trustdex init --agent codex`. `trustdex doctor --test` also runs each working hook once with a harmless action and once with a private-key read, in a temporary folder, and checks that the first is let through and the second is stopped; no real key is read. Doctor never changes a file, so agents may run it too. It exits 1 when something needs attention, and `--json` prints the result for scripts.
+
 Grok Build runs the hooks in `~/.claude/settings.json` too, so the same hook checks Grok Build sessions (see [Grok Build](docs/CLAUDE_HOOK.md#grok-build)).
 
 What a stopped action looks like to the agent:

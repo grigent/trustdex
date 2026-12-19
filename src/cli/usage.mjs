@@ -114,6 +114,12 @@ Usage:
       their settings folder exists) after one yes.
       --agent codex adds a Codex PreToolUse hook to ~/.codex/hooks.json (trust it once with
       /hooks in Codex); risky actions are denied, as Codex has no ask answer either.
+  trustdex doctor [--test] [--json]
+      Check, without changing anything, whether TrustDex is protecting each AI agent on
+      this computer (Claude Code, Codex, Gemini CLI): OK, MISSING, BROKEN or OUTDATED, with
+      the command that fixes each problem. --test also runs each hook once with a harmless
+      action and once with a private-key read (nothing real is read). Exits 1 when
+      something needs attention.
   trustdex codex-hook [--install-policy policy.json] [--state-dir dir] [--protect path ...]
       Codex PreToolUse hook with the same checks as claude-hook for shell commands,
       apply_patch (each file it touches) and MCP tools. Calls it cannot check are denied.
