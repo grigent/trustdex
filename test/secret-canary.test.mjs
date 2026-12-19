@@ -714,6 +714,19 @@ test('network-facing, hook, approval, setup, codex review, and runtime commands 
     const initEnv = { HOME: initHome };
     check(['init', '--dry-run'], { env: initEnv });
     check(['init', '--yes'], { env: initEnv });
+    // doctor reads the settings with the planted values and the TrustDex hook init added.
+    check(['doctor'], { env: initEnv });
+    check(['doctor', '--json'], { env: initEnv });
+    check(['doctor', '--test'], { env: initEnv });
+    // A hand-changed TrustDex hook whose paths and options hold planted values.
+    const doctorSettings = path.join(initHome, '.claude', 'settings.json');
+    const planted = JSON.parse(fs.readFileSync(doctorSettings, 'utf8'));
+    planted.hooks.PreToolUse.push({ matcher: `Bash|${canary()}`, hooks: [{ type: 'command', command: `'/${canary()}/node' '/${canary()}/trustdex.mjs' claude-hook --install-policy '/${canary()}' || { exit 2; }` }] });
+    fs.writeFileSync(doctorSettings, JSON.stringify(planted));
+    check(['doctor'], { env: initEnv });
+    check(['doctor', '--json', '--test'], { env: initEnv });
+    fs.writeFileSync(path.join(initHome, '.claude', 'settings.json'), JSON.stringify(claudeSettings()));
+    check(['init', '--yes'], { env: initEnv });
     check(['init', '--uninstall', '--dry-run'], { env: initEnv });
     check(['init', '--uninstall', '--yes'], { env: initEnv });
     fs.writeFileSync(path.join(initHome, '.claude', 'settings.json'), `{"env": {"T": ${canary()}}}`);

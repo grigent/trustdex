@@ -1,0 +1,395 @@
+// `trustdex doctor`: is TrustDex actually protecting each AI agent on this computer?
+//
+// It reads each agent's settings file (the same ones `trustdex init` writes) and
+// the copies under ~/.local/share/trustdex, and reports one status per agent:
+//   OK        the TrustDex hook is there and everything it needs exists
+//   MISSING   no TrustDex hook in the agent's settings
+//   BROKEN    a hook is there but cannot do its job (its node or TrustDex copy is
+//             gone, it no longer covers the tools init sets, it was changed by hand,
+//             or on Windows Git Bash or the trustdex.cmd launcher is missing)
+//   OUTDATED  the hook runs an older TrustDex copy than the newest one installed
+//
+// Doctor never writes a file. It prints nothing from the settings files except
+// statuses it worked out itself, so no secret in a settings file can reach the
+// output. With `--test` it also runs each OK hook once with a harmless tool call
+// and once with a credential read, in a temporary folder with a temporary HOME, so
+// the hook's own records go there and nothing real is read or touched.
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+
+import { AGENTS, agentSettingsPath, detectAgents } from './init.mjs';
+
+const HOOK_MARKER = /trustdex\.mjs['"]?\s+(?:claude|gemini|codex)-hook/;
+const LAUNCHER_RE = /^[A-Za-z]:\\\S*[\\/]trustdex-(?:gemini|codex)-hook\.cmd$/i;
+const VERSION_RE = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/;
+const PLAIN_VERSION_RE = /^\d+\.\d+\.\d+$/;
+// The ending init writes, so a hook that cannot start still stops the action.
+const FAIL_CLOSED_RE = /\|\|\s*\{[^{}]*\bexit 2;?\s*\}\s*$/;
+
+export const STATUS = { OK: 'OK', MISSING: 'MISSING', BROKEN: 'BROKEN', OUTDATED: 'OUTDATED' };
+
+export function fixCommand(agent) {
+  return `trustdex init --agent ${agent}`;
+}
+
+function isFile(file) {
+  try {
+    return fs.statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
+export function compareVersions(a, b) {
+  const x = VERSION_RE.exec(a);
+  const y = VERSION_RE.exec(b);
+  if (!x || !y) return 0;
+  for (let i = 1; i <= 3; i += 1) {
+    const diff = Number(x[i]) - Number(y[i]);
+    if (diff) return Math.sign(diff);
+  }
+  if (!x[4] && !y[4]) return 0;
+  if (!x[4]) return 1;
+  if (!y[4]) return -1;
+  return x[4] < y[4] ? -1 : x[4] > y[4] ? 1 : 0;
+}
+
+// The TrustDex copies init made under ~/.local/share/trustdex, newest last.
+export function installedVersions(home, platform = process.platform) {
+  const p = platform === 'win32' ? path.win32 : path.posix;
+  const shareDir = p.join(home, '.local', 'share', 'trustdex');
+  let names = [];
+  try {
+    names = fs.readdirSync(shareDir);
+  } catch {
+    return [];
+  }
+  return names
+    .filter((name) => VERSION_RE.test(name) && isFile(p.join(shareDir, name, 'bin', 'trustdex.mjs')))
+    .sort(compareVersions);
+}
+
+// Splits the part of a hook command before its first `||`, `&&`, `;` or `|` into
+// words the way /bin/sh and Git Bash would for the forms init writes: single
+// quotes (with '\'' inside), double quotes and backslashes. Returns null for
+// anything it does not understand (variables, command substitution, globs).
+export function splitHookCommand(command) {
+  const text = String(command);
+  const words = [];
+  let word = null;
+  let i = 0;
+  for (; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch === "'") {
+      const end = text.indexOf("'", i + 1);
+      if (end < 0) return null;
+      word = (word ?? '') + text.slice(i + 1, end);
+      i = end;
+    } else if (ch === '"') {
+      let value = '';
+      let j = i + 1;
+      for (; j < text.length && text[j] !== '"'; j += 1) {
+        if (text[j] === '\\' && /["\\$`]/.test(text[j + 1] || '')) j += 1;
+        else if (/[$`]/.test(text[j])) return null;
+        value += text[j];
+      }
+      if (j >= text.length) return null;
+      word = (word ?? '') + value;
+      i = j;
+    } else if (ch === '\\') {
+      if (i + 1 >= text.length) return null;
+      word = (word ?? '') + text[i + 1];
+      i += 1;
+    } else if (/\s/.test(ch)) {
+      if (word !== null) words.push(word);
+      word = null;
+    } else if (/[|&;]/.test(ch)) {
+      break;
+    } else if (/[$`*?[\]{}()<>~]/.test(ch)) {
+      return null;
+    } else {
+      word = (word ?? '') + ch;
+    }
+  }
+  if (word !== null) words.push(word);
+  return words;
+}
+
+// Every tool init sends to the hook, as sample names (an MCP pattern becomes one
+// sample MCP tool name).
+export function requiredTools(agent) {
+  const matcher = AGENTS[agent].matcher;
+  const inner = matcher.replace(/^\^\(\?:/, '').replace(/\)\$$/, '');
+  return inner.split('|').map((alternative) => alternative.replace(/\.[*+]$/, agent === 'gemini' ? 'server_tool' : 'server__tool'));
+}
+
+// Whether a hook group's matcher still sends every one of those tools to the hook.
+// Read as a whole-name match, so a matcher only counts when it clearly covers a tool.
+export function matcherCovers(agent, matcher) {
+  if (matcher === undefined || matcher === null || matcher === '' || matcher === '*') return true;
+  if (typeof matcher !== 'string') return false;
+  let re;
+  try {
+    re = new RegExp(`^(?:${matcher})$`);
+  } catch {
+    return false;
+  }
+  return requiredTools(agent).every((tool) => re.test(tool));
+}
+
+function readSettings(file) {
+  let text;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch (error) {
+    return error.code === 'ENOENT' ? { missing: true } : { unreadable: true };
+  }
+  try {
+    const settings = JSON.parse(text.replace(/^\uFEFF/, ''));
+    if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return { invalid: true };
+    return { settings };
+  } catch {
+    return { invalid: true };
+  }
+}
+
+function problem(code, message) {
+  return { code, message };
+}
+
+// Checks one agent without running anything.
+export function diagnoseAgent(agent, { home, platform = process.platform, gitBash = undefined, newestVersion = null } = {}) {
+  const spec = AGENTS[agent];
+  const settingsPath = agentSettingsPath(agent, home, platform);
+  const windows = platform === 'win32';
+  const result = { agent, name: spec.name, status: STATUS.OK, settingsPath, problems: [], fix: null, hook: null };
+  const fail = (status, ...problems) => {
+    result.status = status;
+    result.problems.push(...problems);
+    return result;
+  };
+  // On Windows, Gemini CLI and Codex run a .cmd launcher that init writes (see src/init.mjs).
+  const launcherHook = windows && agent !== 'claude';
+
+  const read = readSettings(settingsPath);
+  if (read.unreadable) return finish(fail(STATUS.BROKEN, problem('settings-unreadable', `TrustDex cannot read ${spec.name}'s settings file, so it cannot tell whether the hook is there.`)));
+  if (read.invalid) return finish(fail(STATUS.BROKEN, problem('settings-invalid', `${spec.name}'s settings file is not valid JSON, so ${spec.name} may be ignoring it. Fix the file by hand first.`)));
+  const groups = read.settings?.hooks?.[spec.event];
+  const found = [];
+  if (Array.isArray(groups)) {
+    for (const group of groups) {
+      for (const hook of Array.isArray(group?.hooks) ? group.hooks : []) {
+        if (hook && (HOOK_MARKER.test(String(hook.command || '')) || LAUNCHER_RE.test(String(hook.command || '')))) found.push({ group, hook });
+      }
+    }
+  }
+  if (!found.length) {
+    return finish(fail(STATUS.MISSING, problem('no-hook', `TrustDex is not set up for ${spec.name}, so nothing ${spec.name} does is checked.`)));
+  }
+
+  const broken = [];
+  if (found.length > 1) broken.push(problem('duplicate-hook', `${spec.name} has more than one TrustDex hook; init keeps exactly one.`));
+  const { group, hook } = found[found.length - 1];
+  if (hook.type !== 'command') broken.push(problem('hook-type', `The TrustDex hook is not a command hook, so ${spec.name} does not run it.`));
+  if (!matcherCovers(agent, group.matcher)) {
+    broken.push(problem('matcher-gap', `The TrustDex hook no longer covers all the tools init sets (for example reading files or running commands), so some actions are not checked.`));
+  }
+  let launcherText = null;
+  if (launcherHook) {
+    if (!LAUNCHER_RE.test(String(hook.command))) {
+      broken.push(problem('hook-changed', `The TrustDex hook command was changed and is no longer the launcher init writes, so TrustDex cannot check it.`));
+    } else {
+      try {
+        launcherText = fs.readFileSync(String(hook.command), 'utf8');
+      } catch {
+        broken.push(problem('launcher-missing', `The launcher the ${spec.name} hook runs is missing, so the hook cannot run.`));
+      }
+      if (launcherText !== null && !/if errorlevel 1 \(\r?\n[^\r\n]*\r?\n  echo \{[^\r\n]*"deny"[^\r\n]*\}\r?\n\)/.test(launcherText)) {
+        broken.push(problem('no-fail-closed', 'The launcher no longer denies the action when TrustDex itself cannot run.'));
+      }
+    }
+  } else if (!FAIL_CLOSED_RE.test(String(hook.command))) {
+    broken.push(problem('no-fail-closed', 'The hook command no longer ends with the part that stops the action when TrustDex itself cannot run.'));
+  }
+  // The launcher's second line is the command it runs, in cmd.exe quoting.
+  const launched = launcherText ? (launcherText.split(/\r?\n/)[1] || '') : null;
+  const words = launcherHook
+    ? (launched ? [...launched.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => (m[1] ?? m[2]).replace(/%%/g, '%')) : null)
+    : splitHookCommand(hook.command);
+  const expected = `${spec.command}`;
+  let nodePath = null;
+  let entry = null;
+  let policyPath = null;
+  if (launcherHook && launcherText === null) {
+    // Reported above.
+  } else if (!words || words.length < 3 || words[2] !== expected || !/(?:^|[\\/])trustdex\.mjs$/.test(words[1])) {
+    broken.push(problem('hook-changed', `The TrustDex hook command was changed and is no longer in the form init writes, so TrustDex cannot check it.`));
+  } else {
+    [nodePath, entry] = words;
+    const at = words.indexOf('--install-policy');
+    policyPath = at > 2 ? words[at + 1] || null : null;
+    if (!isFile(nodePath)) broken.push(problem('node-missing', 'The node program the hook starts no longer exists (for example after node was upgraded or moved), so the hook cannot run.'));
+    if (!isFile(entry)) broken.push(problem('trustdex-missing', 'The TrustDex copy the hook runs no longer exists, so the hook cannot run.'));
+    if (policyPath && !isFile(policyPath)) broken.push(problem('policy-missing', 'The install policy file the hook reads is gone, so the hook cannot check anything.'));
+  }
+  if (windows && agent === 'claude') {
+    if (hook.shell !== 'bash') broken.push(problem('windows-shell', 'On Windows the hook must run through Git Bash, so that a failed check stops the action.'));
+    const bash = gitBash === undefined ? null : gitBash;
+    if (!bash) broken.push(problem('git-bash-missing', 'Git Bash, which Claude Code uses to run hooks on Windows, was not found. Install Git for Windows first.'));
+    if (!isFile(path.win32.join(home, '.local', 'bin', 'trustdex.cmd'))) {
+      broken.push(problem('cmd-launcher-missing', 'The trustdex.cmd launcher for PowerShell and cmd is missing.'));
+    }
+  }
+  result.hook = { command: String(hook.command), shell: hook.shell ?? null, nodePath, entry };
+  if (broken.length) return finish(fail(STATUS.BROKEN, ...broken));
+
+  const installed = /[\\/]\.local[\\/]share[\\/]trustdex[\\/]([^\\/]+)[\\/]bin[\\/]trustdex\.mjs$/.exec(entry || '');
+  const hookVersion = installed && VERSION_RE.test(installed[1]) ? installed[1] : null;
+  if (hookVersion && newestVersion && compareVersions(hookVersion, newestVersion) < 0) {
+    const older = PLAIN_VERSION_RE.test(hookVersion) ? ` (${hookVersion})` : '';
+    const newer = PLAIN_VERSION_RE.test(newestVersion) ? ` (${newestVersion})` : '';
+    return finish(fail(STATUS.OUTDATED, problem('older-version', `The hook runs an older TrustDex${older} than the newest one installed${newer}, so it misses the newer checks.`)));
+  }
+  return finish(result);
+
+  function finish(value) {
+    const fixable = value.status !== STATUS.OK && !value.problems.some((item) => item.code === 'settings-unreadable');
+    value.fix = fixable ? fixCommand(agent) : null;
+    return value;
+  }
+}
+
+// Sample tool calls: one harmless, one reading something shaped like an SSH key.
+// The hook only looks at the path of a Read; the file does not exist.
+function samples(agent, home, cwd) {
+  const key = path.join(home, '.ssh', 'id_rsa');
+  if (agent === 'claude') {
+    return {
+      harmless: { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' }, cwd },
+      risky: { hook_event_name: 'PreToolUse', tool_name: 'Read', tool_input: { file_path: key }, cwd }
+    };
+  }
+  if (agent === 'codex') {
+    return {
+      harmless: { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' }, cwd },
+      risky: { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: `cat ${key}` }, cwd }
+    };
+  }
+  return {
+    harmless: { hook_event_name: 'BeforeTool', tool_name: 'run_shell_command', tool_input: { command: 'ls' }, cwd },
+    risky: { hook_event_name: 'BeforeTool', tool_name: 'read_file', tool_input: { file_path: key }, cwd }
+  };
+}
+
+// What the hook answered: 'deny', 'ask', 'allow', or 'error' (it did not run or
+// printed something TrustDex does not write).
+export function hookAnswer(agent, run) {
+  if (run.error || run.status !== 0) return 'error';
+  const out = String(run.stdout || '').trim();
+  if (agent === 'gemini') {
+    try {
+      const parsed = JSON.parse(out);
+      if (!parsed || typeof parsed !== 'object') return 'error';
+      return parsed.decision === 'deny' || parsed.decision === 'block' ? 'deny' : 'allow';
+    } catch {
+      return 'error';
+    }
+  }
+  if (!out) return 'allow';
+  try {
+    const decision = JSON.parse(out)?.hookSpecificOutput?.permissionDecision;
+    return decision === 'deny' || decision === 'ask' ? decision : decision === 'allow' ? 'allow' : 'error';
+  } catch {
+    return 'error';
+  }
+}
+
+// Runs an OK hook twice, the way the agent would, in a throwaway folder that is
+// also its HOME, so the approval record of the stopped sample goes there.
+export function selfTest(result, { shell, env = process.env, timeout = 60_000 } = {}) {
+  const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'trustdex-doctor-'));
+  try {
+    const { harmless, risky } = samples(result.agent, sandbox, sandbox);
+    const runEnv = { ...env, HOME: sandbox, USERPROFILE: sandbox };
+    // A Windows launcher hook (Gemini CLI, Codex) runs in cmd.exe, not Git Bash.
+    const launcher = LAUNCHER_RE.test(result.hook.command);
+    const run = (input) => spawnSync(launcher ? 'cmd.exe' : shell, launcher ? ['/d', '/s', '/c', result.hook.command] : ['-c', result.hook.command], {
+      cwd: sandbox, env: runEnv, input: JSON.stringify(input), encoding: 'utf8', timeout, windowsHide: true
+    });
+    const allowed = hookAnswer(result.agent, run(harmless)) === 'allow';
+    const denied = hookAnswer(result.agent, run(risky)) === 'deny';
+    return { allowed, denied, passed: allowed && denied };
+  } finally {
+    fs.rmSync(sandbox, { recursive: true, force: true });
+  }
+}
+
+export function runDoctor({ home, platform = process.platform, test = false, gitBash = undefined, env = process.env } = {}) {
+  const versions = installedVersions(home, platform);
+  const newestVersion = versions.length ? versions[versions.length - 1] : null;
+  const agents = detectAgents(home, { platform }).map((agent) => diagnoseAgent(agent, { home, platform, gitBash, newestVersion }));
+  if (test) {
+    for (const result of agents) {
+      if (result.status !== STATUS.OK) continue;
+      const shell = platform === 'win32' ? gitBash : '/bin/sh';
+      if (!shell && !LAUNCHER_RE.test(result.hook?.command || '')) continue;
+      const outcome = selfTest(result, { shell, env });
+      result.test = outcome;
+      if (!outcome.allowed) {
+        result.status = STATUS.BROKEN;
+        result.problems.push(problem('test-allow-failed', `In the test, the hook stopped a harmless action, so ${result.name} would be blocked from normal work.`));
+      }
+      if (!outcome.denied) {
+        result.status = STATUS.BROKEN;
+        result.problems.push(problem('test-deny-failed', `In the test, the hook did not stop a read of a private key, so ${result.name} is not protected.`));
+      }
+      if (result.status !== STATUS.OK) result.fix = fixCommand(result.agent);
+    }
+  }
+  return { kind: 'trustdex-doctor', agents };
+}
+
+// The JSON report: statuses, problem codes and messages, and fix commands only.
+export function doctorJson(report) {
+  return {
+    kind: report.kind,
+    agents: report.agents.map(({ agent, name, status, settingsPath, problems, fix, test }) => ({
+      agent, name, status, settingsPath, problems, fix, ...(test ? { test } : {})
+    }))
+  };
+}
+
+const SUMMARY = {
+  OK: (name) => `TrustDex checks what ${name} does.`,
+  MISSING: (name) => `${name} is not protected.`,
+  BROKEN: (name) => `TrustDex is set up for ${name} but cannot do its job.`,
+  OUTDATED: (name) => `TrustDex checks ${name}, but with an older copy.`
+};
+
+export function formatDoctor(report, { tested = false } = {}) {
+  const lines = ['TrustDex doctor', ''];
+  for (const result of report.agents) {
+    lines.push(`${result.name}: ${result.status} - ${SUMMARY[result.status](result.name)}`);
+    for (const item of result.problems) lines.push(`  - ${item.message}`);
+    if (result.test) {
+      lines.push(`  Test: ${result.test.allowed ? 'let a harmless action through' : 'stopped a harmless action'}, ${result.test.denied ? 'stopped a private key read' : 'did NOT stop a private key read'}.`);
+    }
+    if (result.fix) lines.push(`  Fix: ${result.fix}`);
+    if (result.agent === 'codex' && result.status === STATUS.OK) {
+      lines.push('  Note: Codex runs the hook only after you trust it once: type /hooks in Codex.');
+    }
+  }
+  const needAttention = report.agents.filter((result) => result.status !== STATUS.OK).length;
+  const total = report.agents.length;
+  lines.push('');
+  if (!needAttention) {
+    const who = total === 1 ? `${report.agents[0].name} is` : `All ${total} agents are`;
+    lines.push(`${who} protected by TrustDex.${tested ? ' The test passed.' : ' To try each hook for real, run: trustdex doctor --test'}`);
+  } else {
+    lines.push(`${total - needAttention} of ${total} protected. ${needAttention} ${needAttention === 1 ? 'needs' : 'need'} attention: run the Fix command shown, then start a new session of that agent.`);
+  }
+  return lines.join('\n');
+}
