@@ -4,6 +4,7 @@
 // English after its first, plain line (src/messages.mjs).
 
 import { SIGNAL_LABELS } from '../slack-approver.mjs';
+import { MAX_DISPLAY_NAME, displayText } from '../messages.mjs';
 
 export function terminalLanguage(env = process.env, systemLocale = Intl.DateTimeFormat().resolvedOptions().locale) {
   const chosen = String(env.TRUSTDEX_LANG || '').toLowerCase();
@@ -107,9 +108,10 @@ export const TERMINAL_TEXT = {
 };
 
 // One line per stopped item. Korean adds the kind of risk in Korean before the
-// (English) reason.
+// (English) reason. Names and reasons are cleaned again here, since the pending
+// list is a file on disk.
 export function summaryLine(item, t) {
   const labels = (item.signals || []).map((signal) => t.label(signal)).filter(Boolean);
-  const reason = (item.reasons || []).join(' ');
-  return `  - ${item.name}: ${labels.length ? `[${labels.join(', ')}] ` : ''}${reason}`;
+  const reason = displayText((item.reasons || []).join(' '));
+  return `  - ${displayText(item.name, MAX_DISPLAY_NAME)}: ${labels.length ? `[${labels.join(', ')}] ` : ''}${reason}`;
 }

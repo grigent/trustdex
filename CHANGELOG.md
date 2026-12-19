@@ -6,6 +6,11 @@
 
 ## Unreleased
 
+- Hook hardening. A local script that a command runs but that is too large or cannot be read is now reported as a script TrustDex could not check (ASK: denied by default, a permission dialog with `--on-risk ask`) instead of being treated as nothing to check. A script too large to check, or one on a Windows network share, gets no approval code, because an approval cannot be bound to its content.
+- Hook hardening. The hook no longer reads a script past the size limit when it records what an approval covers, and it answers with the agent's own deny when its check has not finished after 50 seconds, below the 60-second hook timeout `init` sets.
+- Hook hardening. Windows network paths (starting with `//` or `\\`) are not opened or looked at while the hook decides.
+- Hook hardening. Names that come from the agent's action (for example host or package names) are shown without control characters or invisible direction marks, and cut to 100 characters, in the hook's answer, the list of actions waiting for approval (`trustdex allow-once --list`) and Slack.
+
 ## 0.27.1 - 2026-12-19
 
 - `trustdex gui` has a **Protect all agents** button: it shows the setup plan for every detected agent that is not protected, asks for one confirmation, sets each one up with its own one-time plan and shows a result line per agent (one that fails is reported and the rest go on). The server and its checks are unchanged. See [docs/GUI.md](docs/GUI.md).
