@@ -6,7 +6,7 @@
 
 ## Unreleased
 
-- On Windows, `trustdex init --agent gemini|codex` now works in a user folder with spaces or non-English letters (for example Korean). The hook runs the launcher through cmd.exe by its full path, the launcher names the folders under the user folder relative to itself, and `trustdex doctor` reads both forms. Folder names with `%`, `$`, `&`, quotes or brackets are still refused.
+- On Windows, `trustdex init --agent gemini|codex` now works in a user folder with spaces or non-English letters (for example Korean). The hook runs the launcher through cmd.exe by its full path, the launcher names the folders under the user folder relative to itself, and `trustdex doctor` reads both forms. Folder names with `%`, `$`, `&`, quotes or brackets are still refused. On Windows, init also tries again for a few seconds when a just-copied folder is briefly held open (for example by a virus scanner).
 
 ## 0.27.0 - 2026-12-19
 

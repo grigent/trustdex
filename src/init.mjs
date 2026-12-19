@@ -179,6 +179,21 @@ function readSettings(settingsPath) {
   return { settings, existed: true };
 }
 
+// On Windows a folder that was just written can be held open for a moment (for
+// example by a virus scanner), so renaming it fails with EPERM, EACCES or EBUSY.
+// Try again for a few seconds, as npm does, before giving up.
+function renameWithRetry(from, to, { tries = 12 } = {}) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      fs.renameSync(from, to);
+      return;
+    } catch (error) {
+      if (!['EPERM', 'EACCES', 'EBUSY'].includes(error.code) || attempt >= tries) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.min(100 * attempt, 1000));
+    }
+  }
+}
+
 function writeAtomic(file, text, mode) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const temporary = `${file}.${process.pid}.tmp`;
@@ -216,7 +231,7 @@ export function applyInit(plan, { now = Date.now() } = {}) {
       if (fs.existsSync(from)) fs.cpSync(from, path.join(staging, item), { recursive: true });
     }
     fs.mkdirSync(path.dirname(plan.installDir), { recursive: true });
-    fs.renameSync(staging, plan.installDir);
+    renameWithRetry(staging, plan.installDir);
   }
 
   // 2. The wrapper (and on Windows a .cmd one; % is doubled so cmd keeps it literal).

@@ -219,7 +219,7 @@ test('Windows: Gemini CLI and Codex hooks work in a user folder with a space and
     const env = { ...process.env, HOME: home, USERPROFILE: home };
     for (const agent of ['gemini', 'codex']) {
       const result = spawnSync(process.execPath, [cli, 'init', '--agent', agent, '--yes'], { cwd: home, encoding: 'utf8', env });
-      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.status, 0, `${agent}: ${result.stderr}`);
     }
     const key = path.join(home, '.ssh', 'id_rsa');
     checkWindowsLauncher(home, hookEntry(home, path.join('.codex', 'hooks.json'), 'PreToolUse'),
