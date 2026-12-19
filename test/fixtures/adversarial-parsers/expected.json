@@ -151,5 +151,129 @@
       "uninspected-codex-sections",
       "uninspected-codex-settings"
     ]
+  },
+  "mcp/env-split-string-shell.json": {
+    "command": "inspect",
+    "action": "block",
+    "signals": [
+      "shell-execution"
+    ]
+  },
+  "mcp/npx-lookalike-package.json": {
+    "command": "inspect",
+    "action": "block",
+    "signals": [
+      "install-on-run",
+      "unbounded-version"
+    ]
+  },
+  "mcp/uvx-git-url-credentials.json": {
+    "command": "inspect",
+    "action": "block",
+    "signals": [
+      "embedded-credentials",
+      "install-on-run",
+      "runner-command-mismatch"
+    ]
+  },
+  "mcp/credential-headers.json": {
+    "command": "inspect",
+    "action": "block",
+    "signals": [
+      "secret-env",
+      "uninspected-server-fields"
+    ]
+  },
+  "codex/escaped-key-command.toml": {
+    "command": "inspect-codex",
+    "error": "a key is defined more than once"
+  },
+  "codex/inline-table-servers.toml": {
+    "command": "inspect-codex",
+    "error": "Unsupported Codex MCP layout"
+  },
+  "codex/env-split-string-secret.toml": {
+    "command": "inspect-codex",
+    "action": "block",
+    "signals": [
+      "shell-execution",
+      "secret-env"
+    ]
+  },
+  "codex/escaped-header-helper-key.toml": {
+    "command": "inspect-codex",
+    "action": "block",
+    "signals": [
+      "header-helper-command"
+    ]
+  },
+  "skills/duplicate-allowed-tools.SKILL.md": {
+    "command": "inspect-skill",
+    "action": "block",
+    "signals": [
+      "skill-shell-auto-approve",
+      "wildcard-tool-scope"
+    ]
+  },
+  "skills/escaped-hooks-key.SKILL.md": {
+    "command": "inspect-skill",
+    "action": "ask",
+    "signals": [
+      "skill-frontmatter-uninspected"
+    ]
+  },
+  "skills/hidden-comment-instruction.SKILL.md": {
+    "command": "inspect-skill",
+    "action": "ask",
+    "signals": [
+      "shell-instructions",
+      "network-instructions",
+      "install-instructions"
+    ]
+  },
+  "skills/inline-shell-injection.SKILL.md": {
+    "command": "inspect-skill",
+    "action": "block",
+    "signals": [
+      "skill-shell-injection"
+    ]
+  },
+  "plugins/escaped-hooks-key.plugin.json": {
+    "command": "inspect-plugin",
+    "action": "ask",
+    "signals": [
+      "plugin-executable-components",
+      "shell-reference"
+    ]
+  },
+  "plugins/escaped-mcp-servers-key.plugin.json": {
+    "command": "inspect-plugin",
+    "action": "ask",
+    "signals": [
+      "plugin-executable-components"
+    ]
+  },
+  "plugins/cased-component-keys.plugin.json": {
+    "command": "inspect-plugin",
+    "action": "ask",
+    "signals": [
+      "plugin-components-uninspected"
+    ]
+  },
+  "codex/static-header-secret.toml": {
+    "command": "inspect-codex",
+    "action": "block",
+    "signals": [
+      "static-http-headers",
+      "network-endpoint"
+    ]
+  },
+  "plugins/credential-headers.plugin.json": {
+    "command": "inspect-plugin",
+    "action": "ask",
+    "signals": [
+      "plugin-executable-components",
+      "network-reference"
+    ]
   }
 }
