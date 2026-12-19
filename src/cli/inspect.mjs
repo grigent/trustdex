@@ -1,8 +1,11 @@
+import process from 'node:process';
+
 import { inspectGeminiSettings } from '../gemini-settings.mjs';
 import { inspectDevinSettings } from '../devin-settings.mjs';
 import { inspectSkillText, inspectPluginManifest } from '../extensions.mjs';
 import { getPolicyPack } from '../policy-packs.mjs';
-import { readInputText, readJson, emitInspection } from './common.mjs';
+import { formatScanRepo, scanRepoExitCode, scanRepository } from '../scan-repo.mjs';
+import { readInputText, readJson, emitInspection, hasFlag } from './common.mjs';
 import {
   evaluateMcp,
   evaluateCodex,
@@ -108,4 +111,14 @@ export async function inspectCodexSettingsStackCommand(args) {
   const { policy, result } = await evaluateCodexSettingsStack(args);
   await emitInspection([result], args, policy);
   return;
+}
+
+export async function scanRepoCommand(args) {
+  const unknown = args.slice(1).filter((arg) => arg.startsWith('-') && arg !== '--json');
+  if (unknown.length) throw new Error('scan-repo accepts only a directory and --json.');
+  const directories = args.slice(1).filter((arg) => !arg.startsWith('-'));
+  if (directories.length > 1) throw new Error('scan-repo takes one directory.');
+  const report = await scanRepository(directories[0] || '.');
+  console.log(hasFlag(args, '--json') ? JSON.stringify(report, null, 2) : formatScanRepo(report));
+  process.exitCode = scanRepoExitCode(report);
 }

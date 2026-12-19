@@ -6,6 +6,8 @@
 
 ## 미출시
 
+- 새 명령 `trustdex scan-repo [dir] [--json]`이 막 받은 저장소를 AI 에이전트나 편집기로 열기 전에 오프라인·읽기 전용으로 확인합니다. AI-Hulud, Mini Shai-Hulud 웜이 심는 것처럼 프로젝트를 열면 코드가 실행되게 하는 파일을 찾습니다. Claude Code·Codex·Gemini CLI·Cursor·Devin CLI의 명령 훅, Codex `notify`, Gemini CLI `tools.discoveryCommand`, VS Code `folderOpen` 작업(BLOCK), MCP 서버, 에이전트에게 명령 실행을 시키는 항상 적용 Cursor 규칙, `core.hooksPath` 안내가 있는 `.githooks/`(ASK, npm 설치 스크립트가 설정하면 BLOCK)입니다. 심볼릭 링크는 따라가지 않고, 명령과 그 밖의 값은 출력하지 않습니다. 종료 코드는 0, 1(ASK), 2(BLOCK)입니다.
+
 ## 0.26.0 - 2026-12-19
 
 - 내장 권고 목록이 GitHub가 2026년 12월 16일과 18일에 악성으로 지정한 MCP 서버 릴리스 `@reachdog/mcp@0.1.1`(GHSA-26w2-f4rr-5w8m)과 `tencent-pcmgr-mcp@1.0.9`(GHSA-7x2r-9frc-mwc6)도 차단합니다. npm이 지웠기 때문에 버전을 고정한 설치는 지금까지 ASK(`version-not-found`)였습니다.

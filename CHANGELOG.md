@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- New `trustdex scan-repo [dir] [--json]` checks a freshly cloned repository, offline and read-only, before you open it with an AI agent or editor. It finds files that make code run when the project is opened, as planted by the AI-Hulud and Mini Shai-Hulud worms: command hooks for Claude Code, Codex, Gemini CLI, Cursor and Devin CLI, Codex `notify`, Gemini CLI `tools.discoveryCommand` and VS Code `folderOpen` tasks (BLOCK); MCP servers, always-applied Cursor rules that tell the agent to run a command, and `.githooks/` with `core.hooksPath` instructions (ASK; BLOCK when an npm install script sets it). Symbolic links are not followed, and commands and other values are never printed. Exit code 0, 1 (ASK) or 2 (BLOCK).
+
 ## 0.26.0 - 2026-12-19
 
 - The bundled advisories now also block the MCP server releases `@reachdog/mcp@0.1.1` (GHSA-26w2-f4rr-5w8m) and `tencent-pcmgr-mcp@1.0.9` (GHSA-7x2r-9frc-mwc6), which GitHub marked as malware on December 16 and 18, 2026. npm removed them, so a pinned install was only ASK (`version-not-found`).
