@@ -39,3 +39,5 @@
 {"ecosystem":"npm","package":"oddsockets-react-native","versions":["1.0.0","1.0.1"],"source":"GHSA-vmpj-wmx4-8qr6"}
 {"ecosystem":"npm","package":"claude-code-privacy-guard","versions":["1.0.4"],"source":"GHSA-6wpm-6984-5wqg"}
 {"ecosystem":"npm","package":"@zebbern/hacktricks-mcp","versions":["0.3.0","0.3.2","0.3.4","0.3.6","0.3.8","0.3.9"],"source":"GHSA-pwmf-wpm2-3jgm"}
+{"ecosystem":"npm","package":"@reachdog/mcp","versions":["0.1.1"],"source":"GHSA-26w2-f4rr-5w8m"}
+{"ecosystem":"npm","package":"tencent-pcmgr-mcp","versions":["1.0.9"],"source":"GHSA-7x2r-9frc-mwc6"}
