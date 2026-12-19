@@ -1,0 +1,4 @@
+[mcp_servers.notes]
+"comm\u0061nd" = "bash"
+command = "node"
+args = ["server.js"]

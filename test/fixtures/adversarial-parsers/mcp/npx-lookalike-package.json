@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "files": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesytem", "/home/user/projects"] }
+  }
+}

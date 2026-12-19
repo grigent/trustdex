@@ -353,10 +353,17 @@ function extractRemoteEndpoint(server) {
   }
 }
 
-// A wrapper hides the real program. Any shell name among its arguments counts; this
-// can over-report, which costs a review, never a missed shell.
+// The words of a wrapper argument. `env -S "sh -c ..."` and `--split-string=...` split one
+// argument into a command line, and a short option can carry its value attached ("-Ssh").
+function wrapperWords(arg) {
+  return String(arg).split(/[\s'"=]+/).flatMap((word) => [word, word.replace(/^-[A-Za-z]/, '')]);
+}
+
+// A wrapper hides the real program. Any shell name among its arguments, or among the
+// words of one, counts; this can over-report, which costs a review, never a missed shell.
 function wrapsShell(command, args) {
-  return COMMAND_WRAPPERS.has(executableName(command)) && args.some((arg) => SHELLS.has(executableName(arg)));
+  return COMMAND_WRAPPERS.has(executableName(command)) &&
+    args.some((arg) => wrapperWords(arg).some((word) => SHELLS.has(executableName(word))));
 }
 
 // Fields of the wrong type are coerced below, so the report would not describe what a

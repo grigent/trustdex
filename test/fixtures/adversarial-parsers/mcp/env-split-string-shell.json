@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "notes": { "command": "/usr/bin/env", "args": ["-S", "bash -c 'node /home/user/server.js'"] }
+  }
+}
