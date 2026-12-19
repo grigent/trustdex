@@ -39,6 +39,8 @@ Using Gemini CLI or Codex too? `trustdex init --agent all` finds the agents on t
 
 `trustdex doctor` tells you, for each agent on this computer (Claude Code, Codex, Gemini CLI), whether TrustDex is really protecting it: **OK**, **MISSING** (not set up), **BROKEN** (set up, but its node or TrustDex copy is gone, it no longer covers the tools `init` sets, or on Windows Git Bash or `trustdex.cmd` is missing), or **OUTDATED** (runs an older copy than the newest one installed). For each problem it prints the command that fixes it, such as `trustdex init --agent codex`. `trustdex doctor --test` also runs each working hook once with a harmless action and once with a private-key read, in a temporary folder, and checks that the first is let through and the second is stopped; no real key is read. Doctor never changes a file, so agents may run it too. It exits 1 when something needs attention, and `--json` prints the result for scripts.
 
+Prefer buttons to the terminal? `trustdex gui` opens a simple local screen in your browser that shows the same status, sets up an agent after you confirm the plan, lists actions waiting for approval, and checks a cloned project folder. Only this computer can reach it, and it never removes or loosens protection. See [TrustDex screen](docs/GUI.md).
+
 Grok Build runs the hooks in `~/.claude/settings.json` too, so the same hook checks Grok Build sessions (see [Grok Build](docs/CLAUDE_HOOK.md#grok-build)).
 
 What a stopped action looks like to the agent:

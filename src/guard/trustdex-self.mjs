@@ -20,8 +20,10 @@ function isTrustdexWord(word, aliases = null) {
     /^trustdex-[^\s/\\]+\.(?:tgz|tar\.gz|zip)$/.test(base);
 }
 
+// `gui` is matched with `init`: the screen can set up the hook too, and agents
+// must not drive it.
 function mentionsTrustdexInitInCode(code) {
-  return (/\btrustdex\b/i.test(code) && /\binit\b/i.test(code)) ||
+  return (/\btrustdex\b/i.test(code) && /\b(?:init|gui)\b/i.test(code)) ||
     (/\b(?:import|require)\b/i.test(code) && /\btrustdex\.mjs\b/i.test(code));
 }
 
@@ -42,17 +44,27 @@ function inlineCodeRunsTrustdexInit(program, words) {
   return false;
 }
 
-function runsTrustdexInit(argv, program, trustdexAliases) {
+function trustdexSubcommandRuns(argv, program, trustdexAliases, name) {
   if (READ_ONLY_PROGRAMS.has(program) || program === 'git') return false;
   for (let i = 0; i < argv.length; i += 1) {
     if (!isTrustdexWord(argv[i], trustdexAliases)) continue;
     const after = argv.slice(i + 1);
     const subcommand = after.find((word) => !word.startsWith('-'));
-    if (!/^init$/i.test(subcommand || '')) continue;
+    if (String(subcommand || '').toLowerCase() !== name) continue;
+    if (name !== 'init') return true;
     const dryRunOnly = after.includes('--dry-run') && !after.includes('--uninstall');
     if (!dryRunOnly) return true;
   }
   return false;
 }
 
-export { isTrustdexWord, mentionsTrustdexInitInCode, inlineCodeRunsTrustdexInit, runsTrustdexInit };
+function runsTrustdexInit(argv, program, trustdexAliases) {
+  return trustdexSubcommandRuns(argv, program, trustdexAliases, 'init');
+}
+
+// `trustdex gui` opens a local screen that can set up the hook; only a person uses it.
+function runsTrustdexGui(argv, program, trustdexAliases) {
+  return trustdexSubcommandRuns(argv, program, trustdexAliases, 'gui');
+}
+
+export { isTrustdexWord, mentionsTrustdexInitInCode, inlineCodeRunsTrustdexInit, runsTrustdexInit, runsTrustdexGui };

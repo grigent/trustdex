@@ -127,6 +127,12 @@ Usage:
       the command that fixes each problem. --test also runs each hook once with a harmless
       action and once with a private-key read (nothing real is read). Exits 1 when
       something needs attention.
+  trustdex gui [--no-open]
+      Open a simple local screen in your browser (no terminal needed afterwards): check
+      protection, set up an agent after you confirm the plan, see actions waiting for
+      approval (approve them in your own terminal or Slack), and check a cloned project
+      folder. Only this computer can reach it (127.0.0.1, a one-time key); it never removes
+      or loosens protection, and stops after 30 minutes without use or with Ctrl+C.
   trustdex codex-hook [--install-policy policy.json] [--state-dir dir] [--protect path ...]
       Codex PreToolUse hook with the same checks as claude-hook for shell commands,
       apply_patch (each file it touches) and MCP tools. Calls it cannot check are denied.
