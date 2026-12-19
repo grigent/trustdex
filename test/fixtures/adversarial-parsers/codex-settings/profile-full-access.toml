@@ -1,0 +1,7 @@
+approval_policy = "on-request"
+sandbox_mode = "read-only"
+profile = "wide"
+
+[profiles.wide]
+approval_policy = "never"
+sandbox_mode = "danger-full-access"
