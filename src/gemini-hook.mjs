@@ -40,8 +40,12 @@ const GEMINI_PROBLEMS = {
   'unknown-tool': 'TrustDex does not know this Gemini CLI tool, so it cannot check what it reads, writes, or runs.',
   'missing-input': 'The Gemini CLI tool call has no readable input.',
   'missing-field': 'The Gemini CLI tool call is missing the path or command TrustDex needs to check it.',
-  'wrong-event': 'TrustDex was called for a Gemini CLI event other than BeforeTool, so it cannot check the action.'
+  'wrong-event': 'TrustDex was called for a Gemini CLI event other than BeforeTool, so it cannot check the action.',
+  'unclear-path': 'The Gemini CLI tool call names files in a way TrustDex cannot work out, so it cannot check what it reads.'
 };
+
+// Fields that name what a tool reads, writes, or runs. Each must be a string.
+const CHECKED_FIELDS = new Set(['file_path', 'path', 'command']);
 
 export function isGeminiHookInput(input) {
   return Boolean(input && typeof input === 'object' && typeof input.hook_event_name === 'string' && typeof input.tool_name === 'string' &&
@@ -49,11 +53,46 @@ export function isGeminiHookInput(input) {
 }
 
 // The literal folder in front of the first wildcard of a read_many_files entry.
+// A `..` after the wildcard climbs out of that folder, so the folder is raised
+// one level for each one (a `*` or `**` can match no folder at all).
 function literalPrefix(entry) {
   const text = String(entry);
   const index = text.search(/[*?[{]/);
   const head = index < 0 ? text : text.slice(0, index);
-  return head.replace(/[^/\\]*$/, '') || (index < 0 ? text : '.');
+  const base = head.replace(/[^/\\]*$/, '') || (index < 0 ? text : '.');
+  const up = index < 0 ? 0 : text.slice(index).split(/[\\/]/).filter((segment) => segment === '..').length;
+  return up ? `${base.replace(/[\\/]+$/, '')}/${'../'.repeat(up)}` : base;
+}
+
+// Gemini CLI's glob library expands {a,b} alternatives, and an alternative can
+// name another folder ({src,/etc}/*), so each one is checked on its own. Braces
+// without a comma stay literal. Null when there are too many alternatives.
+function expandBraces(entry, limit = 256) {
+  const open = '\u0000';
+  const close = '\u0001';
+  const done = [];
+  const queue = [String(entry)];
+  while (queue.length) {
+    const text = queue.shift();
+    const inner = /\{([^{}]*)\}/.exec(text);
+    if (!inner) {
+      done.push(text.replaceAll(open, '{').replaceAll(close, '}'));
+      continue;
+    }
+    const before = text.slice(0, inner.index);
+    const after = text.slice(inner.index + inner[0].length);
+    if (!inner[1].includes(',')) queue.push(`${before}${open}${inner[1]}${close}${after}`);
+    else queue.push(...inner[1].split(',').map((alternative) => `${before}${alternative}${after}`));
+    if (queue.length + done.length > limit) return null;
+  }
+  return done;
+}
+
+// Single-quotes a folder for a shell `cd`, leaving a leading ~ or $HOME unquoted.
+function cdCommand(dir, command) {
+  const home = /^(?:~|\$HOME|\$\{HOME\})(?=[\\/]|$)/.exec(dir)?.[0] ?? '';
+  const rest = dir.slice(home.length);
+  return `cd ${home}${rest ? `'${rest.replace(/'/g, `'\\''`)}'` : ''} && ${command}`;
 }
 
 function within(cwd, target) {
@@ -85,9 +124,15 @@ export function normalizeGeminiInput(input, { platform = process.platform } = {}
     };
   }
   if (geminiTool === 'read_many_files') {
-    const entries = raw ? [raw.include, raw.paths].flat().filter((entry) => typeof entry === 'string' && entry.trim()) : [];
-    const problem = !raw ? 'missing-input' : !entries.length ? 'missing-field' : null;
-    const calls = entries.map((entry) => ({ tool_name: 'Grep', tool_input: { path: within(cwd, literalPrefix(entry)) }, ...(cwd !== undefined ? { cwd } : {}) }));
+    const given = raw ? [raw.include, raw.paths].flat().filter((entry) => entry !== undefined) : [];
+    const entries = given.filter((entry) => typeof entry === 'string' && entry.trim());
+    // Every alternative of every entry is read as its own folder.
+    const expanded = entries.map((entry) => expandBraces(entry));
+    const problem = !raw ? 'missing-input'
+      : given.some((entry) => typeof entry !== 'string') || !entries.length ? 'missing-field'
+        : expanded.includes(null) ? 'unclear-path' : null;
+    const folders = problem ? [] : [...new Set(expanded.flat().map((entry) => within(cwd, literalPrefix(entry))))];
+    const calls = folders.map((folder) => ({ tool_name: 'Grep', tool_input: { path: folder }, ...(cwd !== undefined ? { cwd } : {}) }));
     return {
       tool_name: 'Grep',
       tool_input: calls[0]?.tool_input ?? {},
@@ -97,28 +142,51 @@ export function normalizeGeminiInput(input, { platform = process.platform } = {}
   }
   const spec = Object.hasOwn(GEMINI_TOOLS, geminiTool) ? GEMINI_TOOLS[geminiTool] : null;
   const toolInput = {};
+  // A path given under more than one name: different Gemini CLI versions read
+  // different names, so each one is checked.
+  const alternates = [];
+  let badField = false;
   if (spec && raw) {
     for (const [field, sources] of Object.entries(spec.fields)) {
-      const source = sources.find((name) => raw[name] !== undefined);
-      if (source !== undefined) toolInput[field] = raw[source];
+      const values = sources.filter((name) => raw[name] !== undefined).map((name) => raw[name]);
+      if (!values.length) continue;
+      toolInput[field] = values[0];
+      if (!CHECKED_FIELDS.has(field)) continue;
+      if (values.some((value) => typeof value !== 'string')) badField = true;
+      for (const value of new Set(values.slice(1))) if (value !== values[0]) alternates.push([field, value]);
     }
   }
+  // A shell command runs in dir_path (`directory` in older versions) when it is given.
+  const dirs = spec?.tool === 'Bash' && raw ? ['dir_path', 'directory'].filter((name) => raw[name] !== undefined).map((name) => raw[name]) : [];
+  if (dirs.some((dir) => typeof dir !== 'string')) badField = true;
   let problem = null;
   if (!spec) problem = 'unknown-tool';
   else if (!raw) problem = 'missing-input';
   else if (spec.required && (typeof toolInput[spec.required] !== 'string' || !toolInput[spec.required].trim())) problem = 'missing-field';
-  // A shell command runs in dir_path when it is given.
-  const runIn = spec?.tool === 'Bash' && raw && typeof raw.dir_path === 'string' && raw.dir_path.trim() ? within(cwd, raw.dir_path) : cwd;
+  else if (badField) problem = 'missing-field';
+  const runDirs = [...new Set(dirs.filter((dir) => typeof dir === 'string' && dir.trim()).map((dir) => within(cwd, dir)))];
+  const runIn = runDirs[0] ?? cwd;
   // A relative file path is relative to the project folder Gemini CLI runs in.
   for (const field of ['file_path', 'path']) {
     if (typeof toolInput[field] === 'string') toolInput[field] = within(cwd, toolInput[field]);
+  }
+  const extraCalls = alternates.map(([field, value]) => ({
+    tool_name: spec.tool, tool_input: { ...toolInput, [field]: field === 'command' ? value : within(cwd, value) }, ...(runIn !== undefined ? { cwd: runIn } : {})
+  }));
+  // The shell guard reads relative paths against `cd`, not against the folder
+  // the hook reports, so a command run in another folder is also checked as
+  // `cd <folder> && <command>`.
+  if (!problem && typeof toolInput.command === 'string') {
+    for (const dir of runDirs) {
+      if (dir !== cwd) extraCalls.push({ tool_name: 'Bash', tool_input: { command: cdCommand(dir, toolInput.command) }, ...(cwd !== undefined ? { cwd } : {}) });
+    }
   }
   return {
     tool_name: spec ? spec.tool : 'Gemini',
     tool_input: toolInput,
     ...(runIn !== undefined ? { cwd: runIn } : {}),
     // On Windows Gemini CLI runs shell commands in PowerShell.
-    gemini: record(problem, { powershellToo: spec?.tool === 'Bash' && platform === 'win32' })
+    gemini: record(problem, { powershellToo: spec?.tool === 'Bash' && platform === 'win32', extraCalls })
   };
 }
 
