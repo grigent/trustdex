@@ -43,7 +43,7 @@ import {
 } from '../src/cli/gate.mjs';
 import {
   checkInstallCommand,
-  claudeHookCommand, geminiHookCommand,
+  claudeHookCommand, codexHookCommand, geminiHookCommand,
   slackApproverCommand,
   allowOnceCommand
 } from '../src/cli/hook.mjs';
@@ -93,6 +93,7 @@ const COMMANDS = new Map([
   ['check-install', checkInstallCommand],
   ['claude-hook', claudeHookCommand],
   ['gemini-hook', geminiHookCommand],
+  ['codex-hook', codexHookCommand],
   ['init', initCommand],
   ['slack-approver', slackApproverCommand],
   ['allow-once', allowOnceCommand],

@@ -98,6 +98,7 @@ TrustDex는 초기 단계입니다. 이 로드맵은 방향을 공유하며 릴�
 - TrustDex 0.25.0은 슬랙 승인기가 검증된 TrustDex 업데이트를 제안하고, 폰 인증번호나 Face ID로 승인하면 설치합니다. 새 버전마다 터미널에서 `trustdex init`을 칠 필요가 없습니다.
 - TrustDex 0.25.1은 git 커밋·태그 메시지를 파일 경로로 읽지 않습니다. 메시지에 "~"나 " / "가 있는 평범한 커밋이 더 이상 막히지 않습니다.
 - 미출시: `trustdex init --agent gemini`가 Claude Code 훅과 같은 검사를 하는 Gemini CLI `BeforeTool` 훅을 추가해, Gemini CLI 세션도 보호합니다.
+- 미출시: `trustdex init --agent codex`가 같은 검사를 하는 Codex `PreToolUse` 훅을 추가합니다. Devin CLI와 Cursor는 아직 지원하지 않습니다. Devin CLI는 훅 도구 이름만 문서화하고 입력과 거부 출력 형식은 문서화하지 않았고, Cursor 훅 문서는 확인하지 못했습니다.
 
 ## 현재: 경계 강화
 

@@ -14,6 +14,7 @@
 // - "ask" mode (--on-risk ask): ASK-level findings become Claude Code's own
 //   permission dialog instead; BLOCK-level findings are still denied.
 
+import { codexDenial, normalizeCodexInput } from './codex-hook.mjs';
 import { geminiDenial, isGeminiHookInput, normalizeGeminiInput } from './gemini-hook.mjs';
 import { evaluateInstallCommand, overallAction } from './install-check.mjs';
 import crypto from 'node:crypto';
@@ -108,7 +109,9 @@ const GROK_PROBLEMS = {
 // shape, with a `grok` record of the original tool and of anything that keeps it
 // from being checked. On Windows Grok's terminal tool may run the command in Git
 // Bash, PowerShell, or cmd.exe, so both shell guards are applied there.
-export function normalizeHookInput(input, { platform = process.platform } = {}) {
+export function normalizeHookInput(input, { platform = process.platform, agent = null } = {}) {
+  // Codex input has Claude Code's shape, so only the codex-hook command reads it as Codex.
+  if (agent === 'codex' && input && typeof input === 'object' && typeof input.tool_name === 'string') return normalizeCodexInput(input);
   if (isGeminiHookInput(input)) return normalizeGeminiInput(input, { platform });
   if (!input || typeof input !== 'object' || typeof input.tool_name === 'string' || typeof input.toolName !== 'string') {
     return input;
@@ -367,12 +370,13 @@ function scriptFingerprints(scriptsRead, fingerprintScript) {
 }
 
 export async function claudeHookResponse(rawInput, options = {}) {
-  const input = normalizeHookInput(rawInput, { platform: options.platform });
+  const input = normalizeHookInput(rawInput, { platform: options.platform, agent: options.agent });
   if (!input || typeof input !== 'object' || typeof input.tool_name !== 'string') {
     throw new Error('Invalid hook input.');
   }
   if (input.grok?.problem) return grokDenial(input.grok);
   if (input.gemini?.problem) return geminiDenial(input.gemini);
+  if (input.codex?.problem) return codexDenial(input.codex);
   // Remember which local script files the check read, so an approval of
   // `bash x.sh` is bound to what x.sh contained when the user approved it.
   const scriptsRead = new Map();
@@ -388,12 +392,13 @@ export async function claudeHookResponse(rawInput, options = {}) {
     }
     : options.readScript;
   const items = await evaluateToolCall(input, { ...options, readScript });
-  // Gemini CLI's read_many_files reads several folders in one call.
-  for (const extra of input.gemini?.extraCalls ?? []) items.push(...(await evaluateToolCall(extra, { ...options, readScript })));
+  // Gemini CLI's read_many_files reads several folders, and a Codex patch can change several files, in one call.
+  const adapter = input.gemini ?? input.codex;
+  for (const extra of adapter?.extraCalls ?? []) items.push(...(await evaluateToolCall(extra, { ...options, readScript })));
   const action = overallAction(items);
   if (action === 'allow') return null;
 
-  const subject = input.gemini?.approvalInput ? { ...input.gemini.approvalInput } : approvalSubject(input.tool_name, input.tool_input, input.cwd);
+  const subject = adapter?.approvalInput ? { ...adapter.approvalInput } : approvalSubject(input.tool_name, input.tool_input, input.cwd);
   if (scriptsRead.size) subject.scripts = scriptFingerprints(scriptsRead, options.fingerprintScript);
   const digest = actionDigest(input.tool_name, subject);
   const itemKeys = itemApprovalKeys(items);
@@ -433,12 +438,13 @@ export async function claudeHookResponse(rawInput, options = {}) {
 export function claudeHookFailure(rawInput = null, options = {}) {
   let input = null;
   try {
-    input = normalizeHookInput(rawInput, { platform: options.platform });
+    input = normalizeHookInput(rawInput, { platform: options.platform, agent: options.agent });
   } catch {
     input = null;
   }
   if (input?.grok?.problem) return grokDenial(input.grok);
   if (input?.gemini?.problem) return geminiDenial(input.gemini);
+  if (input?.codex?.problem) return codexDenial(input.codex);
   if (input && typeof input === 'object' && typeof input.tool_name === 'string') {
     if (isMcpTool(input.tool_name) && !isSlackReactionTool(input.tool_name) && !slackCodeMessage(input.tool_name, input.tool_input)) {
       // An MCP call that names no path, command, or approval cannot touch what the guard protects.

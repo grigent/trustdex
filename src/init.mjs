@@ -15,6 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { CODEX_HOOK_MATCHER } from './codex-hook.mjs';
 import { GEMINI_HOOK_EVENT, GEMINI_HOOK_MATCHER } from './gemini-hook.mjs';
 
 // mcp__.* sends every MCP tool call to the hook: servers can read and write files or
@@ -22,18 +23,20 @@ import { GEMINI_HOOK_EVENT, GEMINI_HOOK_MATCHER } from './gemini-hook.mjs';
 // approve a stopped action (see isSlackReactionTool in claude-hook.mjs).
 export const HOOK_MATCHER = 'Bash|PowerShell|Read|Grep|Glob|Write|Edit|MultiEdit|NotebookEdit|mcp__.*';
 // Matches our hook with or without quoted paths.
-const HOOK_MARKER = /trustdex\.mjs['"]?\s+(?:claude|gemini)-hook/;
+const HOOK_MARKER = /trustdex\.mjs['"]?\s+(?:claude|gemini|codex)-hook/;
 
 // Where each agent keeps its hooks. `--agent gemini` adds a Gemini CLI BeforeTool
 // hook to ~/.gemini/settings.json (Gemini CLI's hook timeout is in milliseconds).
 export const AGENTS = {
   claude: { name: 'Claude Code', settings: ['.claude', 'settings.json'], event: 'PreToolUse', matcher: HOOK_MATCHER, command: 'claude-hook', timeout: 60 },
+  // Codex reads ~/.codex/hooks.json; a person trusts the new hook once with /hooks.
+  codex: { name: 'Codex', settings: ['.codex', 'hooks.json'], event: 'PreToolUse', matcher: CODEX_HOOK_MATCHER, command: 'codex-hook', timeout: 60 },
   gemini: { name: 'Gemini CLI', settings: ['.gemini', 'settings.json'], event: GEMINI_HOOK_EVENT, matcher: GEMINI_HOOK_MATCHER, command: 'gemini-hook', timeout: 60000 }
 };
 
 export function agentSettingsPath(agent, home, platform = process.platform) {
   const spec = AGENTS[agent];
-  if (!spec) throw new Error(`Unknown agent "${agent}"; use claude or gemini.`);
+  if (!spec) throw new Error(`Unknown agent "${agent}"; use claude, codex, or gemini.`);
   return (platform === 'win32' ? path.win32 : path.posix).join(home, ...spec.settings);
 }
 const isTrustdexHook = (hook) => HOOK_MARKER.test(String(hook.command || ''));
@@ -43,9 +46,9 @@ const quote = (value) => `'${String(value).replace(/'/g, `'\\''`)}'`;
 
 export function planInit({ home, sourceRoot, version, nodePath, onRisk = 'ask', platform = process.platform, gitBash = null, agent = 'claude' }) {
   const spec = AGENTS[agent];
-  if (!spec) throw new Error(`Unknown agent "${agent}"; use claude or gemini.`);
-  if (agent === 'gemini' && platform === 'win32') {
-    throw new Error('Setting up the Gemini CLI hook on Windows is not supported yet: TrustDex cannot yet make sure a failed check stops the action there. Nothing was changed.');
+  if (!spec) throw new Error(`Unknown agent "${agent}"; use claude, codex, or gemini.`);
+  if (agent !== 'claude' && platform === 'win32') {
+    throw new Error(`Setting up the ${spec.name} hook on Windows is not supported yet: TrustDex cannot yet make sure a failed check stops the action there. Nothing was changed.`);
   }
   if (!['ask', 'deny'].includes(onRisk)) throw new Error('onRisk must be "ask" or "deny".');
   if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(String(version))) throw new Error('Unexpected TrustDex version.');
@@ -67,7 +70,7 @@ export function planInit({ home, sourceRoot, version, nodePath, onRisk = 'ask', 
     '--install-policy', quote(forShell(policyPath)),
     '--protect', quote(forShell(wrapper)),
     ...(wrapperCmd ? ['--protect', quote(forShell(wrapperCmd))] : []),
-    // Gemini CLI has no "ask" answer for BeforeTool; the gemini hook always denies.
+    // Gemini CLI and Codex have no "ask" answer here; their hooks always deny.
     ...(agent === 'claude' ? ['--on-risk', onRisk] : [])
   ].join(' ') + " || { echo 'TrustDex could not run, so this action was stopped.' >&2; exit 2; }";
   return {
@@ -175,7 +178,7 @@ export function applyInit(plan, { now = Date.now() } = {}) {
     {
       matcher: plan.matcher ?? HOOK_MATCHER,
       hooks: [{
-        type: 'command', ...(plan.agent === 'gemini' ? { name: 'trustdex' } : {}), ...(plan.hookShell ? { shell: plan.hookShell } : {}),
+        type: 'command', ...(plan.agent === 'gemini' ? { name: 'trustdex' } : {}), ...(plan.agent === 'codex' ? { statusMessage: 'TrustDex check' } : {}), ...(plan.hookShell ? { shell: plan.hookShell } : {}),
         command: plan.hookCommand, timeout: plan.timeout ?? 60
       }]
     }

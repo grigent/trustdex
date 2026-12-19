@@ -100,6 +100,7 @@ TrustDex is early-stage. This roadmap communicates direction and is not a releas
 - TrustDex 0.25.0 lets the Slack approver offer and install verified TrustDex updates after a phone code or Face ID, so a new version no longer needs `trustdex init` in a terminal.
 - TrustDex 0.25.1 stops reading git commit and tag messages as file paths, so an ordinary commit whose message contains "~" or " / " is no longer stopped.
 - Unreleased: `trustdex init --agent gemini` adds a Gemini CLI `BeforeTool` hook with the same checks as the Claude Code hook, so Gemini CLI sessions are protected too.
+- Unreleased: `trustdex init --agent codex` adds a Codex `PreToolUse` hook with the same checks. Devin CLI and Cursor are not covered yet: Devin CLI documents its hook tool names but not their inputs or deny output, and Cursor's hook reference could not be checked.
 
 ## Now: harden the boundary
 

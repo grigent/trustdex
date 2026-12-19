@@ -193,6 +193,22 @@ npx trustdex@0.12.0 inspect-plugin ./path/to/plugin.json --pack strict
 
 이 명령은 파이프로 연결된 셸 설치 프로그램, 민감한 경로 참조, 네트워크 URL 및 와일드카드 도구 범위와 같은 관찰 가능한 신호를 보고합니다. 스킬이나 플러그인이 안전하다는 것을 증명하지는 않습니다.
 
+## 훅: 모든 도구 호출 검사
+
+TrustDex는 Codex가 도구를 실행하기 전에 [Claude Code 훅](CLAUDE_HOOK.ko.md)과 같은 검사를 합니다. macOS와 리눅스에서는 한 번에 설정합니다.
+
+```bash
+npx trustdex@<exact-version> init --agent codex
+```
+
+계획을 보여 주고 "yes"를 물은 뒤 `~/.codex/hooks.json`에 `PreToolUse` 훅 하나를 추가합니다(먼저 백업하고, 다른 훅은 그대로 둡니다). Codex는 새 훅을 신뢰한 뒤에만 실행하므로, Codex에서 `/hooks`를 한 번 입력해 TrustDex 훅을 신뢰해 주세요. `trustdex init --agent codex --uninstall`로 되돌립니다.
+
+- 훅은 셸 명령(`Bash`, 인자 목록으로 오는 명령 포함), `apply_patch`(패치가 추가·수정·삭제·이동하는 모든 파일을 쓰기로 검사), 모든 MCP 도구를 검사합니다.
+- Codex는 훅의 "물어보기" 답을 지원하지 않으므로(도구가 그대로 실행됨) 위험한 호출은 거부합니다. 그래도 필요하면 사람이 자기 터미널에서 `trustdex allow-once <코드>`로 한 번 허용합니다.
+- 검사할 수 없는 호출은 거부하고, TrustDex가 아예 실행되지 못하면 훅이 종료 코드 2로 끝나 Codex가 막습니다.
+- 에이전트는 `~/.codex/hooks.json`, 프로젝트의 `.codex/hooks.json`, `/etc/codex/`를 고칠 수 없으므로 훅을 지울 수 없습니다.
+- 윈도우는 아직 지원하지 않습니다.
+
 ## CI에서 MCP 설정 게이트
 
 에이전트용 MCP 설정을 제공하는 저장소는 모든 풀 리퀘스트에서 [TrustDex GitHub Action](../README.ko.md#github-action)으로 게이트할 수 있습니다. Action을 검토된 커밋 SHA에 고정하세요.
