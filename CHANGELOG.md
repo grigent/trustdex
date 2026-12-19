@@ -6,6 +6,7 @@
 
 ## Unreleased
 
+- `trustdex init --agent all` finds the AI agents on the computer (Claude Code, and Codex or Gemini CLI when their settings folder exists) and sets up the TrustDex hook for each after one "yes"; `--uninstall` removes them all the same way.
 - `trustdex init --agent codex` sets up a Codex `PreToolUse` hook (`trustdex codex-hook`) in `~/.codex/hooks.json` on macOS and Linux. It checks shell commands, every file an `apply_patch` touches, and MCP tools, and denies risky calls (Codex does not support an ask answer from hooks). Agents can no longer edit Codex hook files (`~/.codex/hooks.json`, `.codex/hooks.json`, `/etc/codex/`) or Devin CLI hook files (`.devin/hooks.v1.json`, `.devin/config*.json`, `~/.config/devin/config.json`), which would let them plant code that runs in every session (`guard-tamper`, BLOCK).
 - `trustdex init --agent gemini` sets up a Gemini CLI `BeforeTool` hook (`trustdex gemini-hook`) on macOS and Linux. It runs the same checks as the Claude Code hook on shell commands, file reads and writes, searches, and MCP tools, denies risky calls (Gemini CLI has no ask answer there; `trustdex allow-once` still works), and denies calls it cannot check, including unknown tools and other hook events.
 
