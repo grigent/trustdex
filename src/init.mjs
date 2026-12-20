@@ -103,7 +103,7 @@ export function planInit({ home, sourceRoot, version, nodePath, onRisk = 'ask', 
   // An exit code alone is not enough: PowerShell reports a failed .cmd as exit 1,
   // which both agents treat as a warning and let the action run. The launcher's
   // path is the whole command, unquoted, so it runs the same in cmd.exe and PowerShell.
-  // A user folder with spaces or non-English letters (C:\\Users\\Jo Lee) runs the
+  // A user folder with spaces or non-English letters (C:\\Users\\Your Name) runs the
   // launcher through cmd.exe by its full path instead: cmd.exe /d /c "launcher" reads
   // the same in both shells. Paths with characters either shell treats specially are
   // refused, and inside the launcher the folders under the user folder are written
