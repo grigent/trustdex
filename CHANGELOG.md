@@ -6,6 +6,7 @@
 
 ## Unreleased
 
+- The install check now checks or flags more install command forms: `corepack`, `npm init|create` and `pnpm|yarn|bun create` initializers, `npm link <name>`, `yarn workspace <name> add`, `npx -c`, pip general options before the subcommand, `pip wheel`, `python -m pipx|uv|...`, `py -m pip`, `pipenv install`, `pipx runpip`, `timeout`/`stdbuf`/`env -S` wrappers, `$(...)` and backquote substitutions, `cmd /c`, PowerShell `-Command`/`-EncodedCommand`, Windows program names, and registries set through environment variables. An npm or PyPI install run through a program TrustDex does not follow is reported as ASK `unchecked-install` instead of being allowed. See [docs/INSTALL_CHECK.md](docs/INSTALL_CHECK.md).
 - The guard now also treats these credential stores as secrets on macOS, Linux and Windows: Gemini CLI OAuth tokens (`~/.gemini/oauth_creds.json`, `google_accounts.json`, `mcp-oauth-tokens.json`), GitHub Copilot sign-ins (`hosts.json`, `apps.json`), `~/.aws/config`, Terraform, Cargo, RubyGems and hub credentials, and the Cloudflare wrangler, Vercel and Netlify CLI logins. Reading saved passwords from the Windows credential vault (`vaultcmd /listcreds`, `Windows.Security.Credentials.PasswordVault`, `Get-StoredCredential`) is `secret-access` too; `cmdkey /list` is not. Git Bash `$HOME` paths with spaces on Windows are now matched as well.
 
 ## 0.27.4 - 2026-12-20

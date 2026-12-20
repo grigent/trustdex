@@ -1,7 +1,9 @@
 // Offline parser for shell commands that install or run packages.
 //
-// It recognises npm, pnpm, yarn, bun, npx/bunx/pnpm dlx, pip, uv/uvx, pipx, poetry
-// and pdm commands, and download-to-interpreter pipelines such as `curl ... | sh`.
+// It recognises npm, pnpm, yarn, bun, npx/bunx/pnpm dlx, pip, uv/uvx, pipx, poetry,
+// pdm and pipenv commands, and download-to-interpreter pipelines such as `curl ... | sh`.
+// A package tool run through a program it does not follow is reported as
+// `unchecked-install`, so it is reviewed instead of silently allowed.
 // It never executes anything and never reports raw argument values: registry and
 // URL arguments can carry credentials, so only structural facts leave this module.
 //
@@ -9,13 +11,30 @@
 // reported as `unparseable-command` when they mention a package tool or downloader,
 // so callers can fail toward review instead of silently allowing them.
 
-const PACKAGE_TOOL_RE = /\b(?:npm|npx|pnpm|pnpx|yarn|bun|bunx|pip[0-9.]*|uv|uvx|pipx|poetry|pdm|curl|wget)\b/;
+const PACKAGE_TOOL_RE = /\b(?:npm|npx|pnpm|pnpx|yarn|bun|bunx|pip[0-9.]*|uv|uvx|pipx|poetry|pdm|pipenv|corepack|curl|wget)\b/;
 
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'ash', 'fish']);
 const INTERPRETERS = new Set([...SHELLS, 'python', 'perl', 'ruby', 'node', 'php']);
 const DOWNLOADERS = new Set(['curl', 'wget']);
-const PREFIX_COMMANDS = new Set(['sudo', 'doas', 'command', 'env', 'time', 'exec', 'nohup', 'nice', 'builtin']);
+const PREFIX_COMMANDS = new Set(['sudo', 'doas', 'command', 'env', 'time', 'exec', 'nohup', 'nice', 'builtin', 'setsid']);
 const PREFIX_VALUE_FLAGS = new Set(['-u', '-g', '-n', '-C', '-h', '-p', '-U']);
+// Wrappers that run the rest of the line as a command, with the flags that take a
+// value and the number of leading operands (timeout's duration) before the command.
+const WRAPPERS = new Map([
+  ['timeout', { valueFlags: new Set(['-s', '--signal', '-k', '--kill-after']), operands: 1 }],
+  ['stdbuf', { valueFlags: new Set(['-i', '-o', '-e', '--input', '--output', '--error']), operands: 0 }],
+  ['caffeinate', { valueFlags: new Set(['-t', '-w']), operands: 0 }]
+]);
+// Environment variables that point an installer at another registry or index.
+const REGISTRY_ENV = [
+  ['npm', /^(?:npm_config_registry|yarn_npm_registry_server|yarn_registry|bun_config_registry)=/i],
+  ['pypi', /^(?:pip_(?:extra_)?index_url|pip_find_links|uv_(?:default_|extra_)?index(?:_url)?|uv_find_links|pipenv_pypi_mirror|pdm_pypi_url)=/i]
+];
+function registryEnvEcosystem(word) {
+  return REGISTRY_ENV.find(([, re]) => re.test(word))?.[0] ?? null;
+}
+// Programs that only print or search their arguments.
+const PRINTERS = new Set(['echo', 'printf', 'man', 'help', 'info', 'tldr', 'which', 'whereis', 'type', 'grep', 'egrep', 'fgrep', 'rg']);
 const MAX_DEPTH = 4;
 
 export class CommandParseError extends Error {}
@@ -177,16 +196,19 @@ function toPipelines(tokens) {
 // ------------------------------------------------------------ helpers
 
 function programName(word) {
-  const base = String(word).split('/').pop().toLowerCase();
+  let base = String(word).split(/[\\/]/).pop().toLowerCase().replace(/\.(?:exe|cmd|bat)$/, '');
   if (/^pip\d+(?:\.\d+)*$/.test(base)) return 'pip';
-  if (/^python\d+(?:\.\d+)*$/.test(base)) return 'python';
+  if (/^python\d+(?:\.\d+)*$/.test(base) || base === 'py') return 'python';
+  // corepack runs a package manager pinned with @version (corepack pnpm@9 add x).
+  base = base.replace(/^(npm|pnpm|yarn)@[^/\s]*$/, '$1');
   return base;
 }
 
 // Strip redirections, leading VAR=value assignments and wrapper commands
-// (sudo, env, time, ...). Returns the remaining argv.
-function stripPrefixes(argv) {
-  const words = argv.filter((word, index) => {
+// (sudo, env, time, timeout, corepack, ...). Returns the remaining argv and
+// records in info.registryEnv the ecosystems whose registry an assignment changes.
+function stripPrefixes(argv, info = {}) {
+  let words = argv.filter((word, index) => {
     if (/^\d*[<>]{1,2}&?\d*$/.test(word)) return false;
     if (index > 0 && /^\d*[<>]{1,2}&?$/.test(argv[index - 1])) return false;
     return true;
@@ -194,12 +216,42 @@ function stripPrefixes(argv) {
   let i = 0;
   while (i < words.length) {
     const word = words[i];
-    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) { i += 1; continue; }
-    if (PREFIX_COMMANDS.has(programName(word))) {
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) {
+      const ecosystem = registryEnvEcosystem(word);
+      if (ecosystem) (info.registryEnv ??= new Set()).add(ecosystem);
+      i += 1;
+      continue;
+    }
+    const name = programName(word);
+    if (PREFIX_COMMANDS.has(name)) {
       i += 1;
       while (i < words.length && words[i].startsWith('-')) {
+        const [flag, inline] = words[i].split(/=(.*)/s);
+        // env -S "npm i x" splits its argument into words.
+        if (name === 'env' && (flag === '-S' || flag === '--split-string' || /^-S./.test(flag))) {
+          const value = inline ?? (flag.length > 2 && !flag.startsWith('--') ? flag.slice(2) : words[i + 1] ?? '');
+          const tokens = lexShell(value);
+          if (tokens.some((token) => token.type !== 'word')) throw new CommandParseError('env -S with operators');
+          const consumed = inline !== undefined || /^-S./.test(flag) ? 1 : 2;
+          words = [...words.slice(0, i), ...tokens.map((token) => token.value), ...words.slice(i + consumed)];
+          break;
+        }
         i += PREFIX_VALUE_FLAGS.has(words[i]) ? 2 : 1;
       }
+      continue;
+    }
+    const wrapper = WRAPPERS.get(name);
+    if (wrapper) {
+      i += 1;
+      while (i < words.length && words[i].startsWith('-') && words[i] !== '--') {
+        i += wrapper.valueFlags.has(words[i]) ? 2 : 1;
+      }
+      if (words[i] === '--') i += 1;
+      i += wrapper.operands;
+      continue;
+    }
+    if (name === 'corepack' && /^(?:npm|npx|pnpm|pnpx|yarn)$/.test(programName(words[i + 1] ?? ''))) {
+      i += 1;
       continue;
     }
     break;
@@ -254,6 +306,7 @@ function isDecoder(program, args) {
 // ------------------------------------------------------- npm family
 
 const NPM_INSTALL = new Set(['install', 'i', 'in', 'ins', 'inst', 'insta', 'instal', 'isnt', 'isnta', 'isntal', 'isntall', 'add']);
+const NPM_INSTALL_TEST = new Set([...NPM_INSTALL, 'install-test', 'it']);
 const NPM_VALUE_FLAGS = new Set([
   '--prefix', '-w', '--workspace', '--tag', '--save-prefix', '--cache', '--omit', '--include',
   '--install-strategy', '--before', '--loglevel', '--filter', '-F', '-C', '--dir', '--cwd',
@@ -304,7 +357,7 @@ function runnerPackages(args, packageFlags) {
       if (value) packages.push(value);
       continue;
     }
-    if (flag === '-c' || flag === '--call') { callString = true; if (inline === undefined) i += 1; continue; }
+    if (flag === '-c' || flag === '--call') { callString = inline ?? args[i + 1] ?? ''; if (inline === undefined) i += 1; continue; }
     if (arg.startsWith('-')) {
       if (NPM_VALUE_FLAGS.has(flag) && inline === undefined) i += 1;
       continue;
@@ -315,6 +368,16 @@ function runnerPackages(args, packageFlags) {
   return { packages, command, callString };
 }
 
+// The package an initializer runs: vite -> create-vite, @scope -> @scope/create,
+// @scope/name -> @scope/create-name. Paths, URLs and git shorthands stay as given.
+function initializerSpec(raw) {
+  const scoped = /^(@[^/@\s]+)(?:\/([^/@\s]+))?(@.*)?$/.exec(raw);
+  if (scoped) return `${scoped[1]}/create${scoped[2] ? `-${scoped[2]}` : ''}${scoped[3] ?? ''}`;
+  const plain = /^([^/@:\\\s.][^/@:\\\s]*)(@.*)?$/.exec(raw);
+  if (plain) return `create-${plain[1]}${plain[2] ?? ''}`;
+  return raw;
+}
+
 function npmFamily(program, args) {
   const findings = [];
   const add = (finding) => findings.push({ ecosystem: 'npm', ...finding });
@@ -323,6 +386,8 @@ function npmFamily(program, args) {
     const parsed = runnerPackages(runArgs, packageFlags);
     const regs = npmArgs(runArgs);
     if (regs.customRegistry) add({ kind: 'custom-registry' });
+    // npx -c "<command>" runs the command in a shell.
+    if (parsed.callString) findings.push(...analyzeInstallCommand(parsed.callString).findings);
     if (parsed.packages.length) {
       for (const spec of parsed.packages) add({ kind: 'package', mode: 'run', spec });
     } else if (parsed.command) {
@@ -349,15 +414,33 @@ function npmFamily(program, args) {
   if (program === 'npm' && (sub === 'exec' || sub === 'x')) { runner(rest, new Set(['-p', '--package'])); return findings; }
   if ((program === 'pnpm' || program === 'yarn') && sub === 'dlx') { runner(rest, new Set(['-p', '--package'])); return findings; }
   if (program === 'bun' && sub === 'x') { runner(rest, new Set(['-p', '--package'])); return findings; }
+  if (program === 'yarn' && sub === 'workspace' && rest.length >= 2) {
+    findings.push(...npmFamily('yarn', rest.slice(1)));
+    return findings;
+  }
+  // npm init <initializer> / npm create, yarn|pnpm|bun create: runs create-<initializer>.
+  if (sub === 'create' || program === 'npm' && (sub === 'init' || sub === 'innit')) {
+    const parsed = npmArgs(rest);
+    if (parsed.customRegistry) add({ kind: 'custom-registry' });
+    if (parsed.positionals.length) add({ kind: 'package', mode: 'run', spec: initializerSpec(parsed.positionals[0]) });
+    return findings;
+  }
+  // npm link <name> installs <name> globally from the registry when it is not linked yet.
+  if (program === 'npm' && (sub === 'link' || sub === 'ln')) {
+    const parsed = npmArgs(rest);
+    if (parsed.customRegistry) add({ kind: 'custom-registry' });
+    for (const spec of parsed.positionals) add({ kind: 'package', mode: 'install', spec, ignoreScripts: parsed.ignoreScripts });
+    return findings;
+  }
 
   const installSubs = {
-    npm: NPM_INSTALL,
+    npm: NPM_INSTALL_TEST,
     pnpm: new Set(['add', 'install', 'i']),
     yarn: new Set(['add', 'install']),
     bun: new Set(['add', 'a', 'install', 'i'])
   }[program];
   const manifestSubs = {
-    npm: new Set(['ci', 'clean-install', 'install-clean', 'update', 'up', 'upgrade', 'udpate']),
+    npm: new Set(['ci', 'clean-install', 'install-clean', 'cit', 'install-ci-test', 'clean-install-test', 'sit', 'update', 'up', 'upgrade', 'udpate']),
     pnpm: new Set(['update', 'up', 'upgrade']),
     yarn: new Set(['up', 'upgrade']),
     bun: new Set(['update'])
@@ -433,6 +516,27 @@ function pipArgs(args, { withFlags = new Set() } = {}) {
   return { positionals, extraPackages, customRegistry, manifest, editable };
 }
 
+const PIP_INSTALL_SUBS = new Set(['install', 'download', 'wheel']);
+const PIP_GENERAL_VALUE_FLAGS = new Set([
+  '--python', '--log', '--log-file', '--local-log', '--proxy', '--retries', '--timeout', '--exists-action',
+  '--cert', '--client-cert', '--cache-dir', '--use-feature', '--use-deprecated', '--resume-retries'
+]);
+const PYTHON_MODULES = new Set(['pip', 'pipx', 'uv', 'poetry', 'pdm', 'pipenv']);
+
+// The module run by python -m (also -mpip and combined flags such as -Im pip).
+function pythonModule(args) {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === '--' || arg === '-' || !arg.startsWith('-')) return null;
+    if (arg === '-W' || arg === '-X') { i += 1; continue; }
+    if (/^-[A-Za-z]*c/.test(arg)) return null;
+    const joined = /^-[A-Za-z]*?m(.+)$/.exec(arg);
+    if (/^-[A-Za-z]*m$/.test(arg)) return args[i + 1] ? { name: args[i + 1].toLowerCase(), args: args.slice(i + 2) } : null;
+    if (joined) return { name: joined[1].toLowerCase(), args: args.slice(i + 1) };
+  }
+  return null;
+}
+
 function pypiFamily(program, args) {
   const findings = [];
   const add = (finding) => findings.push({ ecosystem: 'pypi', ...finding });
@@ -450,13 +554,29 @@ function pypiFamily(program, args) {
   };
 
   if (program === 'pip') {
-    if (args[0] === 'install' || args[0] === 'download') install(args.slice(1), 'install');
+    // General options may come before the subcommand (pip -q install x).
+    let index = 0;
+    while (index < args.length && args[index].startsWith('-') && args[index] !== '--') {
+      const [flag] = args[index].split('=');
+      if (PIP_SOURCE_FLAGS.has(flag)) add({ kind: 'custom-registry' });
+      index += (PIP_GENERAL_VALUE_FLAGS.has(flag) || PIP_SOURCE_FLAGS.has(flag)) && !args[index].includes('=') ? 2 : 1;
+    }
+    if (PIP_INSTALL_SUBS.has(args[index])) install(args.slice(index + 1), 'install');
+    else if (index > 0 && args.slice(index).some((arg) => PIP_INSTALL_SUBS.has(arg))) add({ kind: 'unchecked-install' });
     return findings;
   }
   if (program === 'python') {
-    const m = args.indexOf('-m');
-    if (m >= 0 && args[m + 1] === 'pip' && (args[m + 2] === 'install' || args[m + 2] === 'download')) {
-      install(args.slice(m + 3), 'install');
+    const module = pythonModule(args);
+    if (module && PYTHON_MODULES.has(module.name)) findings.push(...pypiFamily(module.name, module.args));
+    return findings;
+  }
+  if (program === 'pipenv') {
+    if (args[0] === 'install') {
+      const parsed = pipArgs(args.slice(1));
+      if (parsed.positionals.length || parsed.editable.length || parsed.manifest) install(args.slice(1), 'install');
+      else add({ kind: 'manifest' });
+    } else if (args[0] === 'sync' || args[0] === 'update' || args[0] === 'upgrade') {
+      add({ kind: 'manifest' });
     }
     return findings;
   }
@@ -498,6 +618,7 @@ function pypiFamily(program, args) {
     const sub = args[0];
     if (sub === 'install') install(args.slice(1), 'install', { withFlags: new Set(['--spec']) });
     else if (sub === 'inject') install(args.slice(2), 'install');
+    else if (sub === 'runpip') findings.push(...pypiFamily('pip', args.slice(2)));
     else if (sub === 'run') {
       const hasSpec = args.some((arg) => arg === '--spec' || arg.startsWith('--spec='));
       install(args.slice(1), 'run', { withFlags: new Set(['--spec']), fromGiven: hasSpec });
@@ -512,7 +633,7 @@ function pypiFamily(program, args) {
 }
 
 const NPM_PROGRAMS = new Set(['npm', 'npx', 'pnpm', 'pnpx', 'yarn', 'bun', 'bunx']);
-const PYPI_PROGRAMS = new Set(['pip', 'python', 'uv', 'uvx', 'pipx', 'poetry', 'pdm']);
+const PYPI_PROGRAMS = new Set(['pip', 'python', 'uv', 'uvx', 'pipx', 'poetry', 'pdm', 'pipenv']);
 
 // When a command redirects the installer to another registry or index, its
 // packages do not come from the public registry; mark them instead of reporting
@@ -570,8 +691,80 @@ function runsDownloadedFile(program, argv, downloaded) {
   return script !== undefined && files.some((file) => sameFile(script, file));
 }
 
+// Text run by $(...) and `...` outside single quotes.
+function commandSubstitutions(text) {
+  const found = [];
+  let quote = null;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (quote === "'") { if (ch === "'") quote = null; continue; }
+    if (ch === '\\') { i += 1; continue; }
+    if (ch === "'" && quote === null) { quote = "'"; continue; }
+    if (ch === '"') { quote = quote === '"' ? null : '"'; continue; }
+    if (ch === '$' && text[i + 1] === '(') {
+      let depth = 0;
+      let j = i + 1;
+      for (; j < text.length; j += 1) {
+        if (text[j] === '(') depth += 1;
+        else if (text[j] === ')') { depth -= 1; if (depth === 0) break; }
+      }
+      if (j >= text.length) throw new CommandParseError('unterminated command substitution');
+      found.push(text.slice(i + 2, j));
+      i = j;
+    } else if (ch === '`') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '`') j += text[j] === '\\' ? 2 : 1;
+      if (j >= text.length) throw new CommandParseError('unterminated backquote');
+      found.push(text.slice(i + 1, j));
+      i = j;
+    }
+  }
+  return found;
+}
+
+// The command a Windows cmd or PowerShell invocation runs, as text, or
+// { encoded: true } when PowerShell gets a Base64 command that does not decode.
+function windowsShellScript(program, args) {
+  if (program === 'cmd') {
+    const index = args.findIndex((arg) => /^\/{1,2}[ck]$/i.test(arg));
+    return index >= 0 ? { text: args.slice(index + 1).join(' ') } : null;
+  }
+  for (let i = 0; i < args.length; i += 1) {
+    const flag = args[i].toLowerCase();
+    if (!/^[-/]/.test(flag)) return null;
+    const name = flag.slice(1);
+    if (name === 'c' || name.length >= 2 && 'command'.startsWith(name)) return { text: args.slice(i + 1).join(' ') };
+    if (name === 'e' || name === 'ec' || name.length >= 2 && 'encodedcommand'.startsWith(name)) {
+      const value = args[i + 1] ?? '';
+      if (!/^[A-Za-z0-9+/]+={0,2}$/.test(value)) return { encoded: true };
+      return { text: Buffer.from(value, 'base64').toString('utf16le'), decoded: true };
+    }
+    if (/^(?:executionpolicy|ep|ex|exec|windowstyle|w|version|v|configurationname|inputformat|outputformat|if|of|workingdirectory|wd)$/.test(name)) i += 1;
+  }
+  return null;
+}
+
+function analyzeNested(script, depth, findings, downloadedFiles, state) {
+  if (depth >= MAX_DEPTH) throw new CommandParseError('nested shell depth exceeded');
+  analyzeText(script, depth + 1, findings, downloadedFiles, state);
+}
+
+// A package tool named in the arguments of a program TrustDex does not follow
+// (watch npm i x, flock f pip install y, uv run pip install z).
+function wrapsInstall(program, args) {
+  if (PRINTERS.has(program)) return false;
+  for (let j = 0; j < args.length - 1; j += 1) {
+    const name = programName(args[j]);
+    const family = NPM_PROGRAMS.has(name) ? npmFamily(name, args.slice(j + 1))
+      : PYPI_PROGRAMS.has(name) ? pypiFamily(name, args.slice(j + 1)) : [];
+    if (family.length) return true;
+  }
+  return false;
+}
+
 function analyzeText(fullText, depth, findings, downloadedFiles = new Set(), state = { dir: null }) {
   const { text, bodies } = splitHeredocs(fullText);
+  for (const inner of commandSubstitutions(text)) analyzeNested(inner, depth, findings, downloadedFiles, { ...state });
   for (const body of bodies) {
     if (SHELLS.has(body.program) && !body.args.some((arg) => /^-[A-Za-z]*c[A-Za-z]*$/.test(arg))) {
       if (depth >= MAX_DEPTH) throw new CommandParseError('nested shell depth exceeded');
@@ -593,7 +786,8 @@ function analyzeText(fullText, depth, findings, downloadedFiles = new Set(), sta
     let downloaded = false;
     let decoded = false;
     for (const rawArgv of pipeline) {
-      const argv = stripPrefixes(rawArgv);
+      const info = {};
+      const argv = stripPrefixes(rawArgv, info);
       if (!argv.length) continue;
       const program = programName(argv[0]);
       const args = argv.slice(1);
@@ -629,6 +823,31 @@ function analyzeText(fullText, depth, findings, downloadedFiles = new Set(), sta
         }
         continue;
       }
+      if (program === 'cmd' || program === 'powershell' || program === 'pwsh') {
+        const script = windowsShellScript(program, args);
+        if (script?.encoded) {
+          findings.push({ ecosystem: 'shell', kind: 'unchecked-install' });
+        } else if (script?.decoded) {
+          try {
+            analyzeNested(script.text, depth, findings, downloadedFiles, state);
+          } catch (error) {
+            if (!(error instanceof CommandParseError)) throw error;
+            if (mentionsPackageTool(script.text)) findings.push({ ecosystem: 'shell', kind: 'unparseable-command' });
+          }
+        } else if (script) {
+          analyzeNested(script.text, depth, findings, downloadedFiles, state);
+        } else if (wrapsInstall(program, args)) {
+          findings.push({ ecosystem: 'shell', kind: 'unchecked-install' });
+        }
+        continue;
+      }
+      if (program === 'export') {
+        for (const arg of args) {
+          const ecosystem = registryEnvEcosystem(arg);
+          if (ecosystem) (state.registryEnv ??= new Set()).add(ecosystem);
+        }
+        continue;
+      }
       if (program === 'cd') {
         // Remember where later commands run, so runners can find binaries the
         // project already installed (cd app && npx wrangler deploy).
@@ -636,7 +855,15 @@ function analyzeText(fullText, depth, findings, downloadedFiles = new Set(), sta
         state.dir = !target ? '~' : /^(?:\/|~)/.test(target) || !state.dir ? target : `${state.dir}/${target}`;
         continue;
       }
-      const family = NPM_PROGRAMS.has(program) ? npmFamily(program, args) : PYPI_PROGRAMS.has(program) ? pypiFamily(program, args) : [];
+      let family = NPM_PROGRAMS.has(program) ? npmFamily(program, args) : PYPI_PROGRAMS.has(program) ? pypiFamily(program, args) : [];
+      if (!family.length && wrapsInstall(program, args)) {
+        family = [{ ecosystem: 'shell', kind: 'unchecked-install' }];
+      }
+      // A registry set through the environment (NPM_CONFIG_REGISTRY=... npm i x).
+      const ecosystem = family[0]?.ecosystem;
+      if (ecosystem && (info.registryEnv?.has(ecosystem) || state.registryEnv?.has(ecosystem))) {
+        family = [...family, { ecosystem, kind: 'custom-registry' }];
+      }
       for (const finding of markCustomRegistry(family)) {
         findings.push(state.dir && finding.localBinCandidate ? { ...finding, dir: state.dir } : finding);
       }

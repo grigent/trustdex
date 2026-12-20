@@ -25,18 +25,20 @@ BLOCK command:download-to-interpreter
 
 명령은 오프라인으로 해석하며 아무것도 실행하지 않습니다.
 
-- npm 계열: `npm install|i|add`, `npm ci`, `npm update`, `npm exec`, `npx`, `pnpm add|install|dlx`, `yarn add|global add|dlx`, `bun add|install|x`, `bunx`
-- PyPI 계열: `pip`/`pip3`/`pip3.x install`, `python -m pip install`, `uv pip install`, `uv add`, `uv tool install|run`, `uv run --with`, `uvx`(`--from` 포함), `pipx install|inject|run`, `poetry add`, `pdm add`
-- 감싸기와 조합: `VAR=value`, `sudo`, `env`, `time`, `&&`, `;`, `|`, `bash -c "..."`(중첩), `2>&1` 같은 리디렉션
+- npm 계열: `npm install|i|add|install-test|link <이름>`, `npm ci`, `npm update`, `npm exec`, `npx`(`-c "..."` 포함), `npm init|create <이니셜라이저>`와 `pnpm|yarn|bun create`(실행하는 `create-<이름>` 패키지로 검사), `pnpm add|install|dlx`, `yarn add|global add|dlx|workspace <이름> add`, `bun add|install|x`, `bunx`, 그리고 `corepack`으로 실행한 위 명령
+- PyPI 계열: `pip`/`pip3`/`pip3.x install|download|wheel`(`-q` 같은 일반 옵션 뒤도 포함), `python -m pip|pipx|uv|poetry|pdm|pipenv`(`py -m pip`, `python -mpip` 포함), `uv pip install`, `uv add`, `uv tool install|run`, `uv run --with`, `uvx`(`--from` 포함), `pipx install|inject|run|runpip`, `poetry add`, `pdm add`, `pipenv install`
+- 감싸기와 조합: `VAR=value`, `sudo`, `env`(`env -S "..."` 포함), `time`, `timeout`, `stdbuf`, `caffeinate`, `setsid`, `&&`, `;`, `|`, `bash -c "..."`(중첩), `$(...)`와 역따옴표 치환, `cmd /c`, `powershell|pwsh -Command`와 `-EncodedCommand`, `npm.cmd`·`python.exe` 같은 윈도우 프로그램 이름, `2>&1` 같은 리디렉션
 - 내려받아 바로 실행: 해석기가 프로그램을 표준 입력에서 읽는 `curl|wget ... | sh|bash|zsh|python|node|perl|ruby`, `bash <(curl ...)`, `sh -c "$(curl ...)"`, `source <(curl ...)`, `eval "$(curl ...)"`. 내려받은 내용을 `python3 -c '...'`, `jq`, 스크립트 파일로 넘기는 것은 데이터 처리이므로 표시하지 않습니다.
 
-해석할 수 없는 명령(예: 닫히지 않은 따옴표)이 패키지 도구나 다운로드 도구를 언급하면 ASK `unparseable-command`가 됩니다. `xargs`로 넘기는 패키지 이름은 ASK `opaque-arguments`입니다.
+해석할 수 없는 명령(예: 닫히지 않은 따옴표)이 패키지 도구나 다운로드 도구를 언급하면 ASK `unparseable-command`가 됩니다. `xargs`로 넘기는 패키지 이름은 ASK `opaque-arguments`입니다. TrustDex가 따라가지 않는 프로그램을 거쳐 실행하는 npm·PyPI 설치(예: `watch npm i x`, `uv run pip install x`, `find ... -exec npm i {}`)나 풀리지 않는 PowerShell `-EncodedCommand`는 허용하지 않고 ASK `unchecked-install`("TrustDex가 이 설치를 검사하지 못했음")이 됩니다.
+
+조회하는 것은 npm과 PyPI 패키지뿐입니다. `go install`, `cargo install`, `gem install`, `brew install`, `conda`/`mamba install`, `apt` 같은 다른 패키지 관리자는 해석하거나 검사하지 않으며 설치 항목도 만들지 않습니다.
 
 ## 저장소 조회
 
 레지스트리 패키지마다 정확히 두 곳에서만 공개 메타데이터를 가져옵니다. `https://registry.npmjs.org/<이름>`과 `https://pypi.org/pypi/<이름>/json`입니다. 보내는 것은 해석한 패키지 이름뿐입니다. 명령 내용, 경로, 레지스트리 주소, 자격 증명은 보내지 않습니다. 리디렉션은 거부하고 조회마다 20초 제한이 있습니다. 이 조회는 `check-install`이나 `claude-hook`을 실행할 때만 일어납니다.
 
-명령이 설치 도구를 다른 레지스트리나 인덱스로 보내면(`--registry`, `--index-url`, `--extra-index-url`, `--find-links` 등) 그 패키지는 공개 저장소에서 조회하지 않고 ASK `custom-registry`로 보고합니다.
+명령이 설치 도구를 다른 레지스트리나 인덱스로 보내면(`--registry`, `--index-url`, `--extra-index-url`, `--find-links` 등, 또는 명령에 붙이거나 앞에서 `export`로 정한 `NPM_CONFIG_REGISTRY`, `PIP_INDEX_URL`, `UV_DEFAULT_INDEX` 같은 환경 변수) 그 패키지는 공개 저장소에서 조회하지 않고 ASK `custom-registry`로 보고합니다.
 
 설치될 버전은 지원하는 문법 범위에서 설치 도구와 같은 방식으로 정합니다.
 - npm: 정확한 버전, dist-tag, `^`, `~`, x 범위, 비교식, `||`, 하이픈 범위를 지원하며 npm-pick-manifest를 따릅니다. 패키지 이름만 쓰거나 범위를 쓰면 기본 태그(`latest`, npm `--tag`로 바꾼 태그)가 범위를 만족하고, deprecated가 아니고, TrustDex를 실행하는 Node.js에서 `engines`를 만족할 때 그 버전을 고릅니다. 아니면 deprecated가 아니고 `engines`를 만족하는 버전을 우선해 가장 높은 버전을 고릅니다. 이 선택이 TrustDex가 알 수 없는 조건(`engines.npm`, 해석하지 못하는 `engines` 범위)에 달려 있거나, 정확한 버전 없이 npm `--before`를 쓰거나, 범위에 프리릴리스 비교식이 있으면 ASK `unresolved-version`입니다. `.npmrc`나 환경 변수로 설정한 `--tag`/`--before`는 읽지 않습니다.
@@ -63,6 +65,7 @@ BLOCK command:download-to-interpreter
 | `unregistered-source` | ASK | 저장소 메타데이터가 없는 git, URL, 압축 파일 출처 |
 | `custom-registry` | ASK | 기본이 아닌 레지스트리나 인덱스 |
 | `version-not-found` / `unresolved-version` | ASK | 요청한 버전이 없거나 범위를 풀지 못함 |
+| `unchecked-install` / `unparseable-command` / `opaque-arguments` | ASK | TrustDex가 검사하지 못하는 방식으로 패키지를 설치하거나 실행하는 명령 |
 | `manifest-install` | ASK | `npm ci`, 이름 없는 `npm install`, `pip install -r`, `uv sync` 등(설정 가능) |
 | `lookup-failed` | ASK | 저장소에 연결하지 못했거나 오류 응답 |
 | `local-source`, `local-bin`, `install-scripts-disabled` | ALLOW | 로컬 경로, 이미 `node_modules/.bin`에 있는 실행 파일(이름만 쓴 `npx 이름`일 때), `--ignore-scripts`로 스크립트를 끈 경우 |

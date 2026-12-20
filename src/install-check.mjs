@@ -49,6 +49,7 @@ export const SIGNAL_ACTIONS = Object.freeze({
   'lookup-failed': 'ask',
   'unparseable-command': 'ask',
   'opaque-arguments': 'ask',
+  'unchecked-install': 'ask',
   'manifest-install': 'ask',
   'local-source': 'allow',
   'local-bin': 'allow',
@@ -621,6 +622,12 @@ export async function evaluateInstallCommand(command, options = {}) {
     if (finding.kind === 'unparseable-command' || finding.kind === 'opaque-arguments') {
       const item = makeItem('command:unparsed');
       item.signal(finding.kind, 'TrustDex could not determine which packages this command installs.');
+      items.push(item);
+      continue;
+    }
+    if (finding.kind === 'unchecked-install') {
+      const item = makeItem('command:unchecked-install');
+      item.signal('unchecked-install', 'TrustDex could not check this install: the package tool runs in a way TrustDex does not follow, so its packages were not looked up.');
       items.push(item);
       continue;
     }

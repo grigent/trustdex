@@ -126,6 +126,84 @@ test('unlexable commands fail toward review only when they mention a package too
   assert.deepEqual(kinds('echo "unterminated'), []);
 });
 
+test('install command parser follows more install forms', () => {
+  // npm family: corepack, initializers, link, install-test, yarn workspace, npx -c.
+  assert.deepEqual(kinds('corepack pnpm add zod'), ['npm:install:zod']);
+  assert.deepEqual(kinds('corepack yarn@4.5.0 add zod'), ['npm:install:zod']);
+  assert.deepEqual(kinds('npm init vite@latest app -- --template react'), ['npm:run:create-vite@latest']);
+  assert.deepEqual(kinds('npm create @scope/app'), ['npm:run:@scope/create-app']);
+  assert.deepEqual(kinds('npm init @scope'), ['npm:run:@scope/create']);
+  assert.deepEqual(kinds('pnpm create vite'), ['npm:run:create-vite']);
+  assert.deepEqual(kinds('yarn create next-app'), ['npm:run:create-next-app']);
+  assert.deepEqual(kinds('bun create user/repo'), ['npm:run:user/repo']);
+  assert.deepEqual(kinds('npm link left-pad'), ['npm:install:left-pad']);
+  assert.deepEqual(kinds('npm install-test left-pad'), ['npm:install:left-pad']);
+  assert.deepEqual(kinds('npm cit'), ['npm:manifest']);
+  assert.deepEqual(kinds('yarn workspace web add zod'), ['npm:install:zod']);
+  assert.deepEqual(kinds('npx -c "npm i zod"'), ['npm:install:zod']);
+  assert.deepEqual(kinds('npm.cmd i zod'), ['npm:install:zod']);
+  // PyPI family: global options, wheel, python -m, py, pipenv, pipx runpip.
+  assert.deepEqual(kinds('pip -q install rich'), ['pypi:install:rich']);
+  assert.deepEqual(kinds('pip --python .venv/bin/python install rich'), ['pypi:install:rich']);
+  assert.deepEqual(kinds('pip wheel rich'), ['pypi:install:rich']);
+  assert.deepEqual(kinds('python -mpip install rich'), ['pypi:install:rich']);
+  assert.deepEqual(kinds('python3 -Im pip -q install rich'), ['pypi:install:rich']);
+  assert.deepEqual(kinds('py -3.12 -m pip install rich'), ['pypi:install:rich']);
+  assert.deepEqual(kinds('python.exe -m pip install rich'), ['pypi:install:rich']);
+  assert.deepEqual(kinds('python -m pipx install ruff'), ['pypi:install:ruff']);
+  assert.deepEqual(kinds('python -m uv pip install rich'), ['pypi:install:rich']);
+  assert.deepEqual(kinds('pipenv install requests'), ['pypi:install:requests']);
+  assert.deepEqual(kinds('pipenv install'), ['pypi:manifest']);
+  assert.deepEqual(kinds('pipx runpip black install rich'), ['pypi:install:rich']);
+  // Wrappers, substitutions and Windows shells.
+  assert.deepEqual(kinds('timeout 120 npm i zod'), ['npm:install:zod']);
+  assert.deepEqual(kinds('timeout -k 5 60 pip install rich'), ['pypi:install:rich']);
+  assert.deepEqual(kinds('stdbuf -oL npm i zod'), ['npm:install:zod']);
+  assert.deepEqual(kinds('env -S "npm i zod"'), ['npm:install:zod']);
+  assert.deepEqual(kinds('echo $(npm i zod)'), ['npm:install:zod']);
+  assert.deepEqual(kinds('out=`pip install rich`'), ['pypi:install:rich']);
+  assert.deepEqual(kinds('git commit -m "x $(npm i zod)"'), ['npm:install:zod']);
+  assert.deepEqual(kinds("echo '$(npm i zod)'"), []);
+  assert.deepEqual(kinds('cmd /c npm i zod'), ['npm:install:zod']);
+  assert.deepEqual(kinds('cmd //c "pip install rich"'), ['pypi:install:rich']);
+  assert.deepEqual(kinds('powershell -NoProfile -Command "npm i zod"'), ['npm:install:zod']);
+  const encoded = Buffer.from('npm i zod', 'utf16le').toString('base64');
+  assert.deepEqual(kinds(`pwsh -EncodedCommand ${encoded}`), ['npm:install:zod']);
+  assert.deepEqual(kinds('pwsh -enc not*base64'), ['shell:unchecked-install']);
+  // A package tool run by a program TrustDex does not follow is flagged, not allowed.
+  assert.deepEqual(kinds('watch -n 5 npm i zod'), ['shell:unchecked-install']);
+  assert.deepEqual(kinds('flock /tmp/lock pip install rich'), ['shell:unchecked-install']);
+  assert.deepEqual(kinds('uv run pip install rich'), ['shell:unchecked-install']);
+  assert.deepEqual(kinds('find . -name package.json -execdir npm i zod \\;'), ['shell:unchecked-install']);
+  assert.deepEqual(kinds('pip --log x.log --unknown y install rich'), ['pypi:unchecked-install']);
+});
+
+test('install command parser leaves commands that install nothing alone', () => {
+  for (const command of [
+    'npm ls', 'npm run build', 'npm test', 'npm init -y', 'npm uninstall yarn', 'pnpm exec vitest', 'pnpm why npm',
+    'pip list', 'pip show rich', 'pip uninstall -y npm', 'python -c "import pip" install', 'corepack enable',
+    'echo npm install zod', 'brew install yarn', 'apt-get install -y yarn', 'conda install numpy',
+    'go install example.invalid/tool@latest', 'cargo install ripgrep', 'gem install rails', 'yarn workspace web build'
+  ]) {
+    assert.deepEqual(kinds(command), [], command);
+  }
+});
+
+test('registry set through the environment marks the packages of that ecosystem', () => {
+  const marked = (command) => analyzeInstallCommand(command).findings.map((finding) => `${finding.spec}:${Boolean(finding.customRegistry)}`);
+  assert.deepEqual(marked('NPM_CONFIG_REGISTRY=https://example.invalid npm i zod'), ['zod:true']);
+  assert.deepEqual(marked('env PIP_INDEX_URL=https://example.invalid pip install rich'), ['rich:true']);
+  assert.deepEqual(marked('export UV_DEFAULT_INDEX=https://example.invalid && uv add rich'), ['rich:true']);
+  assert.deepEqual(marked('NPM_CONFIG_REGISTRY=https://example.invalid pip install rich'), ['rich:false']);
+});
+
+test('installs TrustDex cannot follow become an ASK item', async () => {
+  const fetchImpl = async () => { throw new Error('no lookup expected'); };
+  const { items } = await evaluateInstallCommand('watch -n 5 npm i zod', { fetchImpl, now: NOW });
+  assert.deepEqual(items.map((item) => [item.name, item.action, item.signals]), [['command:unchecked-install', 'ask', ['unchecked-install']]]);
+  assert.match(items[0].reasons[0], /could not check this install/);
+});
+
 test('custom registries mark the packages of that command instead of looking them up', () => {
   const { findings } = analyzeInstallCommand('npm install --registry https://user:secret@example.invalid foo');
   assert.equal(findings.length, 1);

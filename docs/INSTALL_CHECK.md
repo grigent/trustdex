@@ -25,18 +25,20 @@ Exit codes match the inspection commands: `0` allow (or nothing detected), `1` a
 
 The command is parsed offline. Nothing is executed.
 
-- npm family: `npm install|i|add`, `npm ci`, `npm update`, `npm exec`, `npx`, `pnpm add|install|dlx`, `yarn add|global add|dlx`, `bun add|install|x`, `bunx`
-- PyPI family: `pip`/`pip3`/`pip3.x install`, `python -m pip install`, `uv pip install`, `uv add`, `uv tool install|run`, `uv run --with`, `uvx` (including `--from`), `pipx install|inject|run`, `poetry add`, `pdm add`
-- wrappers and composition: `VAR=value`, `sudo`, `env`, `time`, `&&`, `;`, `|`, `bash -c "..."` (nested), redirections such as `2>&1`
+- npm family: `npm install|i|add|install-test|link <name>`, `npm ci`, `npm update`, `npm exec`, `npx` (including `-c "..."`), `npm init|create <initializer>` and `pnpm|yarn|bun create` (checked as the `create-<name>` package they run), `pnpm add|install|dlx`, `yarn add|global add|dlx|workspace <name> add`, `bun add|install|x`, `bunx`, and any of these run through `corepack`
+- PyPI family: `pip`/`pip3`/`pip3.x install|download|wheel` (also after general options such as `-q`), `python -m pip|pipx|uv|poetry|pdm|pipenv` (also `py -m pip` and `python -mpip`), `uv pip install`, `uv add`, `uv tool install|run`, `uv run --with`, `uvx` (including `--from`), `pipx install|inject|run|runpip`, `poetry add`, `pdm add`, `pipenv install`
+- wrappers and composition: `VAR=value`, `sudo`, `env` (including `env -S "..."`), `time`, `timeout`, `stdbuf`, `caffeinate`, `setsid`, `&&`, `;`, `|`, `bash -c "..."` (nested), `$(...)` and backquote substitutions, `cmd /c`, `powershell|pwsh -Command` and `-EncodedCommand`, Windows program names such as `npm.cmd` and `python.exe`, redirections such as `2>&1`
 - download-to-interpreter: `curl|wget ... | sh|bash|zsh|python|node|perl|ruby` when the interpreter reads its program from stdin, `bash <(curl ...)`, `sh -c "$(curl ...)"`, `source <(curl ...)`, `eval "$(curl ...)"`. Piping downloads into `python3 -c '...'`, `jq`, or a script file is data processing and is not flagged.
 
-A command that cannot be lexed (for example an unterminated quote) becomes ASK `unparseable-command` when it mentions a package tool or downloader. Package names fed through `xargs` become ASK `opaque-arguments`.
+A command that cannot be lexed (for example an unterminated quote) becomes ASK `unparseable-command` when it mentions a package tool or downloader. Package names fed through `xargs` become ASK `opaque-arguments`. An npm or PyPI install run through a program TrustDex does not follow (for example `watch npm i x`, `uv run pip install x`, or `find ... -exec npm i {}`), or a PowerShell `-EncodedCommand` that does not decode, becomes ASK `unchecked-install` ("TrustDex could not check this install") instead of being allowed.
+
+Only npm and PyPI packages are looked up. `go install`, `cargo install`, `gem install`, `brew install`, `conda`/`mamba install`, `apt` and other package managers are not parsed or checked, and get no install item.
 
 ## Registry lookups
 
 For each registry package, TrustDex fetches public metadata from exactly two hosts: `https://registry.npmjs.org/<name>` and `https://pypi.org/pypi/<name>/json`. Only the parsed package name is sent: no command text, paths, registry URLs, or credentials. Redirects are refused and each lookup times out after 20 seconds. These lookups happen only when you run `check-install` or `claude-hook`.
 
-When a command points the installer at another registry or index (`--registry`, `--index-url`, `--extra-index-url`, `--find-links`, ...), its packages are not looked up on the public registry; they are reported as ASK `custom-registry` instead.
+When a command points the installer at another registry or index (`--registry`, `--index-url`, `--extra-index-url`, `--find-links`, ..., or an environment variable such as `NPM_CONFIG_REGISTRY`, `PIP_INDEX_URL` or `UV_DEFAULT_INDEX` set on the command or with `export` earlier in it), its packages are not looked up on the public registry; they are reported as ASK `custom-registry` instead.
 
 The version that would be installed is resolved the way the installer does for the supported syntax: npm exact versions, dist-tags, `^`, `~`, x-ranges, comparators, `||`, and hyphen ranges, following npm-pick-manifest (a bare name or a range prefers the default tag, `latest` or npm's `--tag`, when it satisfies the range, is not deprecated, and fits `engines` for the Node.js running TrustDex; otherwise the highest match, preferring non-deprecated, engine-compatible versions). When that pick depends on something TrustDex cannot see (an `engines.npm` requirement or an `engines` range it does not parse), when npm's `--before` is set without an exact version, or when a range uses a prerelease comparator, the result is ASK `unresolved-version`. `--tag` and `--before` set in `.npmrc` or environment variables are not read; PyPI `==`, `===`, no constraint, or a single `>=`/`>` lower bound (latest release). Other ranges are ASK `unresolved-version`: pin an exact version.
 
@@ -59,6 +61,7 @@ The version that would be installed is resolved the way the installer does for t
 | `unregistered-source` | ASK | git, URL, or tarball source with no registry metadata |
 | `custom-registry` | ASK | non-default registry or index |
 | `version-not-found` / `unresolved-version` | ASK | the requested version does not exist, or its range is not resolved |
+| `unchecked-install` / `unparseable-command` / `opaque-arguments` | ASK | the command installs or runs packages in a way TrustDex could not check |
 | `manifest-install` | ASK | `npm ci`, `npm install` without names, `pip install -r`, `uv sync`, ... (configurable) |
 | `lookup-failed` | ASK | the registry could not be reached or answered with an error |
 | `local-source`, `local-bin`, `install-scripts-disabled` | ALLOW | local path, an executable already in `node_modules/.bin` (bare `npx name` only), or scripts disabled with `--ignore-scripts` |
