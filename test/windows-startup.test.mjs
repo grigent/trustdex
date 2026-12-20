@@ -105,3 +105,10 @@ test('a .NET registry write is flagged when the startup key name is held in a va
   assert.deepEqual(ps("$k = 'Software\\MyApp'; $r = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($k); $r.SetValue('Theme','dark')"), []);
   assert.deepEqual(ps("$k = 'Software\\Microsoft\\Windows\\CurrentVersion\\Run'; [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($k).GetValue('x')"), []);
 });
+
+test('WMI event subscriptions that run a command are flagged', () => {
+  assert.ok(ps("Set-WmiInstance -Namespace root\\subscription -Class CommandLineEventConsumer -Arguments @{Name='x'; CommandLineTemplate='c:\\x.exe'}").includes('persistence-change'));
+  assert.ok(ps("New-CimInstance -Namespace root/subscription -ClassName __FilterToConsumerBinding -Property @{Filter=$f; Consumer=$c}").includes('persistence-change'));
+  assert.ok(bash('wmic /namespace:\\\\root\\subscription path CommandLineEventConsumer create Name="x", CommandLineTemplate="c:\\x.exe"').includes('persistence-change'));
+  assert.deepEqual(ps('Get-CimInstance -Namespace root/subscription -ClassName CommandLineEventConsumer'), []);
+});

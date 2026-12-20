@@ -24,7 +24,7 @@ import os from 'node:os';
 import nodePath from 'node:path';
 
 import { classifyPath, canonicalGuardPath, guardBashCommand, signalItem, toPosix } from './agent-guard.mjs';
-import { RUN_KEY, windowsStartupCommand } from './guard/windows-startup.mjs';
+import { RUN_KEY, WMI_SUBSCRIPTION, WMI_WRITERS, windowsStartupCommand } from './guard/windows-startup.mjs';
 import { WINDOWS_VAULT_TEXT, windowsVaultRead } from './guard/secrets.mjs';
 
 const path = nodePath.posix;
@@ -582,7 +582,9 @@ export function guardPowerShellCommand(command, paths, options = {}) {
     // PowerShell 7 dropped the `sc` alias, so there `sc create` runs the service tool.
     ((s.kind === 'external' ? s.name === 'sc' : /^sc$/i.test(s.words?.[0] || '')) && /^(?:create|config)$/i.test(s.args[0] || '')) ||
     (s.kind === 'external' && s.name === 'reg' && /^import$/i.test(s.args[0] || '')));
-  if (registryWrite || tasks || registryItemMove(psStatements) || dotNetRegistryWrite(text)) {
+  // A WMI event subscription that runs a command when an event fires.
+  const wmiSubscription = WMI_SUBSCRIPTION.test(text) && WMI_WRITERS.test(text);
+  if (registryWrite || tasks || wmiSubscription || registryItemMove(psStatements) || dotNetRegistryWrite(text)) {
     add('command:startup-item', 'persistence-change', 'Adds or changes something that runs automatically (a scheduled task, service, or Run registry key).');
   }
 
