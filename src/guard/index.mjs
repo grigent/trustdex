@@ -14,6 +14,7 @@ import { commandIsReadOnly } from './read-only.mjs';
 import { remoteFindings } from './remote.mjs';
 import { DOTENV_RE, ENV_DUMPERS, KEYCHAIN_READ, KEY_USERS, NETWORK_SENDERS } from './secrets.mjs';
 import { signalItem } from './signals.mjs';
+import { windowsStartupCommand } from './windows-startup.mjs';
 import { sshRemote } from './ssh-host.mjs';
 import { inlineCodeRunsTrustdexInit, isTrustdexWord, runsTrustdexGui, runsTrustdexInit } from './trustdex-self.mjs';
 
@@ -235,6 +236,10 @@ export function guardBashCommand(command, paths, options = {}) {
     }
     if (program === 'gh' && words[1] === 'auth' && (words[2] === 'token' || words.includes('--show-token') || words.includes('-t'))) {
       add('command:credential-store', 'secret-access', 'Prints the GitHub access token.');
+    }
+    // reg.exe, schtasks.exe and sc.exe also run from Git Bash on Windows.
+    if (windowsStartupCommand(program, words.slice(1))) {
+      add('command:startup-item', 'persistence-change', 'Adds or changes something that runs automatically on Windows (a Run or COM registry key, a scheduled task, or a service).');
     }
     if (program === 'crontab' && !words.slice(1).every((word) => word === '-l')) {
       add('command:startup-item', 'persistence-change', 'Changes scheduled jobs (crontab).');

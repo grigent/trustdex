@@ -24,6 +24,7 @@ import os from 'node:os';
 import nodePath from 'node:path';
 
 import { classifyPath, canonicalGuardPath, guardBashCommand, signalItem, toPosix } from './agent-guard.mjs';
+import { RUN_KEY, windowsStartupCommand } from './guard/windows-startup.mjs';
 
 const path = nodePath.posix;
 
@@ -72,7 +73,6 @@ const DOWNLOAD_TEXT = /net\.webclient|\.download(?:string|data|file)\b|system\.n
 const UPLOAD_TEXT = /net\.webclient|\.upload(?:string|data|file|values)\b|system\.net\.http|httpclient/i;
 const SHELL_PROGRAMS = new Set(['powershell', 'pwsh', 'cmd', 'bash', 'sh', 'wsl', 'python', 'python3', 'py', 'node']);
 const ENCODED_FLAG = /^[-/](?:e|ec|en|enc|enco|encod|encode|encoded|encodedc|encodedco|encodedcom|encodedcomm|encodedcomma|encodedcomman|encodedcommand)$/i;
-const RUN_KEY = /\\(?:run|runonce|runservices|runservicesonce)(?:\\|$)|\\winlogon(?:\\|$)|\\image file execution options\\|\\policies\\explorer\\run(?:\\|$)/i;
 const REGISTRY_WRITERS = new Set(['new-itemproperty', 'set-itemproperty', 'new-item', 'set-item', 'copy-itemproperty', 'move-itemproperty', 'rename-itemproperty']);
 const TASK_CMDLETS = new Set(['register-scheduledtask', 'set-scheduledtask', 'new-service', 'set-service', 'register-scheduledjob', 'register-wmievent', 'register-ciminidicationevent', 'register-cimindicationevent']);
 const PACKAGE_PROGRAMS = new Set(['npm', 'npx', 'pnpm', 'pnpx', 'yarn', 'bun', 'bunx', 'uv', 'uvx', 'pipx', 'poetry', 'pdm']);
@@ -492,7 +492,7 @@ export function guardPowerShellCommand(command, paths, options = {}) {
 
   // Scheduled tasks, services and Run registry keys start programs automatically.
   const registryWrite = psStatements.some((s) => (s.kind === 'cmdlet' && REGISTRY_WRITERS.has(s.name) && s.args.some((arg) => RUN_KEY.test(arg.replace(/\//g, '\\')))) ||
-    (s.kind === 'external' && s.name === 'reg' && /^(?:add|import|copy|restore|load)$/i.test(s.args[0] || '') && s.args.some((arg) => RUN_KEY.test(arg.replace(/\//g, '\\')))));
+    (s.kind === 'external' && windowsStartupCommand(s.name, s.args)));
   const tasks = psStatements.some((s) => (s.kind === 'cmdlet' && TASK_CMDLETS.has(s.name)) ||
     (s.kind === 'external' && s.name === 'schtasks' && s.args.some((arg) => /^[-/](?:create|change)$/i.test(arg))) ||
     // PowerShell 7 dropped the `sc` alias, so there `sc create` runs the service tool.

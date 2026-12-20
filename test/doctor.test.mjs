@@ -270,3 +270,12 @@ test('hook command words, matcher coverage and version order', () => {
   assert.equal(compareVersions('1.0.0', '1.0.0-beta.1'), 1);
   assert.equal(compareVersions('0.10.0', '0.9.9'), 1);
 });
+
+test('doctor knows which Node.js versions have the JSON parser bug', async () => {
+  const { nodeJsonBug } = await import('../src/doctor.mjs');
+  assert.equal(nodeJsonBug([26, 10, 0]), true);
+  assert.equal(nodeJsonBug([26, 15, 0]), true);
+  assert.equal(nodeJsonBug([26, 15, 1]), false);
+  assert.equal(nodeJsonBug([24, 3, 0]), false);
+  assert.equal(nodeJsonBug(null), false);
+});

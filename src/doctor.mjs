@@ -37,6 +37,20 @@ const FAIL_CLOSED_RE = /\|\|\s*\{[^{}]*\bexit 2;?\s*\}\s*$/;
 
 export const STATUS = { OK: 'OK', MISSING: 'MISSING', BROKEN: 'BROKEN', OUTDATED: 'OUTDATED' };
 
+// The version a node program reports, or null when it cannot be told quickly.
+export function nodeVersion(file) {
+  if (!file || !isFile(file)) return null;
+  const out = spawnSync(file, ['--version'], { encoding: 'utf8', timeout: 5000, windowsHide: true, shell: false });
+  const match = /^v(\d+)\.(\d+)\.(\d+)\s*$/.exec(String(out.stdout || ''));
+  return match ? match.slice(1, 4).map(Number) : null;
+}
+
+export function nodeJsonBug(version) {
+  if (!Array.isArray(version)) return false;
+  const [major, minor, patch] = version;
+  return major === 26 && (minor < 15 || (minor === 15 && patch < 1));
+}
+
 export function fixCommand(agent) {
   return `trustdex init --agent ${agent}`;
 }
@@ -167,7 +181,7 @@ function problem(code, message) {
 }
 
 // Checks one agent without running anything.
-export function diagnoseAgent(agent, { home, platform = process.platform, gitBash = undefined, newestVersion = null } = {}) {
+export function diagnoseAgent(agent, { home, platform = process.platform, gitBash = undefined, newestVersion = null, nodeVersionOf = nodeVersion } = {}) {
   const spec = AGENTS[agent];
   const settingsPath = agentSettingsPath(agent, home, platform);
   const windows = platform === 'win32';
@@ -258,6 +272,11 @@ export function diagnoseAgent(agent, { home, platform = process.platform, gitBas
     const older = PLAIN_VERSION_RE.test(hookVersion) ? ` (${hookVersion})` : '';
     const newer = PLAIN_VERSION_RE.test(newestVersion) ? ` (${newestVersion})` : '';
     return finish(fail(STATUS.OUTDATED, problem('older-version', `The hook runs an older TrustDex${older} than the newest one installed${newer}, so it misses the newer checks.`)));
+  }
+  // Node.js 26 before 26.15.1 can corrupt its memory on some broken JSON
+  // (GHSA-x786-6gw9-p85p), and the hook reads JSON it does not control.
+  if (nodeJsonBug(nodeVersionOf(nodePath))) {
+    return finish(fail(STATUS.OUTDATED, problem('node-json-bug', 'The node this hook runs has a known security bug in reading JSON. Update Node.js to 26.15.1 or later, then run the fix below.')));
   }
   return finish(result);
 
