@@ -18,6 +18,7 @@ import {
 } from './install-command.mjs';
 import { loadMaliciousAdvisories } from './malicious-advisories.mjs';
 import { hasValidRegistryIntegrity } from './provenance-online.mjs';
+import { responseJsonLimited } from './safe-json.mjs';
 
 const RANK = { allow: 0, ask: 1, block: 2 };
 const FETCH_TIMEOUT_MS = 20_000;
@@ -355,7 +356,7 @@ async function fetchRegistryJson(url, fetchImpl) {
   if (!response?.ok) throw new Error(`Registry lookup failed (HTTP ${response?.status ?? 'unknown'}).`);
   const length = Number(response.headers?.get?.('content-length'));
   if (Number.isFinite(length) && length > MAX_REGISTRY_BYTES) throw new Error('Registry response is too large.');
-  return { data: await response.json() };
+  return { data: await responseJsonLimited(response) };
 }
 
 function age(now, iso) {

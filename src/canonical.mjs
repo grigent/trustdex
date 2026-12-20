@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { jsonNestingExceeds } from './safe-json.mjs';
 
 export function canonicalJson(value) {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
@@ -63,6 +64,8 @@ const JSON_PROBLEMS = {
 
 /** JSON.parse that rejects repeated member names, "__proto__" members, and deep nesting. */
 export function parseStrictJson(text) {
+  // Counted before JSON.parse, so a deeply nested malformed document never reaches it.
+  if (jsonNestingExceeds(text, MAX_JSON_DEPTH)) throw new SyntaxError(`Unsupported JSON: ${JSON_PROBLEMS.depth}`);
   const value = JSON.parse(text);
   const problem = jsonMemberProblem(text);
   if (problem) throw new SyntaxError(`Unsupported JSON: ${JSON_PROBLEMS[problem]}`);

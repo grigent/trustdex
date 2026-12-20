@@ -21,6 +21,7 @@ import {
 import { TERMINAL_TEXT, summaryLine, terminalLanguage } from './messages.mjs';
 import { MAX_DISPLAY_NAME, displayText } from '../messages.mjs';
 import { TRUSTDEX_ROOT, VERSION, readJson, getFlag, getFlags, hasFlag, label, setInspectExitCode } from './common.mjs';
+import { parseJsonLimited } from '../safe-json.mjs';
 
 export const MAX_HOOK_INPUT_BYTES = 1024 * 1024;
 
@@ -283,7 +284,7 @@ async function runHook(args, agent) {
   // Never keeps a finished hook running.
   watchdog.unref();
   try {
-    input = JSON.parse(await readStdin(MAX_HOOK_INPUT_BYTES));
+    input = parseJsonLimited(await readStdin(MAX_HOOK_INPUT_BYTES));
     // A Gemini hook must get Gemini CLI input; anything else is denied below.
     if (agent === 'gemini' && (!input || input.hook_event_name !== GEMINI_HOOK_EVENT)) throw new Error('not a Gemini CLI BeforeTool event');
     const onRisk = agent === 'claude' ? getFlag(args, '--on-risk') || 'deny' : 'deny';

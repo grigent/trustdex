@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { CT_LOGS, FULCIO_CHAINS, REKOR_LOGS } from './sigstore-trust-root.mjs';
+import { parseJsonLimited } from './safe-json.mjs';
 
 // Offline verification of the Sigstore bundle npm serves with build provenance.
 // Checked: the DSSE signature against the signing certificate; that certificate's chain
@@ -348,7 +349,7 @@ export function verifyNpmProvenanceBundle(bundle, expected, trust = {}) {
     }
 
     // The logged entry must be for this payload, signature, and certificate.
-    const logged = JSON.parse(body.toString('utf8'));
+    const logged = parseJsonLimited(body.toString('utf8'));
     const entryKind = `${logged?.kind} ${logged?.apiVersion}`;
     // Rekor has logged npm provenance as `dsse` 0.0.1 and, for older releases, `intoto` 0.0.2,
     // which base64-encodes the signature once more and nests the fields under `content`.

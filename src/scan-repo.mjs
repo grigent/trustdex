@@ -6,6 +6,7 @@ import { inspectMcpConfig } from './inspect.mjs';
 import { parseFrontmatter } from './extensions.mjs';
 import { parseTomlStatements } from './toml-lite.mjs';
 import { readRegularFile } from './ide-extensions.mjs';
+import { parseJsonLimited } from './safe-json.mjs';
 
 // Read-only, offline check of a freshly cloned repository for files that make code run
 // when the project is opened in an AI agent or editor: agent hooks, MCP servers, editor
@@ -111,7 +112,7 @@ function parseJsonLoose(text) {
     return { value: parseStrictJson(body), lenient: false };
   } catch {
     try {
-      return { value: JSON.parse(stripJsonComments(body)), lenient: true };
+      return { value: parseJsonLimited(stripJsonComments(body)), lenient: true };
     } catch {
       return null;
     }

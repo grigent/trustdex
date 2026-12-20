@@ -17,6 +17,7 @@ import path from 'node:path';
 
 import { CODEX_HOOK_MATCHER } from './codex-hook.mjs';
 import { GEMINI_HOOK_EVENT, GEMINI_HOOK_MATCHER } from './gemini-hook.mjs';
+import { parseJsonLimited } from './safe-json.mjs';
 
 // mcp__.* sends every MCP tool call to the hook: servers can read and write files or
 // run commands (see guardMcpTool), and a Slack connection acting as the user could
@@ -191,7 +192,7 @@ function readSettings(settingsPath) {
   }
   let settings;
   try {
-    settings = JSON.parse(text);
+    settings = parseJsonLimited(text);
   } catch {
     throw new Error(`${settingsPath} is not valid JSON; fix it first, nothing was changed.`);
   }
