@@ -2,6 +2,7 @@ import { verifyNpmProvenanceBundle } from './sigstore.mjs';
 import crypto from 'node:crypto';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
+import { parseJsonLimited } from './safe-json.mjs';
 import { responseJsonLimited } from './safe-json.mjs';
 
 function assertFetch(fetchImpl) {
@@ -246,7 +247,7 @@ async function inspectNpmBuildProvenance(data, version, fetchImpl, verifyBundle 
   let statement;
   try {
     if (envelope?.payloadType !== 'application/vnd.in-toto+json') throw new Error('payload');
-    statement = JSON.parse(Buffer.from(String(envelope.payload), 'base64').toString('utf8'));
+    statement = parseJsonLimited(Buffer.from(String(envelope.payload), 'base64').toString('utf8'));
   } catch {
     return unverifiable('malformed-attestation');
   }

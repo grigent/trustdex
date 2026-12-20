@@ -16,6 +16,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { parseJsonLimited } from './safe-json.mjs';
 
 export const PASSKEY_FILE_NAME = 'slack-approver-passkeys.json';
 export const REQUEST_ID_RE = /^[A-Za-z0-9_-]{22}$/;
@@ -261,7 +262,7 @@ export function passkeyRelay(origin, fetchImpl = globalThis.fetch) {
       if (!response.ok) throw new Error(`Passkey page answered ${response.status}.`);
       const text = await response.text();
       if (text.length > MAX_RESULT_BYTES) throw new Error('Passkey result is too large.');
-      const data = JSON.parse(text);
+      const data = parseJsonLimited(text);
       return data && typeof data === 'object' && !Array.isArray(data) ? data : null;
     }
   };

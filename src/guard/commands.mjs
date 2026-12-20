@@ -63,7 +63,7 @@ function collectCommands(fullText, depth = 0) {
       const script = program === 'eval' ? words.slice(1).join(' ') : index >= 0 ? words[index + 1] : null;
       if (script) nested.push(...collectCommands(script, depth + 1));
     } else if (program === 'cmd' || program === 'cmd.exe') {
-      const index = words.findIndex((word, idx) => idx > 0 && /^\/[ck]$/i.test(word));
+      const index = words.findIndex((word, idx) => idx > 0 && /^\/{1,2}[ck]$/i.test(word));
       if (index >= 0 && index + 1 < words.length) {
         const rest = words.slice(index + 1);
         if (rest.length === 1 && /\s/.test(rest[0])) nested.push(...collectCommands(rest[0], depth + 1));

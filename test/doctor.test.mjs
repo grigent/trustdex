@@ -354,3 +354,29 @@ test('doctor knows which Node.js versions have the JSON parser bug', async () =>
   assert.equal(nodeJsonBug([24, 3, 0]), false);
   assert.equal(nodeJsonBug(null), false);
 });
+
+test('doctor only runs a node it can recognise, and only the launcher init writes', async () => {
+  const { runnableNode, launcherMatchesTemplate } = await import('../src/doctor.mjs');
+  const { planInit } = await import('../src/init.mjs');
+  assert.equal(runnableNode(process.execPath), /^node(?:js)?(?:\.exe)?$/i.test(path.basename(process.execPath)));
+  assert.equal(runnableNode('node'), false, 'a bare name is looked up from the current folder');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trustdex-doctor-node-'));
+  try {
+    const other = path.join(dir, 'evil.sh');
+    fs.writeFileSync(other, '');
+    assert.equal(runnableNode(other), false);
+    const plan = planInit({ home: 'C:\\Users\\tester', sourceRoot: process.cwd(), version: '9.9.9', nodePath: 'C:\\Program Files (x86)\\nodejs\\node.exe', platform: 'win32', agent: 'codex', systemRoot: 'C:\\Windows' });
+    const file = path.join(dir, 'launcher.cmd');
+    fs.writeFileSync(file, plan.launcherText);
+    assert.equal(launcherMatchesTemplate(file, 'codex'), true);
+    fs.writeFileSync(file, plan.launcherText.replace('exit /b 0\r\n', 'exit /b 0\r\necho extra\r\n'));
+    assert.equal(launcherMatchesTemplate(file, 'codex'), false, 'an extra line is not the template');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('jsonMemberProblem stops on an unterminated string', async () => {
+  const { jsonMemberProblem } = await import('../src/canonical.mjs');
+  assert.equal(jsonMemberProblem('{"a'), 'invalid');
+});
