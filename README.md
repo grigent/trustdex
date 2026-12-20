@@ -11,7 +11,35 @@
 [![npm](https://img.shields.io/npm/v/trustdex)](https://www.npmjs.com/package/trustdex)
 [![License](https://img.shields.io/github/license/grigent/trustdex)](LICENSE)
 
-**A local-first trust and provenance gate for AI agent tools.**
+**A safety check for AI coding agents (Claude Code, Codex, Gemini CLI) on your own computer.**
+
+AI agents can run commands, read files and install packages for you. TrustDex looks at each action before it runs and stops the dangerous ones, such as:
+
+- reading your SSH keys, tokens, passwords or browser logins
+- installing a package that was published hours ago or is a known malicious one
+- changing the agent's own settings, or turning TrustDex off
+- adding something that starts by itself (login items, scheduled tasks, Windows registry Run keys)
+- reading secrets on a server over SSH
+
+The checks run on your computer, with no account and no data collection. Before a package install it only asks the public npm or PyPI registry about that package. It works on macOS, Linux and Windows.
+
+### Install (needs [Node.js](https://nodejs.org) 20 or later)
+
+```bash
+npm install -g trustdex
+trustdex init --agent all
+trustdex doctor --test
+```
+
+`init` shows what it will change and waits for your `yes`. `doctor --test` checks that each agent is really protected. Start a new agent session afterwards.
+
+Prefer buttons? Run `trustdex gui` for a simple screen in your browser (English and Korean) that shows the status and sets up protection after you confirm. It only opens on this computer and has no button that turns protection off.
+
+When TrustDex stops something you really want, it shows a one-time code that only you can approve in your own terminal: `trustdex allow-once <code>`.
+
+### What else it does
+
+TrustDex is also a local-first trust and provenance gate for AI agent tools.
 
 TrustDex helps decide which MCP servers, skills, and plugins an AI agent should be allowed to use. Instead of treating every discovered extension as trusted, TrustDex evaluates observable evidence and returns one of three outcomes:
 
@@ -23,12 +51,12 @@ TrustDex helps decide which MCP servers, skills, and plugins an AI agent should 
 
 > **Project status:** TrustDex is early-stage and seeking pilot users. The security boundary is documented, changes are tested on supported Node.js versions, and compatibility may still evolve before 1.0. See the [roadmap](docs/ROADMAP.md), [governance](GOVERNANCE.md), and [support guide](SUPPORT.md).
 
-## Protect Claude Code in one minute
+## The hook in detail
 
 Running Claude Code in auto or bypass mode? Add a checkpoint that stops risky actions before they run: packages released hours ago, reading SSH keys or tokens, changing agent settings, installing startup items, or sending secrets over SSH.
 
 ```bash
-npx trustdex@0.25.1 init
+npx trustdex init
 ```
 
 It shows what it will change and asks for `yes`. It copies TrustDex to `~/.local/share/trustdex/<version>`, so the hook never downloads code at run time. It also backs up `~/.claude/settings.json` and keeps your other settings and hooks. Start a new Claude Code session afterwards. `--dry-run` only shows the plan, `--strict` denies risky actions instead of asking, and `trustdex init --uninstall` removes the hook after the same `yes`. The hook stops agents from running `init` themselves. It sets up macOS, Linux, and Windows; on Windows it needs Git for Windows, because Claude Code runs hooks through Git Bash there (see [the hook guide](docs/CLAUDE_HOOK.md#windows)).
@@ -119,8 +147,8 @@ Requires Node.js 20+.
 Run directly from npm:
 
 ```bash
-npx trustdex@0.25.1 --help
-npx trustdex@0.25.1 inspect ./mcp.json --pack strict --policy ./trustdex.policy.json
+npx trustdex --help
+npx trustdex inspect ./mcp.json --pack strict --policy ./trustdex.policy.json
 ```
 
 Or work from a source checkout:
@@ -280,7 +308,7 @@ claude --strict-mcp-config --mcp-config .trustdex/claude-mcp.json
 Check the gate's result before starting Claude. Only `ALLOW` entries are exposed by
 default; `ASK` entries require review. The adapter rejects settings it cannot
 inspect instead of silently trusting them. These commands are available in npm 0.5.0 and later, and from a source checkout.
-Use `npx trustdex@0.25.1` in place of `node ./bin/trustdex.mjs` to run the published CLI.
+Use `npx trustdex` in place of `node ./bin/trustdex.mjs` to run the published CLI.
 
 See [Using TrustDex with Claude](docs/CLAUDE.md) for supported settings, PowerShell
 error handling, signed review, and the Claude Desktop workflow.
