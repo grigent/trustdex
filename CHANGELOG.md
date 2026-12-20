@@ -6,6 +6,7 @@
 
 ## Unreleased
 
+- The guards also ask before an agent creates a WMI event subscription that runs a command (PowerShell Set-WmiInstance or New-CimInstance with a command or script consumer, and `wmic` creating one).
 - A test now checks that the files published to npm carry no real email addresses, IP addresses, user folder names or token-like values.
 - The PowerShell guard also asks before a .NET registry write when the startup key name is held in a variable or built from joined strings in the same command.
 - The PowerShell guard no longer treats Windows credential vault command names as a vault read when they only appear in another program's arguments, such as a git commit message; running them in PowerShell is still blocked.

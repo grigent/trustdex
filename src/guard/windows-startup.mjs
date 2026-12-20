@@ -52,6 +52,8 @@ export function windowsStartupCommand(program, args, depth = 0) {
     if (/^(?:import|restore|load)$/i.test(verb)) return true;
     return list.some((arg) => RUN_KEY.test(arg.replace(/\//g, '\\')));
   }
+  // A WMI event subscription runs a command when an event fires (needs admin rights).
+  if (name === 'wmic') return list.some((arg) => /subscription/i.test(arg)) && list.some((arg) => /^create$/i.test(arg));
   if (name === 'schtasks') return list.some((arg) => /^[-/](?:create|change)$/i.test(arg));
   if (name === 'sc') return /^(?:create|config)$/i.test(list[0] || '');
   return false;
@@ -90,3 +92,8 @@ export function splitCmdLine(line) {
   if (words.length) commands.push(words);
   return commands;
 }
+
+// PowerShell text that creates a WMI event subscription: a consumer that runs a
+// command or script, bound to a filter.
+export const WMI_SUBSCRIPTION = /\b(?:CommandLineEventConsumer|ActiveScriptEventConsumer|__FilterToConsumerBinding)\b/i;
+export const WMI_WRITERS = /\b(?:Set-WmiInstance|New-CimInstance|swmi)\b|\[wmiclass\]|\.CreateInstance\s*\(/i;
