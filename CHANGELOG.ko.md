@@ -6,6 +6,9 @@
 
 ## 미출시
 
+- 윈도우에서 프로그램이 저절로 실행되게 하는 곳을 에이전트가 더하거나 바꾸면 Bash와 PowerShell 검사가 먼저 물어봐요. 기존 Run 키·예약 작업·서비스에 더해 COM 등록(예: InprocServer32), 파일·프로토콜 처리기, AppInit_DLLs, Active Setup, 셸 폴더, HKCU\Environment의 로그인 스크립트, cmd.exe AutoRun 키도 봐요. Git Bash에서 실행한 `reg`, `schtasks`, `sc`도 검사해요.
+- 훅이 26.15.1보다 낮은 Node.js 26을 쓰면 `trustdex doctor`(와 GUI)가 알려 줘요. 이 버전에는 JSON을 읽을 때 생기는 보안 버그가 있어요(GHSA-x786-6gw9-p85p).
+
 ## 0.27.2 - 2026-12-19
 
 - 훅을 더 단단하게 했어요. 명령이 실행하는 로컬 스크립트가 너무 크거나 읽을 수 없으면, 이제 검사할 것이 없다고 넘어가지 않고 TrustDex가 확인하지 못한 스크립트로 알려 줘요(ASK: 기본은 막고, `--on-risk ask`면 허용 창을 띄워요). 너무 큰 스크립트나 윈도우 네트워크 공유에 있는 스크립트는 내용에 허용을 묶을 수 없어서 허용 코드를 주지 않아요.

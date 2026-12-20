@@ -6,6 +6,9 @@
 
 ## Unreleased
 
+- The Bash and PowerShell guards now ask before an agent adds or changes more places that start a program by itself on Windows: COM registrations (for example InprocServer32), file and protocol handlers, AppInit_DLLs, Active Setup, shell folders, a sign-in script under HKCU\Environment and the cmd.exe AutoRun key, besides the Run keys, scheduled tasks and services already covered. `reg`, `schtasks` and `sc` run from Git Bash are checked too.
+- `trustdex doctor` (and the GUI) warns when a hook runs Node.js 26 before 26.15.1, which has a JSON parser security bug (GHSA-x786-6gw9-p85p).
+
 ## 0.27.2 - 2026-12-19
 
 - Hook hardening. A local script that a command runs but that is too large or cannot be read is now reported as a script TrustDex could not check (ASK: denied by default, a permission dialog with `--on-risk ask`) instead of being treated as nothing to check. A script too large to check, or one on a Windows network share, gets no approval code, because an approval cannot be bound to its content.

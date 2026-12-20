@@ -118,6 +118,7 @@ export const PROBLEM_KO = {
   'git-bash-missing': '윈도우에서 Claude Code가 훅을 실행할 때 쓰는 Git Bash를 찾지 못했어요. 먼저 Git for Windows를 설치해 주세요.',
   'cmd-launcher-missing': 'PowerShell과 cmd에서 쓰는 trustdex.cmd 시작 파일이 없어요.',
   'older-version': '훅이 설치된 것 중 가장 새 버전보다 옛 TrustDex를 실행하고 있어서, 새로 생긴 검사를 놓쳐요.',
+  'node-json-bug': '이 훅이 쓰는 node에 JSON을 읽을 때 생기는 보안 문제가 알려져 있어요. Node.js를 26.15.1 이상으로 올린 뒤 아래 고치는 방법을 실행해 주세요.',
   'test-allow-failed': '시험해 보니 훅이 안전한 작업까지 막았어요. 이대로면 {name}에서 평소 작업이 막힐 수 있어요.',
   'test-deny-failed': '시험해 보니 훅이 개인 키 읽기를 막지 못했어요. 그래서 {name}에서는 보호가 되지 않고 있어요.'
 };
