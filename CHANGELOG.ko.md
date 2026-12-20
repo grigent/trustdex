@@ -9,6 +9,7 @@
 - TrustDex가 만들지 않은 JSON(훅 입력, `scan-repo`·`inspect`가 읽는 저장소 파일, 에이전트·MCP 설정, 키셋, 런타임 기록, npm·PyPI·출처 증명·투명성 로그 응답)이 256단계(엄격하게 읽는 곳은 128단계)보다 깊게 중첩되어 있으면, 이제 읽기 전에 거절하고 잘못된 JSON과 똑같이 처리해요. 훅은 이런 입력을 막아요. Node.js JSON 파서 버그(GHSA-x786-6gw9-p85p)에 대한 보호를 한 겹 더한 것이고, 근본 해결은 여전히 Node.js 업데이트예요.
 - `trustdex doctor --test`가 이제 셸을 거치지 않고 훅의 node 프로그램과 인자를 바로 실행해요(윈도우의 Gemini CLI·Codex 시작 파일은 윈도우 시스템 폴더의 cmd.exe로 실행해요). 훅이 `init`으로 설치한 TrustDex 사본을 가리키고 그 node가 있을 때만 시험하고, 아니면 시험하지 않고 BROKEN(`test-not-run`)으로 알려 줘요.
 - 0.27.2보다 앞선 `init`으로 설정돼서 훅이 실행하는 node 프로그램을 지키지 않는 훅을 `trustdex doctor`(와 GUI)가 OUTDATED(`node-unprotected`)로 알려 주고, 고치는 명령도 함께 보여 줘요.
+- 윈도우 자동 실행 항목을 더하는 더 많은 방법에 대해 Bash와 PowerShell 검사가 먼저 물어봐요. `cmd /c`·`cmd /k`로 넘긴 명령(따옴표로 묶은 한 문자열, Git Bash 표기 포함), `regedit /s`, PowerShell의 .NET 레지스트리 API, 레지스트리 키를 자동 실행 키로 옮기거나 복사하거나 이름을 바꾸는 것, Windows NT의 `Windows` 키(Load·Run 값), 윈도우 전체 경로로 적은 `reg.exe`, Git Bash에서 `$APPDATA`로 가리킨 시작프로그램 폴더도 봐요.
 
 ## 0.27.3 - 2026-12-20
 

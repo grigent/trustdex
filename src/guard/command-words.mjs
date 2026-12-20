@@ -25,8 +25,10 @@ const WRAPPER_VALUE_OPTIONS = {
   xargs: new Set(['-n', '-P', '-I', '-L', '-d', '-E', '-s', '-a'])
 };
 
+// The last part of a path, with either separator: a quoted Windows path
+// ("C:\Windows\System32\reg.exe") keeps its backslashes after lexing.
 function programName(word) {
-  return String(word).split('/').pop().toLowerCase();
+  return String(word).split(/[\\/]/).pop().toLowerCase();
 }
 
 const SCRIPT_INTERPRETERS = new Set(['python', 'node', 'perl', 'ruby', 'php', 'osascript', 'swift']);
