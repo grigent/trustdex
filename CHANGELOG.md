@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+## 0.27.4 - 2026-12-20
+
 - Doctor hardening: `trustdex doctor` runs the node a settings file names only when it is a full path to a program named node, and runs a Windows launcher only when the whole file is the one init writes; programs it starts are stopped for good at the time limit. More JSON that TrustDex does not control (agent settings in doctor, hook answers, the passkey result and npm attestation payloads) is read with the nesting limit, and a commands check now also follows Git Bash `cmd //c`.
 
 - JSON that TrustDex does not control (hook input, repository files read by `scan-repo` and `inspect`, agent and MCP settings, keysets, runtime captures, and npm, PyPI, provenance and transparency-log responses) is now refused before parsing when it nests more than 256 levels deep (128 for the strict reader), and handled the same way as invalid JSON. The hook denies such input. This adds a layer of protection against the Node.js JSON parser bug GHSA-x786-6gw9-p85p; updating Node.js is still the fix.
