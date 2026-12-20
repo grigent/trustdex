@@ -103,6 +103,7 @@ TrustDex is early-stage. This roadmap communicates direction and is not a releas
 - TrustDex 0.27.0 sets up the Gemini CLI and Codex hooks on Windows too, adds `trustdex doctor` to show whether each agent is really protected, `trustdex scan-repo` to check a repository for run-on-open files before opening it, and `trustdex gui`, a local screen to check and set up protection without the terminal.
 - TrustDex 0.27.1 shows the GUI and stop messages in plain Korean or English, adds a one-button "Protect all agents" in the GUI, and sets up the Gemini CLI and Codex hooks in Windows user folders with spaces or Korean letters (and no longer leaves an incomplete copy there).
 - TrustDex 0.27.2 is 0.27.1 with the fixes from its security review: the hook protects the node program it runs, checks scripts it cannot read or that are too large, answers deny before the agent's time limit, and keeps agent-chosen text out of the approval screen; the GUI launch link works once; the Windows launcher denies on any failed start. 0.27.1 was not published to npm.
+- TrustDex 0.27.3 adds more Windows startup places (COM registrations, file handlers and others, also from Git Bash) and a doctor warning for the Node.js 26 JSON parser bug (GHSA-x786-6gw9-p85p). 0.27.2 was not published to npm.
 
 ## Now: protect everyone by default
 

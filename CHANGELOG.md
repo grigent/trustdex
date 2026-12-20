@@ -6,6 +6,9 @@
 
 ## Unreleased
 
+## 0.27.3 - 2026-12-20
+
+- The README (also shown on npm) now opens with what TrustDex stops, a three-line install and pointers to `trustdex doctor` and `trustdex gui`, in English and Korean.
 - The Bash and PowerShell guards now ask before an agent adds or changes more places that start a program by itself on Windows: COM registrations (for example InprocServer32), file and protocol handlers, AppInit_DLLs, Active Setup, shell folders, a sign-in script under HKCU\Environment and the cmd.exe AutoRun key, besides the Run keys, scheduled tasks and services already covered. `reg`, `schtasks` and `sc` run from Git Bash are checked too.
 - `trustdex doctor` (and the GUI) warns when a hook runs Node.js 26 before 26.15.1, which has a JSON parser security bug (GHSA-x786-6gw9-p85p).
 

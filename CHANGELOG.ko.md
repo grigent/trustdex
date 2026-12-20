@@ -6,6 +6,9 @@
 
 ## 미출시
 
+## 0.27.3 - 2026-12-20
+
+- README(npm 페이지에도 보여요) 첫 화면을 TrustDex가 막는 것, 세 줄 설치, `trustdex doctor`·`trustdex gui` 안내로 바꿨어요. 한국어·영어 모두요.
 - 윈도우에서 프로그램이 저절로 실행되게 하는 곳을 에이전트가 더하거나 바꾸면 Bash와 PowerShell 검사가 먼저 물어봐요. 기존 Run 키·예약 작업·서비스에 더해 COM 등록(예: InprocServer32), 파일·프로토콜 처리기, AppInit_DLLs, Active Setup, 셸 폴더, HKCU\Environment의 로그인 스크립트, cmd.exe AutoRun 키도 봐요. Git Bash에서 실행한 `reg`, `schtasks`, `sc`도 검사해요.
 - 훅이 26.15.1보다 낮은 Node.js 26을 쓰면 `trustdex doctor`(와 GUI)가 알려 줘요. 이 버전에는 JSON을 읽을 때 생기는 보안 버그가 있어요(GHSA-x786-6gw9-p85p).
 

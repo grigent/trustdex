@@ -11,7 +11,35 @@
 [![npm](https://img.shields.io/npm/v/trustdex)](https://www.npmjs.com/package/trustdex)
 [![License](https://img.shields.io/github/license/grigent/trustdex)](LICENSE)
 
-**AI 에이전트 도구를 위한 로컬 우선 신뢰 및 출처 검증 게이트입니다.**
+**내 컴퓨터에서 AI 코딩 에이전트(Claude Code, Codex, Gemini CLI)를 위한 안전 검사입니다.**
+
+AI 에이전트는 명령을 실행하고, 파일을 읽고, 패키지를 설치합니다. TrustDex는 각 행동을 실행 전에 보고 위험한 것을 멈춥니다. 예를 들면:
+
+- SSH 키, 토큰, 비밀번호, 브라우저 로그인 정보 읽기
+- 몇 시간 전에 올라왔거나 악성으로 알려진 패키지 설치
+- 에이전트 자기 설정을 바꾸거나 TrustDex를 끄기
+- 저절로 실행되는 것 심기(로그인 항목, 예약 작업, 윈도우 레지스트리 Run 키)
+- SSH로 서버의 비밀값 읽기
+
+검사는 내 컴퓨터에서 돌고, 계정도 없고 정보를 모으지도 않습니다. 패키지를 설치하기 전에만 공개된 npm이나 PyPI 저장소에 그 패키지를 물어봅니다. macOS, Linux, Windows에서 됩니다.
+
+### 설치 ([Node.js](https://nodejs.org) 20 이상 필요)
+
+```bash
+npm install -g trustdex
+trustdex init --agent all
+trustdex doctor --test
+```
+
+`init`은 무엇을 바꿀지 보여 주고 `yes`를 기다립니다. `doctor --test`는 각 에이전트가 실제로 보호되는지 확인합니다. 설치 후 에이전트를 새로 시작하세요.
+
+버튼이 편하다면 `trustdex gui`를 실행하세요. 브라우저에 간단한 화면(한국어·영어)이 열리고, 상태를 보여 주며 확인을 누르면 보호를 설정합니다. 이 컴퓨터에서만 열리고, 보호를 끄는 버튼은 없습니다.
+
+정말 필요한 행동을 TrustDex가 멈췄다면, 한 번만 쓰는 코드가 나옵니다. 내 터미널에서 `trustdex allow-once <코드>`로 직접 허용할 수 있습니다.
+
+### 그 밖의 기능
+
+TrustDex는 AI 에이전트 도구를 위한 로컬 우선 신뢰 및 출처 검증 게이트이기도 합니다.
 
 TrustDex는 AI 에이전트가 어떤 MCP 서버, 스킬, 플러그인을 사용하도록 허용할지 판단하는 데 도움을 줍니다. 발견된 모든 확장을 신뢰하는 대신, TrustDex는 관찰 가능한 증거를 평가하여 다음 세 가지 결과 중 하나를 반환합니다.
 
@@ -23,12 +51,12 @@ TrustDex는 AI 에이전트가 어떤 MCP 서버, 스킬, 플러그인을 사용
 
 > **프로젝트 상태:** TrustDex는 초기 단계이며 파일럿 사용자를 찾고 있습니다. 보안 경계가 문서화되어 있고, 지원되는 Node.js 버전에서 변경 사항을 테스트하지만, 1.0 이전에는 호환성이 계속 변경될 수 있습니다. [로드맵](docs/ROADMAP.ko.md), [거버넌스](GOVERNANCE.ko.md), [지원 가이드](SUPPORT.ko.md)를 참고하세요.
 
-## 1분 만에 Claude Code 지키기
+## 훅 자세히 보기
 
 Claude Code를 자동 모드나 확인 없는 모드로 쓰시나요? 위험한 행동을 실행 전에 멈추는 검문소를 붙이세요. 몇 시간 전에 올라온 패키지 설치, SSH 키나 토큰 읽기, 에이전트 설정 바꾸기, 자동 실행 항목 심기, SSH로 서버의 비밀값 빼내기 같은 행동이에요.
 
 ```bash
-npx trustdex@0.25.1 init
+npx trustdex init
 ```
 
 무엇을 바꿀지 보여 주고 `yes`를 입력해야 진행합니다. TrustDex를 `~/.local/share/trustdex/<버전>`에 복사해 두므로, 훅이 실행 중에 코드를 내려받지 않습니다. `~/.claude/settings.json`은 먼저 백업하고, 다른 설정과 훅은 그대로 둡니다. 끝나면 Claude Code 세션을 새로 여세요. `--dry-run`은 계획만 보여 주고, `--strict`는 위험한 행동을 묻지 않고 거부합니다. `trustdex init --uninstall`로 훅을 뺄 수 있고, 이때도 `yes`를 받습니다. 에이전트가 `init`을 직접 실행하는 것은 훅이 막습니다. macOS, Linux, 윈도우를 설정합니다. 윈도우의 Claude Code는 훅을 Git Bash로 실행하므로 Git for Windows가 있어야 합니다([훅 안내](docs/CLAUDE_HOOK.ko.md#윈도우) 참고).
@@ -119,8 +147,8 @@ Node.js 20 이상이 필요합니다.
 npm에서 직접 실행:
 
 ```bash
-npx trustdex@0.25.1 --help
-npx trustdex@0.25.1 inspect ./mcp.json --pack strict --policy ./trustdex.policy.json
+npx trustdex --help
+npx trustdex inspect ./mcp.json --pack strict --policy ./trustdex.policy.json
 ```
 
 또는 소스 체크아웃에서 작업:
@@ -271,7 +299,7 @@ node ./bin/trustdex.mjs gate-claude ./.mcp.json --pack strict --out .trustdex/cl
 claude --strict-mcp-config --mcp-config .trustdex/claude-mcp.json
 ```
 
-Claude를 시작하기 전에 게이트의 결과를 확인하세요. 기본적으로 `ALLOW` 항목만 노출되며, `ASK` 항목에는 검토가 필요합니다. 어댑터는 검사할 수 없는 설정을 조용히 신뢰하지 않고 거부합니다. 이 명령은 npm 0.5.0 이상과 소스 체크아웃에서 사용할 수 있습니다. 게시된 CLI를 실행하려면 `node ./bin/trustdex.mjs` 대신 `npx trustdex@0.25.1`을 사용하세요.
+Claude를 시작하기 전에 게이트의 결과를 확인하세요. 기본적으로 `ALLOW` 항목만 노출되며, `ASK` 항목에는 검토가 필요합니다. 어댑터는 검사할 수 없는 설정을 조용히 신뢰하지 않고 거부합니다. 이 명령은 npm 0.5.0 이상과 소스 체크아웃에서 사용할 수 있습니다. 게시된 CLI를 실행하려면 `node ./bin/trustdex.mjs` 대신 `npx trustdex`을 사용하세요.
 
 지원되는 설정, PowerShell 오류 처리, 서명된 검토 및 Claude Desktop 워크플로는 [Claude에서 TrustDex 사용하기](docs/CLAUDE.ko.md)를 참고하세요.
 
