@@ -88,7 +88,7 @@ export function guardPaths({ home: rawHome = os.homedir(), trustdexRoot: rawRoot
     persistence: [
       h('Library/LaunchAgents/'), '/Library/LaunchAgents/', '/Library/LaunchDaemons/', '/etc/cron.d/',
       '/etc/crontab', '/etc/profile', '/etc/zshrc', '/etc/bashrc',
-      ...['.zshrc', '.zshenv', '.zprofile', '.zlogin', '.bashrc', '.bash_profile', '.profile', '.config/fish/config.fish'].map(h),
+      ...['.zshrc', '.zshenv', '.zprofile', '.zlogin', '.bashrc', '.bash_profile', '.bash_login', '.profile', '.config/fish/config.fish', '.xprofile', '.xinitrc', '.xsession', '.xsessionrc'].map(h),
       h('.config/autostart/'), h('.config/systemd/user/'),
       // SSH runs ~/.ssh/rc at every login and ProxyCommand or LocalCommand from its
       // config; authorized_keys decides who can log in. Global git config can make git

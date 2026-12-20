@@ -247,6 +247,13 @@ export function guardBashCommand(command, paths, options = {}) {
     if (windowsStartupCommand(program, words.slice(1))) {
       add('command:startup-item', 'persistence-change', 'Adds or changes something that runs automatically on Windows (a Run or COM registry key, a scheduled task, or a service).');
     }
+    // Linux: systemd units and timers, at jobs, and user services that keep running after logout.
+    if ((program === 'systemctl' && words.slice(1).some((word) => /^(?:enable|reenable|link|preset|preset-all|add-wants|add-requires|edit)$/.test(word))) ||
+        (program === 'systemd-run' && words.slice(1).some((word) => /^--(?:on-(?:active|boot|startup|unit-active|unit-inactive|calendar|clock-change|timezone-change)|timer-property)(?:=|$)/.test(word))) ||
+        ((program === 'at' || program === 'batch') && !words.slice(1).some((word) => /^-[lcr]$/.test(word))) ||
+        (program === 'loginctl' && words[1] === 'enable-linger')) {
+      add('command:startup-item', 'persistence-change', 'Adds something that runs automatically on Linux (a systemd unit or timer, an at job, or user services that run after logout).');
+    }
     if (program === 'crontab' && !words.slice(1).every((word) => word === '-l')) {
       add('command:startup-item', 'persistence-change', 'Changes scheduled jobs (crontab).');
     }

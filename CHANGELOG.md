@@ -6,6 +6,7 @@
 
 ## Unreleased
 
+- On Linux the guard also asks before an agent enables or links a systemd unit, starts a systemd-run timer, schedules an `at`/`batch` job, turns on `loginctl enable-linger`, or changes `~/.xprofile`, `~/.xinitrc`, `~/.xsession(rc)` or `~/.bash_login`.
 - The guards also ask before an agent creates a WMI event subscription that runs a command (PowerShell Set-WmiInstance or New-CimInstance with a command or script consumer, and `wmic` creating one).
 - A test now checks that the files published to npm carry no real email addresses, IP addresses, user folder names or token-like values.
 - The PowerShell guard also asks before a .NET registry write when the startup key name is held in a variable or built from joined strings in the same command.
