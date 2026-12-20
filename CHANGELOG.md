@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- The PowerShell guard no longer treats Windows credential vault command names as a vault read when they only appear in another program's arguments, such as a git commit message; running them in PowerShell is still blocked.
+
 ## 0.27.5 - 2026-12-20
 
 - docs/HANDOFF.md (EN/KO) brought up to date for whoever continues maintenance.

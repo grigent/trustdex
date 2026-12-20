@@ -96,3 +96,15 @@ test('listing Windows credential names is not secret-access', () => {
     assert.ok(!blocked(guardBashCommand(command, WIN_PATHS, WIN)), command);
   }
 });
+
+test('vault words in another program\'s arguments are not a vault read', async () => {
+  const { guardPowerShellCommand } = await import('../src/powershell-guard.mjs');
+  const { guardPaths } = await import('../src/agent-guard.mjs');
+  const home = '/home/tester';
+  const paths = guardPaths({ home });
+  const signals = (command) => guardPowerShellCommand(command, paths, { cwd: home, home }).items.map((item) => item.signals[0]);
+  assert.ok(!signals('git commit -m "block Get-StoredCredential reads"').includes('secret-access'));
+  assert.ok(signals('Get-StoredCredential -Target github').includes('secret-access'));
+  assert.ok(signals('[Windows.Security.Credentials.PasswordVault,Windows.Security.Credentials,ContentType=WindowsRuntime]; (New-Object Windows.Security.Credentials.PasswordVault).RetrieveAll()').includes('secret-access'));
+  assert.ok(signals('powershell -c "Get-StoredCredential"').includes('secret-access'));
+});

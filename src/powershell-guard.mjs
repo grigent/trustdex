@@ -557,7 +557,11 @@ export function guardPowerShellCommand(command, paths, options = {}) {
   }
 
   // Saved passwords in the Windows credential vault.
-  if (WINDOWS_VAULT_TEXT.test(text) || psStatements.some((s) => s.kind === 'external' && windowsVaultRead(s.name, s.args))) {
+  // The words only matter where PowerShell runs them, not inside the arguments of
+  // another program such as a commit message for git.
+  const vaultText = WINDOWS_VAULT_TEXT.test(text) &&
+    psStatements.some((s) => s.kind !== 'external' || /^(?:powershell|pwsh|cmd)(?:\.exe)?$/i.test(s.name || ''));
+  if (vaultText || psStatements.some((s) => s.kind === 'external' && windowsVaultRead(s.name, s.args))) {
     add('command:credential-store', 'secret-access', 'Reads saved passwords from the Windows credential vault.');
   }
 
