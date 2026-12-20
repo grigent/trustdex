@@ -12,7 +12,7 @@ import { AGENT_CONFIG_CLIS, launchctlStartAllowed } from './config-and-startup.m
 import { canonicalGuardPath, classifyPath, expandHome, toPosix } from './paths.mjs';
 import { commandIsReadOnly } from './read-only.mjs';
 import { remoteFindings } from './remote.mjs';
-import { DOTENV_RE, ENV_DUMPERS, KEYCHAIN_READ, KEY_USERS, NETWORK_SENDERS } from './secrets.mjs';
+import { DOTENV_RE, ENV_DUMPERS, KEYCHAIN_READ, KEY_USERS, NETWORK_SENDERS, WINDOWS_VAULT_TEXT, windowsVaultRead } from './secrets.mjs';
 import { signalItem } from './signals.mjs';
 import { windowsStartupCommand } from './windows-startup.mjs';
 import { sshRemote } from './ssh-host.mjs';
@@ -238,6 +238,10 @@ export function guardBashCommand(command, paths, options = {}) {
     }
     if (program === 'gh' && words[1] === 'auth' && (words[2] === 'token' || words.includes('--show-token') || words.includes('-t'))) {
       add('command:credential-store', 'secret-access', 'Prints the GitHub access token.');
+    }
+    if (windowsVaultRead(program, words.slice(1)) ||
+        (/^(?:powershell|pwsh)(?:\.exe)?$/.test(program) && words.slice(1).some((word) => WINDOWS_VAULT_TEXT.test(word)))) {
+      add('command:credential-store', 'secret-access', 'Reads saved passwords from the Windows credential vault.');
     }
     // reg.exe, schtasks.exe and sc.exe also run from Git Bash on Windows.
     if (windowsStartupCommand(program, words.slice(1))) {

@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- The guard now also treats these credential stores as secrets on macOS, Linux and Windows: Gemini CLI OAuth tokens (`~/.gemini/oauth_creds.json`, `google_accounts.json`, `mcp-oauth-tokens.json`), GitHub Copilot sign-ins (`hosts.json`, `apps.json`), `~/.aws/config`, Terraform, Cargo, RubyGems and hub credentials, and the Cloudflare wrangler, Vercel and Netlify CLI logins. Reading saved passwords from the Windows credential vault (`vaultcmd /listcreds`, `Windows.Security.Credentials.PasswordVault`, `Get-StoredCredential`) is `secret-access` too; `cmdkey /list` is not. Git Bash `$HOME` paths with spaces on Windows are now matched as well.
+
 ## 0.27.4 - 2026-12-20
 
 - Doctor hardening: `trustdex doctor` runs the node a settings file names only when it is a full path to a program named node, and runs a Windows launcher only when the whole file is the one init writes; programs it starts are stopped for good at the time limit. More JSON that TrustDex does not control (agent settings in doctor, hook answers, the passkey result and npm attestation payloads) is read with the nesting limit, and a commands check now also follows Git Bash `cmd //c`.

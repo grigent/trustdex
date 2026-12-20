@@ -6,6 +6,8 @@
 
 ## 미출시
 
+- 가드가 macOS·리눅스·윈도우에서 이 자격 증명 파일들도 비밀로 다뤄요: Gemini CLI OAuth 토큰(`~/.gemini/oauth_creds.json`, `google_accounts.json`, `mcp-oauth-tokens.json`), GitHub Copilot 로그인(`hosts.json`, `apps.json`), `~/.aws/config`, Terraform·Cargo·RubyGems·hub 자격 증명, Cloudflare wrangler·Vercel·Netlify CLI 로그인. 윈도우 자격 증명 보관함에서 저장된 비밀번호를 읽는 것(`vaultcmd /listcreds`, `Windows.Security.Credentials.PasswordVault`, `Get-StoredCredential`)도 `secret-access`예요. `cmdkey /list`는 해당하지 않아요. 윈도우 Git Bash에서 공백이 들어간 `$HOME` 경로도 이제 잡아요.
+
 ## 0.27.4 - 2026-12-20
 
 - doctor를 더 단단하게 했어요. 설정 파일에 적힌 node는 전체 경로이고 이름이 node인 프로그램일 때만 실행하고, 윈도우 실행 파일은 init이 쓴 내용과 똑같을 때만 실행해요. 시간이 넘으면 실행한 프로그램을 확실히 멈춰요. TrustDex가 만들지 않은 JSON(doctor의 에이전트 설정, 훅 답, 패스키 결과, npm 증명 내용)도 깊이 제한을 두고 읽고, Git Bash의 `cmd //c`도 따라가서 검사해요.

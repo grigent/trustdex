@@ -69,6 +69,19 @@ export function guardPaths({ home: rawHome = os.homedir(), trustdexRoot: rawRoot
       h('AppData/Local/Microsoft/Credentials/'), h('AppData/Roaming/Microsoft/Credentials/'),
       h('AppData/Local/Microsoft/Vault/'), h('AppData/Roaming/Microsoft/Protect/'),
       h('AppData/Roaming/GitHub CLI/hosts.yml'), h('AppData/Roaming/gcloud/'),
+      // AI agent logins: Gemini CLI OAuth tokens and GitHub Copilot sign-ins.
+      h('.gemini/oauth_creds.json'), h('.gemini/google_accounts.json'), h('.gemini/mcp-oauth-tokens.json'),
+      h('.config/github-copilot/hosts.json'), h('.config/github-copilot/apps.json'),
+      h('AppData/Local/github-copilot/hosts.json'), h('AppData/Local/github-copilot/apps.json'),
+      // Developer tokens: AWS profiles, Terraform, Cargo, RubyGems, hub, and the
+      // Cloudflare (wrangler), Vercel and Netlify CLI logins on each platform.
+      h('.aws/config'), h('.terraform.d/credentials.tfrc.json'), h('AppData/Roaming/terraform.d/credentials.tfrc.json'),
+      h('.cargo/credentials'), h('.cargo/credentials.toml'), h('.gem/credentials'), h('.config/hub'),
+      h('.config/.wrangler/config/'), h('Library/Preferences/.wrangler/config/'), h('AppData/Roaming/xdg.config/.wrangler/config/'),
+      h('.vercel/auth.json'), h('.now/auth.json'), h('.local/share/com.vercel.cli/auth.json'),
+      h('Library/Application Support/com.vercel.cli/auth.json'), h('AppData/Roaming/xdg.data/com.vercel.cli/auth.json'),
+      h('.netlify/config.json'), h('.config/netlify/config.json'), h('Library/Preferences/netlify/config.json'),
+      h('AppData/Roaming/netlify/Config/config.json'),
       ...secretPaths.map((entry) => absolute(entry) + (/[\\/]$/.test(entry) ? path.sep : ''))
     ],
     secretNames: [/(^|\/)\.codex[^/]*\/auth\.json$/i, /(^|\/)id_(rsa|ecdsa|ed25519|dsa)$/i],
