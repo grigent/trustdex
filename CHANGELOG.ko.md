@@ -6,6 +6,9 @@
 
 ## 미출시
 
+## 0.27.5 - 2026-12-20
+
+- 유지보수를 이어받는 사람을 위해 docs/HANDOFF.md(영어·한국어)를 최신으로 고쳤어요.
 - 설치 검사가 더 많은 설치 명령 형태를 검사하거나 표시해요. `corepack`, `npm init|create`와 `pnpm|yarn|bun create` 이니셜라이저, `npm link <이름>`, `yarn workspace <이름> add`, `npx -c`, 하위 명령 앞에 오는 pip 일반 옵션, `pip wheel`, `python -m pipx|uv|...`, `py -m pip`, `pipenv install`, `pipx runpip`, `timeout`·`stdbuf`·`env -S`로 감싼 명령, `$(...)`와 역따옴표 치환, `cmd /c`, PowerShell `-Command`·`-EncodedCommand`, 윈도우 프로그램 이름, 환경 변수로 정한 레지스트리도 봐요. TrustDex가 따라가지 않는 프로그램을 거쳐 실행하는 npm·PyPI 설치는 허용하지 않고 ASK `unchecked-install`로 알려 줘요. [docs/INSTALL_CHECK.ko.md](docs/INSTALL_CHECK.ko.md)를 보세요.
 - 가드가 macOS·리눅스·윈도우에서 이 자격 증명 파일들도 비밀로 다뤄요: Gemini CLI OAuth 토큰(`~/.gemini/oauth_creds.json`, `google_accounts.json`, `mcp-oauth-tokens.json`), GitHub Copilot 로그인(`hosts.json`, `apps.json`), `~/.aws/config`, Terraform·Cargo·RubyGems·hub 자격 증명, Cloudflare wrangler·Vercel·Netlify CLI 로그인. 윈도우 자격 증명 보관함에서 저장된 비밀번호를 읽는 것(`vaultcmd /listcreds`, `Windows.Security.Credentials.PasswordVault`, `Get-StoredCredential`)도 `secret-access`예요. `cmdkey /list`는 해당하지 않아요. 윈도우 Git Bash에서 공백이 들어간 `$HOME` 경로도 이제 잡아요.
 
