@@ -6,6 +6,8 @@
 
 ## 미출시
 
+- doctor를 더 단단하게 했어요. 설정 파일에 적힌 node는 전체 경로이고 이름이 node인 프로그램일 때만 실행하고, 윈도우 실행 파일은 init이 쓴 내용과 똑같을 때만 실행해요. 시간이 넘으면 실행한 프로그램을 확실히 멈춰요. TrustDex가 만들지 않은 JSON(doctor의 에이전트 설정, 훅 답, 패스키 결과, npm 증명 내용)도 깊이 제한을 두고 읽고, Git Bash의 `cmd //c`도 따라가서 검사해요.
+
 - TrustDex가 만들지 않은 JSON(훅 입력, `scan-repo`·`inspect`가 읽는 저장소 파일, 에이전트·MCP 설정, 키셋, 런타임 기록, npm·PyPI·출처 증명·투명성 로그 응답)이 256단계(엄격하게 읽는 곳은 128단계)보다 깊게 중첩되어 있으면, 이제 읽기 전에 거절하고 잘못된 JSON과 똑같이 처리해요. 훅은 이런 입력을 막아요. Node.js JSON 파서 버그(GHSA-x786-6gw9-p85p)에 대한 보호를 한 겹 더한 것이고, 근본 해결은 여전히 Node.js 업데이트예요.
 - `trustdex doctor --test`가 이제 셸을 거치지 않고 훅의 node 프로그램과 인자를 바로 실행해요(윈도우의 Gemini CLI·Codex 시작 파일은 윈도우 시스템 폴더의 cmd.exe로 실행해요). 훅이 `init`으로 설치한 TrustDex 사본을 가리키고 그 node가 있을 때만 시험하고, 아니면 시험하지 않고 BROKEN(`test-not-run`)으로 알려 줘요.
 - 0.27.2보다 앞선 `init`으로 설정돼서 훅이 실행하는 node 프로그램을 지키지 않는 훅을 `trustdex doctor`(와 GUI)가 OUTDATED(`node-unprotected`)로 알려 주고, 고치는 명령도 함께 보여 줘요.

@@ -25,6 +25,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 import { AGENTS, agentSettingsPath, detectAgents, windowsCmdExe } from './init.mjs';
+import { parseJsonLimited } from './safe-json.mjs';
 
 const HOOK_MARKER = /trustdex\.mjs['"]?\s+(?:claude|gemini|codex)-hook/;
 // The launcher hook is the launcher's path alone, or, for a user folder with spaces or
@@ -42,9 +43,38 @@ const FAIL_CLOSED_RE = /\|\|\s*\{[^{}]*\bexit 2;?\s*\}\s*$/;
 export const STATUS = { OK: 'OK', MISSING: 'MISSING', BROKEN: 'BROKEN', OUTDATED: 'OUTDATED' };
 
 // The version a node program reports, or null when it cannot be told quickly.
+// Doctor runs the node a settings file names only when it looks like node: a full
+// path to a regular file named node (node.exe on Windows). Anything else is not run.
+export function runnableNode(file) {
+  const value = String(file || '');
+  if (!path.isAbsolute(value) && !path.win32.isAbsolute(value)) return false;
+  if (!/^node(?:js)?(?:\.exe)?$/i.test(path.basename(value.replace(/\\/g, '/')))) return false;
+  return isFile(value);
+}
+
+// The launcher init writes has exactly these lines; cmd.exe would run any other line.
+export function launcherMatchesTemplate(file, agent) {
+  let text;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch {
+    return false;
+  }
+  const lines = text.split('\r\n');
+  const deny = agent === 'gemini'
+    ? '  echo {"decision":"deny","reason":"TrustDex could not run, so this action was stopped."}'
+    : '  echo {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"TrustDex could not run, so this action was stopped."}}';
+  return lines.length === 8 && lines[0] === '@echo off' &&
+    /^"[^"%&|<>^]+" "[^"&|<>^]+" (?:gemini|codex)-hook(?: (?:"[^"&|<>^]*"|--[a-z][a-z-]*))+$/.test(lines[1]) &&
+    /^if (?:errorlevel 1|%errorlevel% neq 0) \($/.test(lines[2]) &&
+    lines[3] === '  echo TrustDex could not run, so this action was stopped. 1>&2' &&
+    lines[4] === deny && lines[5] === ')' && lines[6] === 'exit /b 0' && lines[7] === '';
+}
+
 export function nodeVersion(file) {
   if (!file || !isFile(file)) return null;
-  const out = spawnSync(file, ['--version'], { encoding: 'utf8', timeout: 5000, windowsHide: true, shell: false });
+  if (!runnableNode(file)) return null;
+  const out = spawnSync(file, ['--version'], { encoding: 'utf8', timeout: 5000, killSignal: 'SIGKILL', windowsHide: true, shell: false });
   const match = /^v(\d+)\.(\d+)\.(\d+)\s*$/.exec(String(out.stdout || ''));
   return match ? match.slice(1, 4).map(Number) : null;
 }
@@ -172,7 +202,7 @@ function readSettings(file) {
     return error.code === 'ENOENT' ? { missing: true } : { unreadable: true };
   }
   try {
-    const settings = JSON.parse(text.replace(/^\uFEFF/, ''));
+    const settings = parseJsonLimited(text.replace(/^\uFEFF/, ''));
     if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return { invalid: true };
     return { settings };
   } catch {
@@ -347,7 +377,7 @@ export function hookAnswer(agent, run) {
   const out = String(run.stdout || '').trim();
   if (agent === 'gemini') {
     try {
-      const parsed = JSON.parse(out);
+      const parsed = parseJsonLimited(out);
       if (!parsed || typeof parsed !== 'object') return 'error';
       return parsed.decision === 'deny' || parsed.decision === 'block' ? 'deny' : 'allow';
     } catch {
@@ -356,7 +386,7 @@ export function hookAnswer(agent, run) {
   }
   if (!out) return 'allow';
   try {
-    const decision = JSON.parse(out)?.hookSpecificOutput?.permissionDecision;
+    const decision = parseJsonLimited(out)?.hookSpecificOutput?.permissionDecision;
     return decision === 'deny' || decision === 'ask' ? decision : decision === 'allow' ? 'allow' : 'error';
   } catch {
     return 'error';
@@ -398,6 +428,8 @@ export function selfTestPlan(result, { home, platform = process.platform, env = 
   }
   if (!isInstalledEntry(entry, home, windows)) return { reason: 'The hook does not run a TrustDex copy installed by init.' };
   if (!nodePath || !isFile(nodePath)) return { reason: 'The node program the hook starts does not exist.' };
+  if (!runnableNode(nodePath)) return { reason: 'The hook does not start a node program by its full path.' };
+  if (launcher && !launcherMatchesTemplate(launcher.file, result.agent)) return { reason: 'The launcher file is not the one init writes.' };
   return { plan };
 }
 
@@ -411,7 +443,7 @@ export function selfTest(result, { home, platform = process.platform, env = proc
     const { harmless, risky } = samples(result.agent, sandbox, sandbox);
     const runEnv = { ...env, HOME: sandbox, USERPROFILE: sandbox };
     const run = (input) => spawnSync(plan.file, plan.args, {
-      cwd: sandbox, env: runEnv, input: JSON.stringify(input), encoding: 'utf8', timeout, windowsHide: true, shell: false, windowsVerbatimArguments: false
+      cwd: sandbox, env: runEnv, input: JSON.stringify(input), encoding: 'utf8', timeout, killSignal: 'SIGKILL', windowsHide: true, shell: false, windowsVerbatimArguments: false
     });
     const allowed = hookAnswer(result.agent, run(harmless)) === 'allow';
     const denied = hookAnswer(result.agent, run(risky)) === 'deny';
