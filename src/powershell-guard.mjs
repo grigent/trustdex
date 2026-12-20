@@ -25,6 +25,7 @@ import nodePath from 'node:path';
 
 import { classifyPath, canonicalGuardPath, guardBashCommand, signalItem, toPosix } from './agent-guard.mjs';
 import { RUN_KEY, windowsStartupCommand } from './guard/windows-startup.mjs';
+import { WINDOWS_VAULT_TEXT, windowsVaultRead } from './guard/secrets.mjs';
 
 const path = nodePath.posix;
 
@@ -553,6 +554,11 @@ export function guardPowerShellCommand(command, paths, options = {}) {
     if (dumpsEnv || dotenv) {
       add('command:secrets-to-network', 'secret-access', 'Sends environment variables or a .env file over the network; they usually hold API keys and passwords.');
     }
+  }
+
+  // Saved passwords in the Windows credential vault.
+  if (WINDOWS_VAULT_TEXT.test(text) || psStatements.some((s) => s.kind === 'external' && windowsVaultRead(s.name, s.args))) {
+    add('command:credential-store', 'secret-access', 'Reads saved passwords from the Windows credential vault.');
   }
 
   // Scheduled tasks, services and Run registry keys start programs automatically.

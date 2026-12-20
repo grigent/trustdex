@@ -94,11 +94,11 @@ function stripWrappers(argv) {
 
 function pathCandidates(word) {
   const out = [];
-  // A Windows drive path (C:/Users/..., C:\Users\...), whole or after "=": splitting
-  // at ":" below would drop the drive.
+  // A Windows drive path (C:/Users/..., C:\Users\..., or /C:/Users/... as $HOME expands
+  // to on Windows), whole or after "=": splitting at ":" below would drop the drive.
   for (const part of String(word).split(/[=,]/)) {
     const cleaned = part.replace(/^\d*[<>]+&?/, '').replace(/^[@"']|["']$/g, '');
-    if (/^[A-Za-z]:[\\/]/.test(cleaned)) out.push(cleaned);
+    if (/^\/?[A-Za-z]:[\\/]/.test(cleaned)) out.push(cleaned);
   }
   for (const part of String(word).split(/[=:,]/)) {
     const cleaned = part.replace(/^\d*[<>]+&?/, '').replace(/^[@"']|["']$/g, '');

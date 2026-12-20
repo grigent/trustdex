@@ -9,4 +9,12 @@ const DOTENV_RE = /(?:^|[/@'"=])\.env(?:\.(?!example\b|sample\b|template\b|dist\
 
 const KEYCHAIN_READ =/^(?:find-generic-password|find-internet-password|find-certificate|dump-keychain|export)$/;
 
-export { KEY_USERS, NETWORK_SENDERS, ENV_DUMPERS, DOTENV_RE, KEYCHAIN_READ };
+// Windows saved credentials: `vaultcmd /listcreds` prints the vault's entries, the
+// WinRT PasswordVault and the CredentialManager module's Get-StoredCredential return
+// saved passwords. `cmdkey /list` only names the entries and is not flagged.
+function windowsVaultRead(program, args) {
+  return String(program).toLowerCase().replace(/\.exe$/, '') === 'vaultcmd' && args.some((arg) => /^[-/]listcreds\b/i.test(String(arg)));
+}
+const WINDOWS_VAULT_TEXT = /\bWindows\.Security\.Credentials\.PasswordVault\b|\bGet-StoredCredential\b/i;
+
+export { KEY_USERS, NETWORK_SENDERS, ENV_DUMPERS, DOTENV_RE, KEYCHAIN_READ, windowsVaultRead, WINDOWS_VAULT_TEXT };
