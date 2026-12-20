@@ -20,6 +20,7 @@ import { spawn } from 'node:child_process';
 
 import { HOOK_MATCHER, planInit } from './init.mjs';
 import { githubRepositorySlug, hasValidRegistryIntegrity, inspectNpmPackage, verifyArtifactBytes } from './provenance-online.mjs';
+import { parseJsonLimited } from './safe-json.mjs';
 
 export const UPDATE_WORKFLOW = '.github/workflows/publish.yml';
 export const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
@@ -45,7 +46,7 @@ export function compareVersions(a, b) {
 export function readTrustdexHooks(settingsPath) {
   let settings;
   try {
-    settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    settings = parseJsonLimited(fs.readFileSync(settingsPath, 'utf8'));
   } catch {
     return null;
   }
@@ -255,7 +256,7 @@ export function createUpdater({
         const bytes = await download(url, fetchImpl);
         verifyArtifactBytes({ subject: packageName, evidence: { artifact: { registryType: 'npm', identifier: packageName, version: offer.version, integrity: offer.integrity } } }, bytes);
         const files = unpackTarball(bytes);
-        const manifest = JSON.parse(files.get('package.json')?.toString('utf8') || '{}');
+        const manifest = parseJsonLimited(files.get('package.json')?.toString('utf8') || '{}');
         if (manifest.name !== packageName || manifest.version !== offer.version || !files.has('bin/trustdex.mjs')) {
           return { ok: false, reason: 'the package does not match the offered version' };
         }

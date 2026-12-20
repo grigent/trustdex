@@ -1,3 +1,5 @@
+import { parseJsonLimited } from './safe-json.mjs';
+
 // Converts the `system/init` event that Claude Code documents for
 // `--output-format stream-json` into a value-free runtime tool inventory.
 // The user captures the event and passes the file; TrustDex does not start Claude,
@@ -11,14 +13,14 @@ function initEvents(text) {
   const source = String(text ?? '').replace(/^\uFEFF/, '');
   let documents;
   try {
-    const parsed = JSON.parse(source);
+    const parsed = parseJsonLimited(source);
     documents = Array.isArray(parsed) ? parsed : [parsed];
   } catch {
     const lines = source.split(/\r?\n/).filter((line) => line.trim());
     if (lines.length > MAX_EVENTS) throw new Error('Claude stream has too many events.');
     documents = lines.map((line) => {
       try {
-        return JSON.parse(line);
+        return parseJsonLimited(line);
       } catch {
         throw new Error('Claude stream contains a line that is not JSON.');
       }

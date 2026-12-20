@@ -1,3 +1,5 @@
+import { parseJsonLimited } from './safe-json.mjs';
+
 // Converts a captured `mcpServerStatus/list` exchange, the request Codex documents
 // for `codex app-server`, into a value-free runtime tool inventory.
 // The user captures each request with its response and passes the file; TrustDex does not start
@@ -18,14 +20,14 @@ function pages(text) {
   const source = String(text ?? '').replace(/^\uFEFF/, '');
   let documents;
   try {
-    const parsed = JSON.parse(source);
+    const parsed = parseJsonLimited(source);
     documents = Array.isArray(parsed) ? parsed : [parsed];
   } catch {
     const lines = source.split(/\r?\n/).filter((line) => line.trim());
     if (lines.length > MAX_PAGES * 2) throw new Error('Codex capture has too many lines.');
     documents = lines.map((line) => {
       try {
-        return JSON.parse(line);
+        return parseJsonLimited(line);
       } catch {
         throw new Error('Codex capture contains a line that is not JSON.');
       }

@@ -2,6 +2,7 @@ import { verifyNpmProvenanceBundle } from './sigstore.mjs';
 import crypto from 'node:crypto';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
+import { responseJsonLimited } from './safe-json.mjs';
 
 function assertFetch(fetchImpl) {
   if (typeof fetchImpl !== 'function') {
@@ -22,7 +23,7 @@ async function fetchJson(url, options = {}, fetchImpl = globalThis.fetch) {
     // A URL can contain signed tokens, credentials, or private query values.
     throw new Error(`Provenance lookup failed (HTTP ${response?.status ?? 'unknown'}).`);
   }
-  return response.json();
+  return responseJsonLimited(response);
 }
 
 function normalizeRepoSlug(value) {

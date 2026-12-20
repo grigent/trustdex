@@ -31,6 +31,7 @@ import { AGENTS, applyInit, describePlan, detectAgents, planInit } from '../init
 import { scanRepository } from '../scan-repo.mjs';
 import { SIGNAL_LABELS } from '../slack-approver.mjs';
 import { PAGE_CSS, PAGE_HTML, PAGE_JS } from './page.mjs';
+import { parseJsonLimited } from '../safe-json.mjs';
 
 export const IDLE_MS = 30 * 60 * 1000;
 export const MAX_BODY_BYTES = 16 * 1024;
@@ -92,7 +93,7 @@ function readBody(request) {
       const text = Buffer.concat(chunks).toString('utf8');
       if (!text) return resolve({});
       try {
-        const value = JSON.parse(text);
+        const value = parseJsonLimited(text);
         if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('not an object');
         resolve(value);
       } catch {
@@ -106,7 +107,7 @@ function readBody(request) {
 // A Claude Code hook that already denies risky actions (init --strict) stays strict.
 function existingStrictHook(settingsPath) {
   try {
-    const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    const settings = parseJsonLimited(fs.readFileSync(settingsPath, 'utf8'));
     return Object.values(settings?.hooks || {}).flat()
       .flatMap((group) => (Array.isArray(group?.hooks) ? group.hooks : []))
       .some((hook) => /trustdex\.mjs['"]?\s+claude-hook/.test(String(hook?.command || '')) && /--on-risk\s+deny\b/.test(String(hook.command)));

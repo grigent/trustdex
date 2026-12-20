@@ -559,6 +559,18 @@ test('claude-hook CLI denies unreadable input and invalid options instead of fai
   assert.equal(JSON.parse(protectedExtra.stdout).hookSpecificOutput.permissionDecision, 'deny');
 });
 
+test('claude-hook CLI denies stdin nested 300 levels deep instead of parsing it', (t) => {
+  const state = tempDir(t);
+  // Harmless on its own (git status is allowed), but nested too deeply to be read.
+  const deep = `${'['.repeat(300)}${']'.repeat(300)}`;
+  const input = `{"tool_name":"Bash","tool_input":{"command":"git status","extra":${deep}}}`;
+  const outcome = runCli(['claude-hook', '--state-dir', state], input);
+  assert.equal(JSON.parse(outcome.stdout).hookSpecificOutput.permissionDecision, 'deny');
+
+  const malformed = runCli(['claude-hook', '--state-dir', state], '{"tool_name":' + '['.repeat(300));
+  assert.equal(JSON.parse(malformed.stdout).hookSpecificOutput.permissionDecision, 'deny');
+});
+
 test('allow-once CLI refuses non-interactive callers such as agent shells', (t) => {
   const state = tempDir(t);
   const store = createApprovalStore(state);

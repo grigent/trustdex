@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { rejectDuplicateJsonMembers } from './canonical.mjs';
+import { parseJsonLimited } from './safe-json.mjs';
 
 // A trustdex-keyset v1 file is the deployment-facing allowlist of Ed25519 verification
 // keys. It is an operator-written trust input: parsing fails closed on anything it does
@@ -79,7 +80,7 @@ export { rejectDuplicateJsonMembers };
 export function parseKeysetText(text) {
   let input;
   try {
-    input = JSON.parse(text);
+    input = parseJsonLimited(text);
   } catch {
     fail('not valid JSON.');
   }
