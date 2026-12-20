@@ -65,7 +65,7 @@ Gemini CLI나 Codex도 쓰시나요? `trustdex init --agent all`이 이 컴퓨�
 
 ### 제대로 지키는지 확인: `trustdex doctor`
 
-`trustdex doctor`는 이 컴퓨터의 에이전트(Claude Code, Codex, Gemini CLI)마다 TrustDex가 실제로 지키고 있는지 알려 줍니다. **OK**, **MISSING**(설정 안 됨), **BROKEN**(설정은 됐지만 훅이 쓰는 node나 TrustDex 복사본이 없어졌거나, `init`이 정한 도구를 더 이상 다 검사하지 않거나, 윈도우에서 Git Bash나 `trustdex.cmd`가 없음), **OUTDATED**(설치된 것 중 가장 새 버전보다 오래된 복사본을 실행) 중 하나입니다. 문제마다 고치는 명령(예: `trustdex init --agent codex`)을 함께 보여 줍니다. `trustdex doctor --test`는 제대로 된 훅을 임시 폴더에서 한 번은 무해한 행동으로, 한 번은 개인 키 읽기로 실제 실행해, 앞의 것은 통과시키고 뒤의 것은 막는지 확인합니다. 진짜 키는 읽지 않습니다. doctor는 어떤 파일도 바꾸지 않으므로 에이전트가 실행해도 됩니다. 손볼 것이 있으면 1로 끝나고, `--json`은 스크립트용 결과를 출력합니다.
+`trustdex doctor`는 이 컴퓨터의 에이전트(Claude Code, Codex, Gemini CLI)마다 TrustDex가 실제로 지키고 있는지 알려 줍니다. **OK**, **MISSING**(설정 안 됨), **BROKEN**(설정은 됐지만 훅이 쓰는 node나 TrustDex 복사본이 없어졌거나, `init`이 정한 도구를 더 이상 다 검사하지 않거나, 윈도우에서 Git Bash나 `trustdex.cmd`가 없음), **OUTDATED**(설치된 것 중 가장 새 버전보다 오래된 복사본을 실행하거나, 훅이 실행하는 node 프로그램을 아직 지키지 않던 예전 `init`으로 설정됐거나, 그 node에 알려진 보안 버그가 있음) 중 하나입니다. 문제마다 고치는 명령(예: `trustdex init --agent codex`)을 함께 보여 줍니다. `trustdex doctor --test`는 제대로 된 훅을 임시 폴더에서 한 번은 무해한 행동으로, 한 번은 개인 키 읽기로 실제 실행해, 앞의 것은 통과시키고 뒤의 것은 막는지 확인합니다. 진짜 키는 읽지 않습니다. 이 시험은 셸을 거치지 않고 훅의 node 프로그램을 바로 실행하며, 훅이 `init`으로 설치한 TrustDex 복사본을 실행할 때만 합니다. doctor는 어떤 파일도 바꾸지 않으므로 에이전트가 실행해도 됩니다. 손볼 것이 있으면 1로 끝나고, `--json`은 스크립트용 결과를 출력합니다.
 
 터미널보다 버튼이 편하신가요? `trustdex gui`는 브라우저에 간단한 로컬 화면을 열어, 같은 보호 상태를 보여 주고, 계획을 확인하면 에이전트를 설정하고, 허용을 기다리는 작업을 보여 주고, 받은 프로젝트 폴더를 검사합니다. 이 컴퓨터에서만 열 수 있고, 보호를 없애거나 약하게 하지 않습니다. [TrustDex 화면](docs/GUI.ko.md)을 참고하세요.
 

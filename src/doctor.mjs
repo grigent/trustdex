@@ -7,20 +7,24 @@
 //   BROKEN    a hook is there but cannot do its job (its node or TrustDex copy is
 //             gone, it no longer covers the tools init sets, it was changed by hand,
 //             or on Windows Git Bash or the trustdex.cmd launcher is missing)
-//   OUTDATED  the hook runs an older TrustDex copy than the newest one installed
+//   OUTDATED  the hook runs an older TrustDex copy than the newest one installed,
+//             was set up before init protected the node program it runs, or that
+//             node has a known security bug
 //
 // Doctor never writes a file. It prints nothing from the settings files except
 // statuses it worked out itself, so no secret in a settings file can reach the
 // output. With `--test` it also runs each OK hook once with a harmless tool call
 // and once with a credential read, in a temporary folder with a temporary HOME, so
-// the hook's own records go there and nothing real is read or touched.
+// the hook's own records go there and nothing real is read or touched. The test runs
+// the node program and arguments it read from the hook directly, never through a
+// shell, and only when they point at a TrustDex copy init installed.
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-import { AGENTS, agentSettingsPath, detectAgents } from './init.mjs';
+import { AGENTS, agentSettingsPath, detectAgents, windowsCmdExe } from './init.mjs';
 
 const HOOK_MARKER = /trustdex\.mjs['"]?\s+(?:claude|gemini|codex)-hook/;
 // The launcher hook is the launcher's path alone, or, for a user folder with spaces or
@@ -176,6 +180,28 @@ function readSettings(file) {
   }
 }
 
+// A path in one form for comparing: Windows paths with backslashes and in lower case.
+function normPath(value, windows) {
+  return windows ? path.win32.normalize(String(value).replace(/\//g, '\\')).toLowerCase() : path.posix.normalize(String(value));
+}
+
+// Whether the hook's words pass --protect with the node path the hook runs.
+export function protectsNode(words, nodePath, windows = process.platform === 'win32') {
+  if (!Array.isArray(words) || !nodePath) return false;
+  const node = normPath(nodePath, windows);
+  return words.some((word, i) => i > 2 && word === '--protect' && i + 1 < words.length && normPath(words[i + 1], windows) === node);
+}
+
+// Whether a file is a TrustDex copy init installed: <home>/.local/share/trustdex/<version>/bin/trustdex.mjs.
+export function isInstalledEntry(entry, home, windows = process.platform === 'win32') {
+  if (!entry || !home) return false;
+  const p = windows ? path.win32 : path.posix;
+  const file = normPath(entry, windows);
+  if (!p.isAbsolute(file)) return false;
+  const parts = p.relative(normPath(p.join(home, '.local', 'share', 'trustdex'), windows), file).split(p.sep);
+  return parts.length === 3 && VERSION_RE.test(parts[0]) && parts[1] === 'bin' && parts[2] === 'trustdex.mjs';
+}
+
 function problem(code, message) {
   return { code, message };
 }
@@ -273,6 +299,11 @@ export function diagnoseAgent(agent, { home, platform = process.platform, gitBas
     const newer = PLAIN_VERSION_RE.test(newestVersion) ? ` (${newestVersion})` : '';
     return finish(fail(STATUS.OUTDATED, problem('older-version', `The hook runs an older TrustDex${older} than the newest one installed${newer}, so it misses the newer checks.`)));
   }
+  // Since 0.27.2 init protects the node program the hook runs (--protect <node>), so an
+  // action cannot replace it; a hook from an older init lacks that.
+  if (!protectsNode(words, nodePath, windows)) {
+    return finish(fail(STATUS.OUTDATED, problem('node-unprotected', 'This hook was set up by an older TrustDex and does not protect the node program it runs. Run the fix below to update it.')));
+  }
   // Node.js 26 before 26.15.1 can corrupt its memory on some broken JSON
   // (GHSA-x786-6gw9-p85p), and the hook reads JSON it does not control.
   if (nodeJsonBug(nodeVersionOf(nodePath))) {
@@ -332,8 +363,6 @@ export function hookAnswer(agent, run) {
   }
 }
 
-// Runs an OK hook twice, the way the agent would, in a throwaway folder that is
-// also its HOME, so the approval record of the stopped sample goes there.
 // A launcher writes paths under the user folder from %~dp0 (its own folder) when the
 // folder has letters cmd.exe may misread; read them back as full paths.
 function fromLauncher(word, file) {
@@ -341,16 +370,48 @@ function fromLauncher(word, file) {
   return word.replace(/%%/g, '%');
 }
 
-export function selfTest(result, { shell, env = process.env, timeout = 60_000 } = {}) {
+// What the self-test would run: the node program and its arguments read from the
+// hook (up to the `||` tail), or, for a Windows launcher hook, the system cmd.exe
+// with the launcher. Null with a reason when the hook does not run an installed
+// TrustDex copy with a node that exists, so nothing is run.
+export function selfTestPlan(result, { home, platform = process.platform, env = process.env } = {}) {
+  const windows = platform === 'win32';
+  const launcher = launcherOf(result.hook?.command);
+  let nodePath;
+  let entry;
+  let plan;
+  if (launcher) {
+    ({ nodePath, entry } = result.hook);
+    const systemRoot = String(env.SystemRoot || env.SYSTEMROOT || 'C:\\Windows').replace(/\\+$/, '');
+    const cmdExe = (launcher.cmdExe && windowsCmdExe(launcher.cmdExe, systemRoot)) || `${systemRoot}\\System32\\cmd.exe`;
+    const expected = path.win32.join(home || '', '.local', 'bin', `trustdex-${result.agent}-hook.cmd`);
+    if (!home || normPath(launcher.file, true) !== normPath(expected, true)) return { reason: 'The hook does not run the launcher init writes.' };
+    // cmd.exe would read these in the launcher path itself; init refuses such folders.
+    if (/[\u0000-\u001f"%&^()!<>|@]/.test(launcher.file)) return { reason: 'The launcher path has characters cmd.exe treats specially.' };
+    if (!isFile(cmdExe)) return { reason: 'cmd.exe was not found in the Windows system folder.' };
+    plan = { file: cmdExe, args: ['/d', '/c', launcher.file] };
+  } else {
+    const words = splitHookCommand(result.hook?.command || '');
+    if (!words || words.length < 3) return { reason: 'The hook command is not in the form init writes.' };
+    [nodePath, entry] = words;
+    plan = { file: nodePath, args: words.slice(1) };
+  }
+  if (!isInstalledEntry(entry, home, windows)) return { reason: 'The hook does not run a TrustDex copy installed by init.' };
+  if (!nodePath || !isFile(nodePath)) return { reason: 'The node program the hook starts does not exist.' };
+  return { plan };
+}
+
+// Runs an OK hook twice, the way the agent would but without a shell, in a throwaway
+// folder that is also its HOME, so the approval record of the stopped sample goes there.
+export function selfTest(result, { home, platform = process.platform, env = process.env, timeout = 60_000 } = {}) {
+  const { plan, reason } = selfTestPlan(result, { home, platform, env });
+  if (!plan) return { ran: false, passed: false, reason };
   const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'trustdex-doctor-'));
   try {
     const { harmless, risky } = samples(result.agent, sandbox, sandbox);
     const runEnv = { ...env, HOME: sandbox, USERPROFILE: sandbox };
-    // A Windows launcher hook (Gemini CLI, Codex) runs in cmd.exe, not Git Bash.
-    // Quoted and passed as is, the way Node runs a command with shell: true.
-    const launcher = LAUNCHER_RE.test(result.hook.command);
-    const run = (input) => spawnSync(launcher ? 'cmd.exe' : shell, launcher ? ['/d', '/s', '/c', `"${result.hook.command}"`] : ['-c', result.hook.command], {
-      cwd: sandbox, env: runEnv, input: JSON.stringify(input), encoding: 'utf8', timeout, windowsHide: true, windowsVerbatimArguments: launcher
+    const run = (input) => spawnSync(plan.file, plan.args, {
+      cwd: sandbox, env: runEnv, input: JSON.stringify(input), encoding: 'utf8', timeout, windowsHide: true, shell: false, windowsVerbatimArguments: false
     });
     const allowed = hookAnswer(result.agent, run(harmless)) === 'allow';
     const denied = hookAnswer(result.agent, run(risky)) === 'deny';
@@ -367,9 +428,13 @@ export function runDoctor({ home, platform = process.platform, test = false, git
   if (test) {
     for (const result of agents) {
       if (result.status !== STATUS.OK) continue;
-      const shell = platform === 'win32' ? gitBash : '/bin/sh';
-      if (!shell && !LAUNCHER_RE.test(result.hook?.command || '')) continue;
-      const outcome = selfTest(result, { shell, env });
+      const outcome = selfTest(result, { home, platform, env });
+      if (outcome.ran === false) {
+        result.status = STATUS.BROKEN;
+        result.problems.push(problem('test-not-run', `The test was not run, because the hook does not run a TrustDex copy installed by init with a node program that exists. Run the fix below to set it up again.`));
+        result.fix = fixCommand(result.agent);
+        continue;
+      }
       result.test = outcome;
       if (!outcome.allowed) {
         result.status = STATUS.BROKEN;

@@ -6,6 +6,9 @@
 
 ## Unreleased
 
+- `trustdex doctor --test` now starts the hook's node program and arguments directly, without a shell (on Windows, the Gemini CLI and Codex launcher runs through the system cmd.exe by its path). It runs only when the hook points at a TrustDex copy installed by `init` and its node exists; otherwise the test is not run and the agent is reported as BROKEN (`test-not-run`).
+- `trustdex doctor` (and the GUI) reports a hook set up by an `init` before 0.27.2, which does not protect the node program it runs, as OUTDATED (`node-unprotected`), with the fix command.
+
 ## 0.27.3 - 2026-12-20
 
 - The README (also shown on npm) now opens with what TrustDex stops, a three-line install and pointers to `trustdex doctor` and `trustdex gui`, in English and Korean.

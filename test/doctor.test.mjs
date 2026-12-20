@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import { guardBashCommand, guardPaths } from '../src/agent-guard.mjs';
-import { compareVersions, matcherCovers, requiredTools, splitHookCommand } from '../src/doctor.mjs';
+import { compareVersions, isInstalledEntry, matcherCovers, protectsNode, requiredTools, selfTest, splitHookCommand } from '../src/doctor.mjs';
 import { AGENTS } from '../src/init.mjs';
 import { findGitBash } from '../src/cli/init.mjs';
 
@@ -199,6 +199,81 @@ test('a hook running an older copy than the newest installed one is OUTDATED', (
   assert.match(byAgent.claude.problems[0].message, /\(99\.0\.0\)/);
   assert.equal(byAgent.claude.fix, 'trustdex init --agent claude');
   assert.match(run(home, 'doctor').stdout, /Claude Code: OUTDATED/);
+});
+
+test('a hook set up before init protected its node program is OUTDATED (node-unprotected)', (t) => {
+  const home = tempHome(t);
+  if (!initAll(t, home)) return;
+  editHook(home, 'claude', (group, hook) => {
+    const node = /^'([^']*)'/.exec(hook.command)[1];
+    const flag = ` --protect '${node}'`;
+    assert.ok(hook.command.includes(flag), 'init protects the node program it runs');
+    hook.command = hook.command.split(flag).join('');
+  });
+  const before = snapshot(home);
+  const { result, byAgent } = doctorJson(home, '--test');
+  assert.equal(result.status, 1);
+  assert.equal(byAgent.claude.status, 'OUTDATED');
+  assert.deepEqual(byAgent.claude.problems.map((item) => item.code), ['node-unprotected']);
+  assert.match(byAgent.claude.problems[0].message, /older TrustDex and does not protect the node program/);
+  assert.equal(byAgent.claude.fix, 'trustdex init --agent claude');
+  assert.equal(byAgent.claude.test, undefined, 'only an OK hook is run');
+  assert.deepEqual(snapshot(home), before, 'doctor wrote nothing');
+});
+
+test('node protection and install folder checks compare paths the way each system does', () => {
+  const words = ['/usr/bin/node', '/h/.local/share/trustdex/1.0.0/bin/trustdex.mjs', 'claude-hook', '--protect', '/usr/bin/../bin/node'];
+  assert.equal(protectsNode(words, '/usr/bin/node', false), true);
+  assert.equal(protectsNode(words.slice(0, 3), '/usr/bin/node', false), false);
+  assert.equal(protectsNode([...words.slice(0, 3), '--protect', '/usr/bin/nodejs'], '/usr/bin/node', false), false);
+  assert.equal(protectsNode(['C:/Node/node.exe', 'x', 'claude-hook', '--protect', 'c:\\node\\NODE.EXE'], 'C:/Node/node.exe', true), true);
+  assert.equal(protectsNode(['C:/Node/node.exe', 'x', 'claude-hook', '--protect', 'c:\\node\\NODE.EXE'], 'C:/Node/node.exe', false), false);
+
+  assert.equal(isInstalledEntry('/h/.local/share/trustdex/1.0.0/bin/trustdex.mjs', '/h', false), true);
+  assert.equal(isInstalledEntry('/h/.local/share/trustdex/1.0.0-rc.1/bin/trustdex.mjs', '/h', false), true);
+  assert.equal(isInstalledEntry('/h/.local/share/trustdex/1.0.0/../../../../evil/bin/trustdex.mjs', '/h', false), false);
+  assert.equal(isInstalledEntry('/h/.local/share/trustdex/latest/bin/trustdex.mjs', '/h', false), false);
+  assert.equal(isInstalledEntry('/other/.local/share/trustdex/1.0.0/bin/trustdex.mjs', '/h', false), false);
+  assert.equal(isInstalledEntry('.local/share/trustdex/1.0.0/bin/trustdex.mjs', '/h', false), false);
+  assert.equal(isInstalledEntry('c:/users/jo/.local/share/trustdex/1.0.0/bin/TrustDex.mjs', 'C:\\Users\\Jo', true), true);
+  assert.equal(isInstalledEntry('D:/Users/Jo/.local/share/trustdex/1.0.0/bin/trustdex.mjs', 'C:\\Users\\Jo', true), false);
+});
+
+// A stand-in TrustDex copy that records how it was started and answers nothing (allow).
+function fakeEntry(dir, record) {
+  const entry = path.join(dir, 'bin', 'trustdex.mjs');
+  fs.mkdirSync(path.dirname(entry), { recursive: true });
+  fs.writeFileSync(entry, `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(record)}, JSON.stringify(process.argv.slice(2)) + '\\n');\n`);
+  return entry;
+}
+
+const quoteWord = (value) => `'${String(value).replace(/'/g, `'\\''`)}'`;
+
+test('the self-test runs nothing when the hook does not run an installed TrustDex copy with a node that exists', (t) => {
+  const home = tempHome(t);
+  const record = path.join(home, 'ran.txt');
+  const outside = fakeEntry(path.join(home, 'elsewhere'), record);
+  const escaping = [home, '.local', 'share', 'trustdex', '1.0.0', '..', '..', '..', '..', 'elsewhere', 'bin', 'trustdex.mjs'].join(path.sep);
+  const installed = fakeEntry(path.join(home, '.local', 'share', 'trustdex', '1.0.0'), record);
+  const missingNode = path.join(home, 'no-such-dir', windows ? 'node.exe' : 'node');
+  const hook = (node, entry) => ({
+    agent: 'claude', name: 'Claude Code',
+    hook: { command: `${quoteWord(node)} ${quoteWord(entry)} claude-hook --protect ${quoteWord(node)} || { touch ${quoteWord(record)}; exit 2; }` }
+  });
+  for (const [node, entry] of [[process.execPath, outside], [process.execPath, escaping], [missingNode, installed]]) {
+    const outcome = selfTest(hook(node, entry), { home });
+    assert.equal(outcome.ran, false, entry);
+    assert.equal(outcome.passed, false);
+    assert.equal(typeof outcome.reason, 'string');
+  }
+  assert.ok(!fs.existsSync(record), 'nothing was run');
+
+  // An installed copy is started directly, with the hook's own words and no shell:
+  // the || tail is not run and quoted characters reach it as they are.
+  const outcome = selfTest(hook(process.execPath, installed), { home });
+  assert.deepEqual(outcome, { allowed: true, denied: false, passed: false });
+  const runs = fs.readFileSync(record, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  assert.deepEqual(runs, [['claude-hook', '--protect', process.execPath], ['claude-hook', '--protect', process.execPath]]);
 });
 
 test('doctor takes only --test and --json', (t) => {

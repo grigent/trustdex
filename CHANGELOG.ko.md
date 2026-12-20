@@ -6,6 +6,9 @@
 
 ## 미출시
 
+- `trustdex doctor --test`가 이제 셸을 거치지 않고 훅의 node 프로그램과 인자를 바로 실행해요(윈도우의 Gemini CLI·Codex 시작 파일은 윈도우 시스템 폴더의 cmd.exe로 실행해요). 훅이 `init`으로 설치한 TrustDex 사본을 가리키고 그 node가 있을 때만 시험하고, 아니면 시험하지 않고 BROKEN(`test-not-run`)으로 알려 줘요.
+- 0.27.2보다 앞선 `init`으로 설정돼서 훅이 실행하는 node 프로그램을 지키지 않는 훅을 `trustdex doctor`(와 GUI)가 OUTDATED(`node-unprotected`)로 알려 주고, 고치는 명령도 함께 보여 줘요.
+
 ## 0.27.3 - 2026-12-20
 
 - README(npm 페이지에도 보여요) 첫 화면을 TrustDex가 막는 것, 세 줄 설치, `trustdex doctor`·`trustdex gui` 안내로 바꿨어요. 한국어·영어 모두요.
