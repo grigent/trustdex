@@ -6,6 +6,7 @@
 
 ## 미출시
 
+- 리눅스에서 에이전트가 systemd 유닛을 켜거나 연결하고, systemd-run 타이머를 만들고, `at`/`batch` 작업을 예약하고, `loginctl enable-linger`를 켜고, `~/.xprofile`, `~/.xinitrc`, `~/.xsession(rc)`, `~/.bash_login`을 바꾸려 하면 먼저 물어봐요.
 - 에이전트가 명령을 실행하는 WMI 이벤트 구독을 만들려고 하면(PowerShell의 Set-WmiInstance나 New-CimInstance, 또는 `wmic`) 먼저 물어봐요.
 - npm에 올라가는 파일에 실제 이메일 주소, IP 주소, 사용자 폴더 이름, 토큰처럼 보이는 값이 없는지 시험으로 확인해요.
 - PowerShell 검사에서 자동 실행 레지스트리 키 이름을 변수에 담거나 문자열을 이어 붙여 만든 경우에도, 같은 명령 안의 .NET 레지스트리 쓰기를 먼저 물어봐요.
