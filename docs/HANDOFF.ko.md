@@ -81,6 +81,6 @@ npm run check     # 모든 소스 파일에 node --check
 
 - **릴리스.** 0.27.3이 npm에 있습니다(0.27.5는 유지보수자 승인 대기입니다. 그 뒤에는 CHANGELOG의 `미출시`에 있는 수정이 main에 있는지 확인하세요). 0.25.2, 0.27.0, 0.27.1, 0.27.2, 0.27.4는 GitHub 릴리스로만 있습니다(npm 게시를 일부러 취소하거나 건너뛰었고 다음 버전이 대신합니다). 0.27.5의 npm 게시는 유지보수자의 `npm` 환경 승인을 기다립니다. 에이전트는 그 승인을 누르거나 규칙을 바꾸지 않습니다.
 - **보호하는 에이전트:** Claude Code와 Grok Build(`claude-hook`), Gemini CLI(`gemini-hook`), Codex(`codex-hook`). macOS, Linux, Windows에서 `trustdex init --agent claude|gemini|codex|all`로 설정합니다(윈도우의 Gemini CLI·Codex는 `.cmd` 실행 파일을 거치고, 띄어쓰기나 한글이 든 사용자 폴더도 됩니다). 상태는 `trustdex doctor [--test]`와 `trustdex gui`(이 컴퓨터에서만, 한 번 쓰는 시작 주소, 보호를 느슨하게 하는 경로 없음)로 봅니다.
-- **아직 안 한 것:** Devin CLI와 Cursor 훅(문서에 도구 입력과 거부 출력 형식이 없음), PowerShell .NET 레지스트리 키 이름을 변수에 담은 경우, WMI 이벤트 구독(관리자 권한 필요), 릴리스 사이의 서명된 공지 업데이트. wrangler·Vercel·Netlify 자격 증명의 윈도우 폴더는 알고 있는 내용으로 넣었고 최신 문서로 확인하지는 않았습니다.
+- **아직 안 한 것:** Devin CLI와 Cursor 훅(문서에 도구 입력과 거부 출력 형식이 없음), 다른 명령에서 만들거나 파일에서 읽은 PowerShell .NET 레지스트리 키 이름, WMI 이벤트 구독(관리자 권한 필요), 릴리스 사이의 서명된 공지 업데이트. wrangler·Vercel·Netlify 자격 증명의 윈도우 폴더는 알고 있는 내용으로 넣었고 최신 문서로 확인하지는 않았습니다.
 - **열린 PR:** #90(Sponsors 버튼), #195(이전 세션의 README 재구성), #198(codeql-action 올림). 모두 유지보수자 판단 대기입니다.
 - **직전 유지보수자의 작업 방식:** PR 하나에 범위를 정한 변경 하나와 테스트, Linux·macOS·Windows CI가 모두 통과한 뒤 병합, 묶음마다 보안 점검, 릴리스 전마다 패키지 파일에 개인·내부 정보가 없는지 확인, 사용자용 문서는 영어와 한국어 모두.

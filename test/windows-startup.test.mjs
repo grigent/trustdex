@@ -98,3 +98,10 @@ test('reading the registry and ordinary moves are not flagged', () => {
   assert.deepEqual(bash('regedit'), []);
   assert.deepEqual(bash(`cmd //c reg query "${RUN}"`), []);
 });
+
+test('a .NET registry write is flagged when the startup key name is held in a variable', () => {
+  assert.ok(ps("$k = 'Software\\Microsoft\\Windows\\CurrentVersion\\Run'; $r = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($k, $true); $r.SetValue('x', 'c:\\x.exe')").includes('persistence-change'));
+  assert.ok(ps("$p = 'Software\\Microsoft\\Windows\\CurrentVersion\\' + 'Run'; [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($p).SetValue('x','y')").includes('persistence-change'));
+  assert.deepEqual(ps("$k = 'Software\\MyApp'; $r = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($k); $r.SetValue('Theme','dark')"), []);
+  assert.deepEqual(ps("$k = 'Software\\Microsoft\\Windows\\CurrentVersion\\Run'; [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($k).GetValue('x')"), []);
+});

@@ -423,18 +423,27 @@ function registryItemMove(psStatements) {
 // that calls one is checked by the keys it mentions.
 const DOTNET_REGISTRY_WRITE = /::\s*setvalue\s*\(|\.\s*createsubkey\s*\(|\.\s*opensubkey\s*\([^;\n]*,\s*\$true\b/i;
 
-function dotNetRegistryWrite(text) {
-  for (const statement of String(text).split(/[;\r\n]+/)) {
-    if (!DOTNET_REGISTRY_WRITE.test(statement)) continue;
-    const hive = /\bcurrentuser\b/i.test(statement) ? 'HKCU' : /\blocalmachine\b/i.test(statement) ? 'HKLM' : null;
-    for (const match of statement.matchAll(/'((?:[^']|'')*)'|"((?:[^"`]|`.)*)"/g)) {
-      const raw = (match[1] ?? match[2] ?? '').replace(/''/g, "'");
-      let key = registryKey(raw);
-      if (hive && !/^hk/i.test(key)) key = `${hive}\\${key.replace(/^\\+/, '')}`;
-      if (RUN_KEY.test(key)) return true;
-    }
+function startupKeyIn(text, hive) {
+  // 'a' + 'b' and "a" + "b" read as one string, so a key split in two still counts.
+  const joined = String(text).replace(/(['"])\s*\+\s*(['"])/g, '');
+  for (const match of joined.matchAll(/'((?:[^']|'')*)'|"((?:[^"`]|`.)*)"/g)) {
+    const raw = (match[1] ?? match[2] ?? '').replace(/''/g, "'");
+    let key = registryKey(raw);
+    if (hive && !/^hk/i.test(key)) key = `${hive}\\${key.replace(/^\\+/, '')}`;
+    if (RUN_KEY.test(key)) return true;
   }
   return false;
+}
+
+function dotNetRegistryWrite(text) {
+  const statements = String(text).split(/[;\r\n]+/);
+  const writes = statements.filter((statement) => DOTNET_REGISTRY_WRITE.test(statement));
+  if (!writes.length) return false;
+  const hiveOf = (value) => (/\bcurrentuser\b/i.test(value) ? 'HKCU' : /\blocalmachine\b/i.test(value) ? 'HKLM' : null);
+  if (writes.some((statement) => startupKeyIn(statement, hiveOf(statement)))) return true;
+  // The key name may be held in a variable set elsewhere in the same command, so a
+  // write call anywhere counts with a startup key named anywhere in the command.
+  return startupKeyIn(text, hiveOf(text) || 'HKCU');
 }
 
 // ------------------------------------------------------------ guard
