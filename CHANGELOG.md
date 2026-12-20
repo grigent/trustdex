@@ -6,6 +6,7 @@
 
 ## Unreleased
 
+- The PowerShell guard also asks before a .NET registry write when the startup key name is held in a variable or built from joined strings in the same command.
 - The PowerShell guard no longer treats Windows credential vault command names as a vault read when they only appear in another program's arguments, such as a git commit message; running them in PowerShell is still blocked.
 
 ## 0.27.5 - 2026-12-20
