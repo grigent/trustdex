@@ -37,3 +37,64 @@ test('reading the registry or tasks is not flagged', () => {
     assert.equal(windowsStartupCommand(command.split(' ')[0], command.split(' ').slice(1)), false, command);
   }
 });
+
+const RUN = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
+
+test('cmd wrappers, quoted reg paths, regedit /s and the Windows NT Load key are flagged', () => {
+  const both = [
+    `cmd //c reg add "${RUN}" /v x /d c:\\x.exe /f`,
+    `cmd //k reg add "${RUN}" /v x /d c:\\x.exe /f`,
+    `cmd /c "reg add ${RUN} /v x /d c:\\x.exe /f"`,
+    `cmd.exe /d /c "echo hi & reg add ${RUN} /v x /d c:\\x.exe"`,
+    'regedit /s settings.reg',
+    'regedit.exe -s settings.reg',
+    'reg add "HKCU\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Windows" /v Load /d c:\\x.exe /f'
+  ];
+  for (const command of both) {
+    assert.ok(bash(command).includes('persistence-change'), `bash: ${command}`);
+    assert.ok(ps(command).includes('persistence-change'), `powershell: ${command}`);
+  }
+  assert.ok(bash(`"C:\\Windows\\System32\\reg.exe" add "${RUN}" /v x /d c:\\x.exe /f`).includes('persistence-change'));
+  assert.ok(ps(`& "C:\\Windows\\System32\\reg.exe" add "${RUN}" /v x /d c:\\x.exe /f`).includes('persistence-change'));
+  assert.ok(ps("Start-Process regedit -ArgumentList '/s','settings.reg'").includes('persistence-change'));
+  assert.equal(windowsStartupCommand('C:\\Windows\\regedit.exe', ['/S', 'x.reg']), true);
+});
+
+test('PowerShell registry API calls and key moves into startup keys are flagged', () => {
+  for (const command of [
+    `[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', 'x', 'c:\\x.exe')`,
+    `[Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\\Microsoft\\Windows\\CurrentVersion\\Run').SetValue('x', 'c:\\x.exe')`,
+    `$k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software/Microsoft/Windows/CurrentVersion/Run', $true); $k.SetValue('x', 'c:\\x.exe')`,
+    `Move-Item -Path HKCU:\\Software\\Temp\\x -Destination 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'`,
+    `Copy-Item 'HKCU:\\Software\\Temp\\x' 'Registry::HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce'`,
+    `Rename-Item -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunX' -NewName Run`
+  ]) {
+    assert.ok(ps(command).includes('persistence-change'), command);
+  }
+});
+
+test('Git Bash AppData variables name the Startup folder', () => {
+  for (const command of [
+    'cp x.exe "$APPDATA/Microsoft/Windows/Start Menu/Programs/Startup/"',
+    'cp x.exe "${APPDATA}/Microsoft/Windows/Start Menu/Programs/Startup/x.exe"'
+  ]) {
+    assert.ok(bash(command).includes('persistence-change'), command);
+  }
+  assert.deepEqual(bash('cp x.exe "$LOCALAPPDATA/Temp/x.exe"'), []);
+});
+
+test('reading the registry and ordinary moves are not flagged', () => {
+  for (const command of [
+    'regedit',
+    `cmd /c "reg query ${RUN}"`,
+    `[Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', 'x', $null)`,
+    `[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\\Microsoft\\Windows\\CurrentVersion\\Run').GetValue('x')`,
+    'Move-Item a.txt b.txt',
+    'Rename-Item a.txt Run',
+    'Copy-Item C:\\scripts\\run\\a.ps1 C:\\tmp\\run\\'
+  ]) {
+    assert.deepEqual(ps(command), [], command);
+  }
+  assert.deepEqual(bash('regedit'), []);
+  assert.deepEqual(bash(`cmd //c reg query "${RUN}"`), []);
+});

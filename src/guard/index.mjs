@@ -79,8 +79,10 @@ export function guardBashCommand(command, paths, options = {}) {
 
   // Variables assigned within the command (D=~/x; export D=~/x) are substituted,
   // so `D=<path> && rm -rf "$D"` is recognised. Values are resolved in order and
-  // may refer to earlier ones. Variables from the environment are not known.
-  const vars = new Map([['HOME', toPosix(options.home || os.homedir())]]);
+  // may refer to earlier ones. Variables from the environment are not known, except
+  // the home folder and, as Git Bash sets them on Windows, the AppData folders under it.
+  const homeVar = toPosix(options.home || os.homedir()).replace(/\/+$/, '');
+  const vars = new Map([['HOME', homeVar], ['APPDATA', `${homeVar}/AppData/Roaming`], ['LOCALAPPDATA', `${homeVar}/AppData/Local`]]);
   const substitute = (word) => String(word).replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g,
     (whole, braced, bare) => (vars.has(braced || bare) ? vars.get(braced || bare) : whole));
   for (const argv of commands) {

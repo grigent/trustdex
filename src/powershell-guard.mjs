@@ -371,6 +371,71 @@ function startProcessInvocation(args) {
   return { name, quotedCommand: [filePath, ...flatArgs].map(shellQuote).join(' '), args: flatArgs };
 }
 
+// A registry path as PowerShell names it (HKCU:\x, Registry::HKEY_CURRENT_USER\x),
+// in the notation RUN_KEY expects.
+const REGISTRY_PATH = /^(?:microsoft\.powershell\.core\\)?(?:registry::)?(?:hk[a-z_]+)(?::|\\|$)/i;
+
+function registryKey(value) {
+  return String(value).replace(/\//g, '\\')
+    .replace(/^(?:microsoft\.powershell\.core\\)?registry::/i, '')
+    .replace(/^hkey_current_user(?=\\|$)/i, 'HKCU')
+    .replace(/^hkey_local_machine(?=\\|$)/i, 'HKLM');
+}
+
+// Move-Item, Copy-Item and Rename-Item work on registry keys too, so a key can be
+// moved, copied or renamed into a place that starts programs.
+const ITEM_MOVERS = new Set(['move-item', 'copy-item', 'rename-item']);
+
+function registryItemMove(psStatements) {
+  return psStatements.some((s) => {
+    if (s.kind !== 'cmdlet' || !ITEM_MOVERS.has(s.name)) return false;
+    const values = [];
+    let pathValue = null;
+    let newName = null;
+    const positional = [];
+    for (let i = 0; i < s.args.length; i += 1) {
+      const arg = s.args[i];
+      if (isParameter(arg)) {
+        const inline = parameterValue(arg);
+        const name = arg.replace(/:.*$/s, '').toLowerCase();
+        const value = inline ?? (i + 1 < s.args.length && !isParameter(s.args[i + 1]) ? s.args[++i] : null);
+        if (value === null) continue;
+        values.push(value);
+        if (/^-(?:path|literalpath|lp|pspath)$/.test(name)) pathValue = value;
+        if (name === '-newname') newName = value;
+        continue;
+      }
+      positional.push(arg);
+      values.push(arg);
+    }
+    if (s.name === 'rename-item') {
+      pathValue = pathValue ?? positional.shift() ?? null;
+      newName = newName ?? positional.shift() ?? null;
+      if (pathValue && newName) values.push(`${registryKey(pathValue).replace(/\\[^\\]*$/, '')}\\${newName}`);
+    }
+    return values.some((value) => REGISTRY_PATH.test(value) && RUN_KEY.test(registryKey(value)));
+  });
+}
+
+// The .NET registry API ([Microsoft.Win32.Registry]::SetValue, .CreateSubKey, and
+// .OpenSubKey(name, $true) for writing) names its keys in strings, so each statement
+// that calls one is checked by the keys it mentions.
+const DOTNET_REGISTRY_WRITE = /::\s*setvalue\s*\(|\.\s*createsubkey\s*\(|\.\s*opensubkey\s*\([^;\n]*,\s*\$true\b/i;
+
+function dotNetRegistryWrite(text) {
+  for (const statement of String(text).split(/[;\r\n]+/)) {
+    if (!DOTNET_REGISTRY_WRITE.test(statement)) continue;
+    const hive = /\bcurrentuser\b/i.test(statement) ? 'HKCU' : /\blocalmachine\b/i.test(statement) ? 'HKLM' : null;
+    for (const match of statement.matchAll(/'((?:[^']|'')*)'|"((?:[^"`]|`.)*)"/g)) {
+      const raw = (match[1] ?? match[2] ?? '').replace(/''/g, "'");
+      let key = registryKey(raw);
+      if (hive && !/^hk/i.test(key)) key = `${hive}\\${key.replace(/^\\+/, '')}`;
+      if (RUN_KEY.test(key)) return true;
+    }
+  }
+  return false;
+}
+
 // ------------------------------------------------------------ guard
 
 // Returns { items, externalCommands }. `externalCommands` are Bash-quoted
@@ -498,7 +563,7 @@ export function guardPowerShellCommand(command, paths, options = {}) {
     // PowerShell 7 dropped the `sc` alias, so there `sc create` runs the service tool.
     ((s.kind === 'external' ? s.name === 'sc' : /^sc$/i.test(s.words?.[0] || '')) && /^(?:create|config)$/i.test(s.args[0] || '')) ||
     (s.kind === 'external' && s.name === 'reg' && /^import$/i.test(s.args[0] || '')));
-  if (registryWrite || tasks) {
+  if (registryWrite || tasks || registryItemMove(psStatements) || dotNetRegistryWrite(text)) {
     add('command:startup-item', 'persistence-change', 'Adds or changes something that runs automatically (a scheduled task, service, or Run registry key).');
   }
 
