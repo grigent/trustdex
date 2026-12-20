@@ -6,7 +6,7 @@
 
 이 문서는 다른 코딩 에이전트(예: Codex)가 TrustDex 유지보수를 직전 작업에 이어서 할 수 있게 정리한 것입니다. 먼저 [AGENTS.md](../AGENTS.ko.md)를 읽으세요. 그 개발 규칙, 리뷰 기준, "자동화된 유지보수자" 규칙이 그대로 적용되며 이 문서보다 우선합니다.
 
-2026-12-09, 0.25.0 릴리스 시점(`main`이 `release: publish TrustDex v0.25.0` 커밋)의 상태입니다.
+2026-12-20, 0.27.5 릴리스 시점의 상태입니다(`main`은 `release: publish TrustDex v0.27.5` 커밋). 0.25.0부터 0.27.x까지의 내역은 CHANGELOG와 로드맵 진행 줄에 있고, 이 페이지에는 이어서 작업하는 데 필요한 것만 적습니다.
 
 ## TrustDex가 하는 일
 
@@ -79,8 +79,8 @@ npm run check     # 모든 소스 파일에 node --check
 
 ## 인계 시점의 남은 일
 
-- **0.25.0이 npm에 게시되었습니다**(`latest`, 2026-12-10 `publish.yml`에서 provenance와 함께 게시). 수동으로 한 번 더 실행된 publish 워크플로가 `npm` 승인 대기로 남아 있는데, 이미 같은 버전이 있으니 승인하지 말고 두거나 취소하면 됩니다. (0.24.0은 GitHub 릴리스로만 있습니다. npm 게시는 일부러 취소했고 0.24.1이 대신합니다.)
-- **유지보수자 컴퓨터마다 한 번씩 할 일**(0.25.0이 npm에 올라간 뒤): 터미널에서 `trustdex init`을 한 번 실행(슬랙 업데이트가 들어간 첫 버전은 직접 설치해야 함), 패스키 Worker를 아직 배포하지 않았다면 배포, 컴퓨터마다 `--setup-passkey`로 패스키 등록. 모두 소유자만 할 수 있습니다.
-- **Cloudflare Workers Builds 검사.** 필수 검사가 아니라 머지를 막지 않습니다. 패스키 Worker용 선택적 Git 연동에서 나온 것입니다(루트 디렉터리 `examples/passkey-worker`, watch paths `examples/passkey-worker/*`라서 대부분의 커밋은 빌드를 시작하지 않습니다). 빌드 토큰이 삭제되었거나 교체되어 실패한 적이 있었고, 새 토큰을 골라 고쳤습니다. 다시 그러면 Cloudflare 대시보드(Worker **Settings > Build > API token**에서 토큰을 고른 뒤 다시 시도)에서 고치거나 연동을 끄면 됩니다. Worker 자체는 그 폴더에서 `npx wrangler deploy`로 배포합니다.
-- **열린 PR:** #90(Sponsors 버튼)만 남았고 유지보수자 판단 대기입니다. #168(`actions/setup-node` v7.2.0)과 문서 PR #189, #190은 병합했고, #181은 #182로 대체되어 닫았습니다.
-- **로드맵:** [ROADMAP.ko.md](ROADMAP.ko.md)의 "현재: 경계 강화" 항목(적대적 테스트 픽스처, 출력에 비밀 값 없음 확인, 경로 정규화)과 이슈 #7(변경 불가능한 레지스트리 산출물 검증)부터 이어갑니다.
+- **릴리스.** 0.27.3이 npm에 있습니다. 0.25.2, 0.27.0, 0.27.1, 0.27.2, 0.27.4는 GitHub 릴리스로만 있습니다(npm 게시를 일부러 취소하거나 건너뛰었고 다음 버전이 대신합니다). 0.27.5의 npm 게시는 유지보수자의 `npm` 환경 승인을 기다립니다. 에이전트는 그 승인을 누르거나 규칙을 바꾸지 않습니다.
+- **보호하는 에이전트:** Claude Code와 Grok Build(`claude-hook`), Gemini CLI(`gemini-hook`), Codex(`codex-hook`). macOS, Linux, Windows에서 `trustdex init --agent claude|gemini|codex|all`로 설정합니다(윈도우의 Gemini CLI·Codex는 `.cmd` 실행 파일을 거치고, 띄어쓰기나 한글이 든 사용자 폴더도 됩니다). 상태는 `trustdex doctor [--test]`와 `trustdex gui`(이 컴퓨터에서만, 한 번 쓰는 시작 주소, 보호를 느슨하게 하는 경로 없음)로 봅니다.
+- **아직 안 한 것:** Devin CLI와 Cursor 훅(문서에 도구 입력과 거부 출력 형식이 없음), PowerShell .NET 레지스트리 키 이름을 변수에 담은 경우, WMI 이벤트 구독(관리자 권한 필요), 릴리스 사이의 서명된 공지 업데이트. wrangler·Vercel·Netlify 자격 증명의 윈도우 폴더는 알고 있는 내용으로 넣었고 최신 문서로 확인하지는 않았습니다.
+- **열린 PR:** #90(Sponsors 버튼), #195(이전 세션의 README 재구성), #198(codeql-action 올림). 모두 유지보수자 판단 대기입니다.
+- **직전 유지보수자의 작업 방식:** PR 하나에 범위를 정한 변경 하나와 테스트, Linux·macOS·Windows CI가 모두 통과한 뒤 병합, 묶음마다 보안 점검, 릴리스 전마다 패키지 파일에 개인·내부 정보가 없는지 확인, 사용자용 문서는 영어와 한국어 모두.

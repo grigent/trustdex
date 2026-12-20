@@ -6,7 +6,7 @@
 
 This page lets another coding agent (for example Codex) pick up TrustDex maintenance where the last one stopped. Read [AGENTS.md](../AGENTS.md) first: its development rules, review guidelines and "Automated maintainers" rules still apply and win over anything here.
 
-State recorded on 2026-12-09, at release 0.25.0 (`main` at the `release: publish TrustDex v0.25.0` commit).
+State recorded on 2026-12-20, at release 0.27.5 (`main` at the `release: publish TrustDex v0.27.5` commit). The 0.25.0 to 0.27.x history is in the CHANGELOG and the roadmap progress lines; this page lists only what is needed to continue.
 
 ## What TrustDex is
 
@@ -79,8 +79,8 @@ Details: [RELEASING.md](RELEASING.md).
 
 ## Open items at handoff
 
-- **0.25.0 is on npm** (`latest`, published with provenance from `publish.yml` on 2026-12-10). A duplicate manual run of the publish workflow is still waiting for `npm` approval; do not approve it (the version already exists), leave it or cancel it. (0.24.0 exists only as a GitHub release; its npm publish was cancelled on purpose and 0.24.1 superseded it.)
-- **One-time setup on each maintainer machine** after 0.25.0 is on npm: run `trustdex init` once in a terminal (the first version with Slack updates has to be installed by hand), deploy the passkey Worker if not done, and register a passkey on each computer with `--setup-passkey`. Only the owner can do these steps.
-- **Cloudflare Workers Builds check.** It is not a required check and does not block merges. It comes from an optional Git integration for the passkey Worker (root directory `examples/passkey-worker`, watch paths `examples/passkey-worker/*`, so most commits do not start a build). It once failed because its build token had been deleted or rolled; that was fixed by choosing a new token. If it happens again, fix it in the Cloudflare dashboard (Worker **Settings > Build > API token**, then retry), or turn the integration off. The Worker itself is deployed from that folder with `npx wrangler deploy`.
-- **Open pull requests:** only #90 (Sponsors button), waiting on the maintainer. #168 (`actions/setup-node` v7.2.0) and docs PRs #189 and #190 were merged; #181 was closed as superseded by #182.
-- **Roadmap:** continue from the "Now" section of [ROADMAP.md](ROADMAP.md) (adversarial fixtures, output secret-freedom, path normalization) and issue #7 (immutable registry artifacts).
+- **Releases.** 0.27.3 is on npm. 0.25.2, 0.27.0, 0.27.1, 0.27.2 and 0.27.4 exist only as GitHub releases (their npm publish was cancelled or skipped on purpose and the next version superseded them). 0.27.5's npm publish waits for the maintainer's `npm` environment approval; agents never approve it or change that rule.
+- **Agents protected:** Claude Code and Grok Build (`claude-hook`), Gemini CLI (`gemini-hook`), Codex (`codex-hook`), set up with `trustdex init --agent claude|gemini|codex|all` on macOS, Linux and Windows (Windows Gemini CLI and Codex run a `.cmd` launcher; user folders with spaces or Korean letters work). `trustdex doctor [--test]` and `trustdex gui` (localhost only, one-time launch link, no route that loosens protection) show status.
+- **Not done yet:** Devin CLI and Cursor hooks (their docs did not give the tool input and deny output formats); a PowerShell .NET registry key name held in a variable; WMI event subscriptions (need admin); signed advisory updates between releases; the Windows folders used for wrangler, Vercel and Netlify credentials were added from knowledge, not checked against current docs.
+- **Open pull requests:** #90 (Sponsors button), #195 (README reorganisation from an earlier session) and #198 (a codeql-action bump), all waiting on the maintainer.
+- **How the last maintainer worked:** one scoped change per pull request with tests, CI green on Linux, macOS and Windows before merging, a security review of each batch, the packed files checked for personal or internal information before every release, and every user-facing doc in English and Korean.
