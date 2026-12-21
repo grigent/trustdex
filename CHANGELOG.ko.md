@@ -6,6 +6,7 @@
 
 ## 미출시
 
+- 설치 검사의 알려진 악성 npm 릴리스 목록에 2026년 11월 말부터 12월까지 보고된 패키지를 더했어요: `wyverent`, `boevtracker-frontend`, `boevtracker-backend`, `store-topstraching-by`(버전 99.0.0 의존성 혼동 패키지), `remote-harness-mcp` 0.7.2, `neuralwhatsapp-1` 3.3.4, `billd-utils` 1.0.9, 그리고 불법 영화 내려받기로 위장한 패키지 네 개.
 - 리눅스에서 에이전트가 systemd 유닛을 켜거나 연결하고, systemd-run 타이머를 만들고, `at`/`batch` 작업을 예약하고, `loginctl enable-linger`를 켜고, `~/.xprofile`, `~/.xinitrc`, `~/.xsession(rc)`, `~/.bash_login`을 바꾸려 하면 먼저 물어봐요.
 - 에이전트가 명령을 실행하는 WMI 이벤트 구독을 만들려고 하면(PowerShell의 Set-WmiInstance나 New-CimInstance, 또는 `wmic`) 먼저 물어봐요.
 - npm에 올라가는 파일에 실제 이메일 주소, IP 주소, 사용자 폴더 이름, 토큰처럼 보이는 값이 없는지 시험으로 확인해요.
