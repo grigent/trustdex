@@ -14,7 +14,7 @@
 | Windows (`windows-latest`) | 22 |
 | macOS (`macos-latest`) | 22 |
 
-지원하는 최소 버전은 Node.js 20입니다. `trustdex init`은 Claude Code 훅을 macOS, Linux, Windows에 설정합니다(Windows는 Git for Windows가 필요합니다). Gemini CLI와 Codex 훅(`--agent gemini`, `--agent codex`, `--agent all`)도 macOS, Linux, Windows에 설정합니다. Windows에서는 cmd.exe나 PowerShell에서 `.cmd` 실행 파일을 거쳐 돌며, 띄어쓰기나 한글이 들어간 사용자 폴더도 됩니다(이름에 `%`, `$`, `&`, 따옴표, 괄호가 있으면 안 됩니다). Node.js 26을 쓴다면 26.15.1 이상을 쓰세요(GHSA-x786-6gw9-p85p). 아니면 `trustdex doctor`가 알려 줍니다.
+지원하는 최소 버전은 Node.js 20입니다. `trustdex init`은 Claude Code 훅을 macOS, Linux, Windows에 설정합니다(Windows는 Git for Windows가 필요합니다). Gemini CLI와 Codex 훅(`--agent gemini`, `--agent codex`, `--agent all`)도 macOS, Linux, Windows에 설정합니다. Windows에서는 cmd.exe나 PowerShell에서 `.cmd` 실행 파일을 거쳐 돌며, 띄어쓰기나 한글이 들어간 사용자 폴더도 됩니다(이름에 `%`, `$`, `&`, 따옴표, 괄호가 있으면 안 됩니다). Cursor 훅(`--agent cursor`)은 `~/.cursor/hooks.json`에 `"failClosed": true`가 붙은 `preToolUse` 항목으로 들어가고, Windows에서는 Cursor가 같은 `.cmd` 실행 파일을 PowerShell로 실행합니다. Node.js 26을 쓴다면 26.15.1 이상을 쓰세요(GHSA-x786-6gw9-p85p). 아니면 `trustdex doctor`가 알려 줍니다.
 
 ## 입력
 

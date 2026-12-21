@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { CODEX_HOOK_MATCHER } from './codex-hook.mjs';
+import { CURSOR_HOOK_EVENT } from './cursor-hook.mjs';
 import { GEMINI_HOOK_EVENT, GEMINI_HOOK_MATCHER } from './gemini-hook.mjs';
 import { parseJsonLimited } from './safe-json.mjs';
 
@@ -24,7 +25,7 @@ import { parseJsonLimited } from './safe-json.mjs';
 // approve a stopped action (see isSlackReactionTool in claude-hook.mjs).
 export const HOOK_MATCHER = 'Bash|PowerShell|Read|Grep|Glob|Write|Edit|MultiEdit|NotebookEdit|mcp__.*';
 // Matches our hook with or without quoted paths.
-const HOOK_MARKER = /trustdex\.mjs['"]?\s+(?:claude|gemini|codex)-hook/;
+const HOOK_MARKER = /trustdex\.mjs['"]?\s+(?:claude|gemini|codex|cursor)-hook/;
 
 // Where each agent keeps its hooks. `--agent gemini` adds a Gemini CLI BeforeTool
 // hook to ~/.gemini/settings.json (Gemini CLI's hook timeout is in milliseconds).
@@ -32,8 +33,26 @@ export const AGENTS = {
   claude: { name: 'Claude Code', settings: ['.claude', 'settings.json'], event: 'PreToolUse', matcher: HOOK_MATCHER, command: 'claude-hook', timeout: 60 },
   // Codex reads ~/.codex/hooks.json; a person trusts the new hook once with /hooks.
   codex: { name: 'Codex', settings: ['.codex', 'hooks.json'], event: 'PreToolUse', matcher: CODEX_HOOK_MATCHER, command: 'codex-hook', timeout: 60 },
-  gemini: { name: 'Gemini CLI', settings: ['.gemini', 'settings.json'], event: GEMINI_HOOK_EVENT, matcher: GEMINI_HOOK_MATCHER, command: 'gemini-hook', timeout: 60000 }
+  gemini: { name: 'Gemini CLI', settings: ['.gemini', 'settings.json'], event: GEMINI_HOOK_EVENT, matcher: GEMINI_HOOK_MATCHER, command: 'gemini-hook', timeout: 60000 },
+  // Cursor reads ~/.cursor/hooks.json, a flat list of entries per event (no matcher
+  // groups). The entry has no matcher, so every tool goes to the hook, and sets
+  // failClosed, without which Cursor lets an action run when the hook crashes or
+  // times out. Its timeout is in seconds.
+  cursor: { name: 'Cursor', settings: ['.cursor', 'hooks.json'], event: CURSOR_HOOK_EVENT, matcher: null, command: 'cursor-hook', timeout: 60, format: 'cursor' }
 };
+
+// The tools a Cursor hook must receive; doctor checks a hand-added matcher against them.
+export const CURSOR_REQUIRED_TOOLS = ['Shell', 'Read', 'Write', 'Grep', 'Delete', 'Task', 'MCP:server_tool'];
+
+// The answer the Windows launcher prints when TrustDex cannot start, per agent.
+const LAUNCHER_DENY = {
+  gemini: '{"decision":"deny","reason":"TrustDex could not run, so this action was stopped."}',
+  codex: '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"TrustDex could not run, so this action was stopped."}}',
+  cursor: '{"permission":"deny","user_message":"TrustDex could not run, so this action was stopped.","agent_message":"TrustDex could not run, so this action was stopped."}'
+};
+export function launcherDenyLine(agent) {
+  return LAUNCHER_DENY[agent] ?? null;
+}
 
 // The agents whose settings folder exists in the home folder, in a fixed order.
 // Claude Code is always included: init creates its settings when missing.
@@ -44,10 +63,10 @@ export function detectAgents(home, { platform = process.platform, exists = fs.ex
 
 export function agentSettingsPath(agent, home, platform = process.platform) {
   const spec = AGENTS[agent];
-  if (!spec) throw new Error(`Unknown agent "${agent}"; use claude, codex, or gemini.`);
+  if (!spec) throw new Error(`Unknown agent "${agent}"; use claude, codex, gemini, or cursor.`);
   return (platform === 'win32' ? path.win32 : path.posix).join(home, ...spec.settings);
 }
-const LAUNCHER_MARKER = /[\\/]trustdex-(?:gemini|codex)-hook\.cmd"?$/i;
+const LAUNCHER_MARKER = /[\\/]trustdex-(?:gemini|codex|cursor)-hook\.cmd"?$/i;
 const isTrustdexHook = (hook) => HOOK_MARKER.test(String(hook.command || '')) || LAUNCHER_MARKER.test(String(hook.command || ''));
 const COPIED = ['bin', 'src', 'package.json', 'LICENSE'];
 
@@ -83,7 +102,7 @@ const quote = (value) => `'${String(value).replace(/'/g, `'\\''`)}'`;
 
 export function planInit({ home, sourceRoot, version, nodePath, onRisk = 'ask', platform = process.platform, gitBash = null, agent = 'claude', comSpec = `${process.env.SystemRoot || 'C:\\Windows'}\\System32\\cmd.exe`, systemRoot = process.env.SystemRoot || 'C:\\Windows' }) {
   const spec = AGENTS[agent];
-  if (!spec) throw new Error(`Unknown agent "${agent}"; use claude, codex, or gemini.`);
+  if (!spec) throw new Error(`Unknown agent "${agent}"; use claude, codex, gemini, or cursor.`);
   if (!['ask', 'deny'].includes(onRisk)) throw new Error('onRisk must be "ask" or "deny".');
   if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(String(version))) throw new Error('Unexpected TrustDex version.');
   const windows = platform === 'win32';
@@ -97,8 +116,8 @@ export function planInit({ home, sourceRoot, version, nodePath, onRisk = 'ask', 
   const policyPath = p.join(home, '.config', 'trustdex', 'install-policy.json');
   const settingsPath = p.join(home, ...spec.settings);
   const entry = p.join(installDir, 'bin', 'trustdex.mjs');
-  // On Windows, Gemini CLI and Codex run a hook command in cmd.exe or PowerShell, not
-  // Git Bash. The hook runs a small .cmd launcher that, when TrustDex cannot start
+  // On Windows, Gemini CLI, Codex and Cursor run a hook command in cmd.exe or PowerShell,
+  // not Git Bash. The hook runs a small .cmd launcher that, when TrustDex cannot start
   // (node or the copy missing), prints the agent's own "deny" answer and exits 0.
   // An exit code alone is not enough: PowerShell reports a failed .cmd as exit 1,
   // which both agents treat as a warning and let the action run. The launcher's
@@ -149,16 +168,14 @@ export function planInit({ home, sourceRoot, version, nodePath, onRisk = 'ask', 
     // Any non-zero exit, including a crash code (which Windows reports as a negative number).
     'if %errorlevel% neq 0 (',
     '  echo TrustDex could not run, so this action was stopped. 1>&2',
-    `  echo ${agent === 'gemini'
-      ? '{"decision":"deny","reason":"TrustDex could not run, so this action was stopped."}'
-      : '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"TrustDex could not run, so this action was stopped."}}'}`,
+    `  echo ${launcherDenyLine(agent)}`,
     ')',
     'exit /b 0',
     ''
   ].join('\r\n') : null;
   return {
     launcher, launcherText,
-    agent, agentName: spec.name, event: spec.event, matcher: spec.matcher, timeout: spec.timeout,
+    agent, agentName: spec.name, event: spec.event, matcher: spec.matcher, timeout: spec.timeout, format: spec.format ?? 'claude',
     home, sourceRoot, version, nodePath, onRisk: agent === 'claude' ? onRisk : 'deny', platform, installDir, wrapper, wrapperCmd, policyPath, settingsPath, entry,
     hookCommand: launcher ? (plainLauncher ? launcher : `${cmdExe} /d /c "${launcher}"`) : hookCommand,
     gitBash: windows && agent === 'claude' ? gitBash : null,
@@ -176,6 +193,7 @@ export function describePlan(plan) {
     `  3. create ${plan.policyPath} if it does not exist (an existing policy is kept)`,
     `  4. add one ${plan.event ?? 'PreToolUse'} hook to ${plan.settingsPath} (backed up first; other settings and hooks are kept)`,
     ...(plan.launcher ? [`     It runs ${plan.launcher}, which denies the action if TrustDex cannot start.`] : []),
+    ...(plan.format === 'cursor' ? ['     The hook is marked failClosed, so Cursor stops the action if the hook crashes or takes too long.'] : []),
     ...(plan.gitBash ? [`The hook runs through Git Bash (${plan.gitBash}) and also checks the PowerShell tool.`] : []),
     `Risky actions are ${plan.onRisk === 'ask' ? `shown as a ${plan.agentName ?? 'Claude Code'} dialog when they are ASK level, and denied when they are BLOCK level` : 'denied; you allow one with trustdex allow-once in your own terminal'}.`,
     'If node or this copy goes missing later, the hook stops actions instead of letting them through.'
@@ -242,6 +260,11 @@ function backup(file, now) {
   return target;
 }
 
+// Cursor lists hook entries directly under each event, with no matcher groups.
+function withoutTrustdexEntries(entries) {
+  return (Array.isArray(entries) ? entries : []).filter((entry) => !(entry && typeof entry === 'object' && isTrustdexHook(entry)));
+}
+
 function withoutTrustdexHooks(groups) {
   return (Array.isArray(groups) ? groups : [])
     .map((group) => ({ ...group, hooks: (group.hooks || []).filter((hook) => !isTrustdexHook(hook)) }))
@@ -296,6 +319,15 @@ export function applyInit(plan, { now = Date.now() } = {}) {
   const backupPath = existed ? backup(plan.settingsPath, now) : null;
   const hooks = { ...(settings.hooks || {}) };
   const event = plan.event ?? 'PreToolUse';
+  if (plan.format === 'cursor') {
+    // Cursor's own format: { "version": 1, "hooks": { "<event>": [{ "command", ... }] } }.
+    hooks[event] = [
+      ...withoutTrustdexEntries(hooks[event]),
+      { command: plan.hookCommand, failClosed: true, timeout: plan.timeout ?? 60 }
+    ];
+    writeAtomic(plan.settingsPath, `${JSON.stringify({ version: 1, ...settings, hooks }, null, 2)}\n`, 0o600);
+    return { backupPath, policyCreated };
+  }
   hooks[event] = [
     ...withoutTrustdexHooks(hooks[event]),
     {
@@ -311,14 +343,18 @@ export function applyInit(plan, { now = Date.now() } = {}) {
 }
 
 // With dryRun it only counts the TrustDex hooks it would remove and writes nothing.
-export function applyUninstall({ settingsPath, now = Date.now(), dryRun = false, event = 'PreToolUse' }) {
+// `format: 'cursor'` reads Cursor's flat hook lists.
+export function applyUninstall({ settingsPath, now = Date.now(), dryRun = false, event = 'PreToolUse', format = 'claude' }) {
   const { settings, existed } = readSettings(settingsPath);
   if (!existed) return { removed: 0, backupPath: null };
-  const before = (settings.hooks?.[event] || []).flatMap((group) => group.hooks || [])
-    .filter(isTrustdexHook).length;
+  const cursor = format === 'cursor';
+  const current = Array.isArray(settings.hooks?.[event]) ? settings.hooks[event] : [];
+  const before = cursor
+    ? current.length - withoutTrustdexEntries(current).length
+    : current.flatMap((group) => group?.hooks || []).filter(isTrustdexHook).length;
   if (!before || dryRun) return { removed: before, backupPath: null };
   const backupPath = backup(settingsPath, now);
-  const hooks = { ...settings.hooks, [event]: withoutTrustdexHooks(settings.hooks[event]) };
+  const hooks = { ...settings.hooks, [event]: cursor ? withoutTrustdexEntries(current) : withoutTrustdexHooks(settings.hooks[event]) };
   if (!hooks[event].length) delete hooks[event];
   writeAtomic(settingsPath, `${JSON.stringify({ ...settings, hooks }, null, 2)}\n`, 0o600);
   return { removed: before, backupPath };

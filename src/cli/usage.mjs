@@ -110,20 +110,22 @@ Usage:
       Parse npm/pnpm/yarn/bun/npx and pip/uv/uvx/pipx/poetry/pdm install commands and
       curl|sh pipelines, then look up each registry package on registry.npmjs.org or
       pypi.org (explicit network lookup; only package names are sent).
-  trustdex init [--agent claude|codex|gemini|all] [--dry-run] [--strict] [--yes] [--uninstall]
+  trustdex init [--agent claude|codex|gemini|cursor|all] [--dry-run] [--strict] [--yes] [--uninstall]
       Set up the Claude Code hook in one step (macOS, Linux and Windows): copy this TrustDex to
       ~/.local/share/trustdex/<version>, add a trustdex command, create an install policy
       if missing, and add the hook to ~/.claude/settings.json (backed up first). Shows the
       plan and asks for "yes". --strict denies risky actions instead of asking.
       --agent gemini adds a Gemini CLI BeforeTool hook to ~/.gemini/settings.json instead
       (macOS, Linux and Windows); Gemini CLI has no ask answer, so risky actions are denied.
-      --agent all sets up every agent found (Claude Code, and Codex or Gemini CLI when
-      their settings folder exists) after one yes.
+      --agent all sets up every agent found (Claude Code, and Codex, Gemini CLI or Cursor
+      when their settings folder exists) after one yes.
       --agent codex adds a Codex PreToolUse hook to ~/.codex/hooks.json (trust it once with
       /hooks in Codex); risky actions are denied, as Codex has no ask answer either.
+      --agent cursor adds a Cursor preToolUse hook, marked failClosed, to
+      ~/.cursor/hooks.json; risky actions are denied, as Cursor does not enforce ask.
   trustdex doctor [--test] [--json]
       Check, without changing anything, whether TrustDex is protecting each AI agent on
-      this computer (Claude Code, Codex, Gemini CLI): OK, MISSING, BROKEN or OUTDATED, with
+      this computer (Claude Code, Codex, Gemini CLI, Cursor): OK, MISSING, BROKEN or OUTDATED, with
       the command that fixes each problem. --test also runs each hook once with a harmless
       action and once with a private-key read (nothing real is read). Exits 1 when
       something needs attention.
@@ -136,6 +138,10 @@ Usage:
   trustdex codex-hook [--install-policy policy.json] [--state-dir dir] [--protect path ...]
       Codex PreToolUse hook with the same checks as claude-hook for shell commands,
       apply_patch (each file it touches) and MCP tools. Calls it cannot check are denied.
+  trustdex cursor-hook [--install-policy policy.json] [--state-dir dir] [--protect path ...]
+      Cursor preToolUse hook with the same checks as claude-hook for Shell, Read, Write,
+      Delete, Grep and MCP tools, answered in Cursor's JSON format. Calls it cannot check
+      are denied.
   trustdex gemini-hook [--install-policy policy.json] [--state-dir dir] [--protect path ...]
       Gemini CLI BeforeTool hook with the same checks as claude-hook, answered in Gemini
       CLI's JSON format. Calls it cannot check are denied.

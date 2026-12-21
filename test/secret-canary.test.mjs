@@ -706,6 +706,19 @@ test('network-facing, hook, approval, setup, codex review, and runtime commands 
   ]) {
     check(['gemini-hook', '--state-dir', state], { input: JSON.stringify(input), env: hookEnv });
   }
+  // cursor-hook: Cursor preToolUse input with planted values.
+  for (const input of [
+    { hook_event_name: 'preToolUse', tool_name: 'Read', tool_input: { file_path: `~/.ssh/id_rsa${canary()}` }, cwd: canary() },
+    { hook_event_name: 'preToolUse', tool_name: 'Shell', tool_input: { command: `cat ~/.aws/credentials # ${canary()}`, working_directory: canary() } },
+    { hook_event_name: 'preToolUse', tool_name: 'Write', tool_input: { file_path: '~/.cursor/hooks.json', content: canary() } },
+    { hook_event_name: 'preToolUse', tool_name: `MCP:${canary()}_write_file`, tool_input: { path: '~/.cursor/hooks.json', content: canary() } },
+    { hook_event_name: 'preToolUse', tool_name: canary(), tool_input: { [canary()]: canary() } },
+    { hook_event_name: canary(), tool_name: 'Read', tool_input: { file_path: canary() } },
+    { hook_event_name: 'beforeReadFile', file_path: `~/.ssh/id_rsa${canary()}`, content: canary() },
+    { hook_event_name: 'beforeMCPExecution', tool_name: canary(), tool_input: JSON.stringify({ [canary()]: canary() }), mcp_server_name: canary() }
+  ]) {
+    check(['cursor-hook', '--state-dir', state], { input: JSON.stringify(input), env: hookEnv });
+  }
   check(['allow-once', '--list', '--state-dir', state], { env: hookEnv });
   check(['allow-once', 'ABCDEFGH', '--state-dir', state], { env: hookEnv });
 

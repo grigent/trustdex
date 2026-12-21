@@ -111,6 +111,7 @@ export const PROBLEM_KO = {
   'hook-changed': 'TrustDex 훅 명령이 원래 모양에서 바뀌어서 TrustDex가 제대로 검사할 수 없어요.',
   'launcher-missing': '{name} 훅이 실행하는 시작 파일이 없어져서 훅이 돌아가지 않아요.',
   'no-fail-closed': 'TrustDex 자체가 실행되지 못할 때 작업을 막아 주는 부분이 빠져 있어요.',
+  'cursor-fail-open': 'Cursor 훅 설정에 failClosed 표시가 없어요. 그래서 TrustDex 검사가 멈추거나 너무 오래 걸리면 Cursor가 작업을 그냥 실행해요.',
   'node-missing': '훅이 실행하는 node 프로그램이 없어졌어요 (node를 업데이트하거나 옮기면 생겨요). 그래서 훅이 돌아가지 않아요.',
   'trustdex-missing': '훅이 실행하는 TrustDex 사본이 없어져서 훅이 돌아가지 않아요.',
   'policy-missing': '훅이 읽는 설치 규칙 파일이 없어져서 아무것도 검사할 수 없어요.',

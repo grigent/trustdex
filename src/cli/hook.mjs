@@ -9,6 +9,7 @@ import { evaluateInstallCommand, overallAction, parseInstallPolicy } from '../in
 import { claudeHookFailure, claudeHookResponse } from '../claude-hook.mjs';
 import { MAX_SCRIPT_BYTES, SCRIPT_UNCHECKED } from '../guard/commands.mjs';
 import { GEMINI_HOOK_EVENT, geminiOutput } from '../gemini-hook.mjs';
+import { cursorOutput } from '../cursor-hook.mjs';
 import { guardPaths } from '../agent-guard.mjs';
 import { createApprovalStore, defaultStateDir } from '../approvals.mjs';
 import { CODE_FILE_NAME, TERMINAL_CODE_FAILURES_PER_HOUR, createCodeSecret, createSlackApprover, lastUsedCodeStep, matchTotp, parseApproverConfig, readCodeSecret, readTerminalCodeState, readToken, slackClient, writeTerminalCodeState } from '../slack-approver.mjs';
@@ -235,6 +236,12 @@ export async function geminiHookCommand(args) {
   return runHook(args, 'gemini');
 }
 
+// Cursor preToolUse hook: the same checks, answered in Cursor's format. Cursor does
+// not enforce "ask" for preToolUse, so risky calls are denied with an approval code.
+export async function cursorHookCommand(args) {
+  return runHook(args, 'cursor');
+}
+
 // How long the hook may take to decide, below the 60-second hook timeout that init
 // sets. An agent treats a hook that runs past its timeout as a non-blocking error
 // and lets the action run, so a check that has not finished by then is denied.
@@ -258,6 +265,9 @@ function hookFailure(agent, input) {
 function hookAnswerText(agent, response) {
   // Gemini CLI parses stdout as JSON when the hook exits 0.
   if (agent === 'gemini') return JSON.stringify(geminiOutput(response));
+  // Cursor blocks a permission hook whose answer is missing or not valid JSON, so
+  // every answer, an allow too, is printed.
+  if (agent === 'cursor') return JSON.stringify(cursorOutput(response));
   return response ? JSON.stringify(response) : null;
 }
 

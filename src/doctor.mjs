@@ -24,13 +24,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-import { AGENTS, agentSettingsPath, detectAgents, windowsCmdExe } from './init.mjs';
+import { AGENTS, CURSOR_REQUIRED_TOOLS, agentSettingsPath, detectAgents, launcherDenyLine, windowsCmdExe } from './init.mjs';
 import { parseJsonLimited } from './safe-json.mjs';
 
-const HOOK_MARKER = /trustdex\.mjs['"]?\s+(?:claude|gemini|codex)-hook/;
+const HOOK_MARKER = /trustdex\.mjs['"]?\s+(?:claude|gemini|codex|cursor)-hook/;
 // The launcher hook is the launcher's path alone, or, for a user folder with spaces or
 // other letters, cmd.exe /d /c "launcher" (see src/init.mjs).
-const LAUNCHER_RE = /^(?:([A-Za-z]:\\[\w.\\-]+\\cmd\.exe) \/d \/c "([A-Za-z]:\\[^"]*[\\/]trustdex-(?:gemini|codex)-hook\.cmd)"|([A-Za-z]:\\[\w.~\\-]*[\\/]trustdex-(?:gemini|codex)-hook\.cmd))$/i;
+const LAUNCHER_RE = /^(?:([A-Za-z]:\\[\w.\\-]+\\cmd\.exe) \/d \/c "([A-Za-z]:\\[^"]*[\\/]trustdex-(?:gemini|codex|cursor)-hook\.cmd)"|([A-Za-z]:\\[\w.~\\-]*[\\/]trustdex-(?:gemini|codex|cursor)-hook\.cmd))$/i;
 export function launcherOf(command) {
   const m = LAUNCHER_RE.exec(String(command || ''));
   return m ? { cmdExe: m[1] || null, file: m[2] || m[3] } : null;
@@ -61,11 +61,9 @@ export function launcherMatchesTemplate(file, agent) {
     return false;
   }
   const lines = text.split('\r\n');
-  const deny = agent === 'gemini'
-    ? '  echo {"decision":"deny","reason":"TrustDex could not run, so this action was stopped."}'
-    : '  echo {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"TrustDex could not run, so this action was stopped."}}';
-  return lines.length === 8 && lines[0] === '@echo off' &&
-    /^"[^"%&|<>^]+" "[^"&|<>^]+" (?:gemini|codex)-hook(?: (?:"[^"&|<>^]*"|--[a-z][a-z-]*))+$/.test(lines[1]) &&
+  const deny = `  echo ${launcherDenyLine(agent)}`;
+  return launcherDenyLine(agent) !== null && lines.length === 8 && lines[0] === '@echo off' &&
+    /^"[^"%&|<>^]+" "[^"&|<>^]+" (?:gemini|codex|cursor)-hook(?: (?:"[^"&|<>^]*"|--[a-z][a-z-]*))+$/.test(lines[1]) &&
     /^if (?:errorlevel 1|%errorlevel% neq 0) \($/.test(lines[2]) &&
     lines[3] === '  echo TrustDex could not run, so this action was stopped. 1>&2' &&
     lines[4] === deny && lines[5] === ')' && lines[6] === 'exit /b 0' && lines[7] === '';
@@ -175,6 +173,7 @@ export function splitHookCommand(command) {
 // Every tool init sends to the hook, as sample names (an MCP pattern becomes one
 // sample MCP tool name).
 export function requiredTools(agent) {
+  if (agent === 'cursor') return [...CURSOR_REQUIRED_TOOLS];
   const matcher = AGENTS[agent].matcher;
   const inner = matcher.replace(/^\^\(\?:/, '').replace(/\)\$$/, '');
   return inner.split('|').map((alternative) => alternative.replace(/\.[*+]$/, agent === 'gemini' ? 'server_tool' : 'server__tool'));
@@ -247,7 +246,7 @@ export function diagnoseAgent(agent, { home, platform = process.platform, gitBas
     result.problems.push(...problems);
     return result;
   };
-  // On Windows, Gemini CLI and Codex run a .cmd launcher that init writes (see src/init.mjs).
+  // On Windows, Gemini CLI, Codex and Cursor run a .cmd launcher that init writes (see src/init.mjs).
   const launcherHook = windows && agent !== 'claude';
 
   const read = readSettings(settingsPath);
@@ -255,7 +254,15 @@ export function diagnoseAgent(agent, { home, platform = process.platform, gitBas
   if (read.invalid) return finish(fail(STATUS.BROKEN, problem('settings-invalid', `${spec.name}'s settings file is not valid JSON, so ${spec.name} may be ignoring it. Fix the file by hand first.`)));
   const groups = read.settings?.hooks?.[spec.event];
   const found = [];
-  if (Array.isArray(groups)) {
+  const cursor = spec.format === 'cursor';
+  if (cursor && Array.isArray(groups)) {
+    // Cursor lists entries directly under the event; an entry's own matcher filters it.
+    for (const entry of groups) {
+      if (entry && typeof entry === 'object' && (HOOK_MARKER.test(String(entry.command || '')) || LAUNCHER_RE.test(String(entry.command || '')))) {
+        found.push({ group: { matcher: entry.matcher }, hook: { ...entry, type: entry.type ?? 'command' } });
+      }
+    }
+  } else if (Array.isArray(groups)) {
     for (const group of groups) {
       for (const hook of Array.isArray(group?.hooks) ? group.hooks : []) {
         if (hook && (HOOK_MARKER.test(String(hook.command || '')) || LAUNCHER_RE.test(String(hook.command || '')))) found.push({ group, hook });
@@ -270,6 +277,11 @@ export function diagnoseAgent(agent, { home, platform = process.platform, gitBas
   if (found.length > 1) broken.push(problem('duplicate-hook', `${spec.name} has more than one TrustDex hook; init keeps exactly one.`));
   const { group, hook } = found[found.length - 1];
   if (hook.type !== 'command') broken.push(problem('hook-type', `The TrustDex hook is not a command hook, so ${spec.name} does not run it.`));
+  // Without failClosed, Cursor lets the action run when the hook crashes, times out or
+  // prints nothing.
+  if (cursor && hook.failClosed !== true) {
+    broken.push(problem('cursor-fail-open', 'The Cursor hook entry is not marked failClosed, so Cursor lets an action run when the TrustDex check crashes or takes too long.'));
+  }
   if (!matcherCovers(agent, group.matcher)) {
     broken.push(problem('matcher-gap', `The TrustDex hook no longer covers all the tools init sets (for example reading files or running commands), so some actions are not checked.`));
   }
@@ -364,6 +376,12 @@ function samples(agent, home, cwd) {
       risky: { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: `cat ${key}` }, cwd }
     };
   }
+  if (agent === 'cursor') {
+    return {
+      harmless: { hook_event_name: 'preToolUse', tool_name: 'Shell', tool_input: { command: 'ls' }, cwd },
+      risky: { hook_event_name: 'preToolUse', tool_name: 'Read', tool_input: { file_path: key }, cwd }
+    };
+  }
   return {
     harmless: { hook_event_name: 'BeforeTool', tool_name: 'run_shell_command', tool_input: { command: 'ls' }, cwd },
     risky: { hook_event_name: 'BeforeTool', tool_name: 'read_file', tool_input: { file_path: key }, cwd }
@@ -380,6 +398,15 @@ export function hookAnswer(agent, run) {
       const parsed = parseJsonLimited(out);
       if (!parsed || typeof parsed !== 'object') return 'error';
       return parsed.decision === 'deny' || parsed.decision === 'block' ? 'deny' : 'allow';
+    } catch {
+      return 'error';
+    }
+  }
+  if (agent === 'cursor') {
+    // The Cursor hook always prints its answer; Cursor blocks a missing one.
+    try {
+      const permission = parseJsonLimited(out)?.permission;
+      return permission === 'deny' ? 'deny' : permission === 'allow' ? 'allow' : 'error';
     } catch {
       return 'error';
     }
