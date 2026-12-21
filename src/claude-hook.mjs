@@ -15,6 +15,7 @@
 //   permission dialog instead; BLOCK-level findings are still denied.
 
 import { codexDenial, normalizeCodexInput } from './codex-hook.mjs';
+import { cursorDenial, normalizeCursorInput } from './cursor-hook.mjs';
 import { geminiDenial, isGeminiHookInput, normalizeGeminiInput } from './gemini-hook.mjs';
 import { evaluateInstallCommand, overallAction } from './install-check.mjs';
 import crypto from 'node:crypto';
@@ -113,6 +114,8 @@ const GROK_PROBLEMS = {
 export function normalizeHookInput(input, { platform = process.platform, agent = null } = {}) {
   // Codex input has Claude Code's shape, so only the codex-hook command reads it as Codex.
   if (agent === 'codex' && input && typeof input === 'object' && typeof input.tool_name === 'string') return normalizeCodexInput(input, { platform });
+  // Cursor input is read as Cursor only by the cursor-hook command.
+  if (agent === 'cursor' && input && typeof input === 'object' && !Array.isArray(input)) return normalizeCursorInput(input, { platform });
   if (isGeminiHookInput(input)) return normalizeGeminiInput(input, { platform });
   if (!input || typeof input !== 'object' || typeof input.tool_name === 'string' || typeof input.toolName !== 'string') {
     return input;
@@ -304,7 +307,7 @@ export function approvalSubject(toolName, toolInput, cwd = null) {
   return Object.fromEntries(fields.filter((field) => input[field] !== undefined).map((field) => [field, input[field]]));
 }
 
-const alsoPowerShell = (input) => Boolean(input.grok?.powershellToo || input.gemini?.powershellToo || input.codex?.powershellToo);
+const alsoPowerShell = (input) => Boolean(input.grok?.powershellToo || input.gemini?.powershellToo || input.codex?.powershellToo || input.cursor?.powershellToo);
 
 export async function evaluateToolCall(input, options = {}) {
   const tool = input.tool_name;
@@ -390,6 +393,7 @@ export async function claudeHookResponse(rawInput, options = {}) {
   if (input.grok?.problem) return grokDenial(input.grok, options.lang);
   if (input.gemini?.problem) return geminiDenial(input.gemini, options.lang);
   if (input.codex?.problem) return codexDenial(input.codex, options.lang);
+  if (input.cursor?.problem) return cursorDenial(input.cursor, options.lang);
   // Remember which local script files the check read, so an approval of
   // `bash x.sh` is bound to what x.sh contained when the user approved it.
   const scriptsRead = new Map();
@@ -405,8 +409,9 @@ export async function claudeHookResponse(rawInput, options = {}) {
     }
     : options.readScript;
   const items = await evaluateToolCall(input, { ...options, readScript });
-  // Gemini CLI's read_many_files reads several folders, and a Codex patch can change several files, in one call.
-  const adapter = input.gemini ?? input.codex;
+  // Gemini CLI's read_many_files reads several folders, a Codex patch can change several
+  // files, and a Cursor call may name a path twice, in one call.
+  const adapter = input.gemini ?? input.codex ?? input.cursor;
   for (const extra of adapter?.extraCalls ?? []) items.push(...(await evaluateToolCall(extra, { ...options, readScript })));
   const action = overallAction(items);
   if (action === 'allow') return null;
@@ -461,6 +466,7 @@ export function claudeHookFailure(rawInput = null, options = {}) {
   if (input?.grok?.problem) return grokDenial(input.grok, options.lang);
   if (input?.gemini?.problem) return geminiDenial(input.gemini, options.lang);
   if (input?.codex?.problem) return codexDenial(input.codex, options.lang);
+  if (input?.cursor?.problem) return cursorDenial(input.cursor, options.lang);
   if (input && typeof input === 'object' && typeof input.tool_name === 'string') {
     if (isMcpTool(input.tool_name) && !isSlackReactionTool(input.tool_name) && !slackCodeMessage(input.tool_name, input.tool_input)) {
       // An MCP call that names no path, command, or approval cannot touch what the guard protects.
@@ -475,8 +481,8 @@ export function claudeHookFailure(rawInput = null, options = {}) {
       return null;
     }
     const command = String(input.tool_input?.command || '');
-    const bashRisky = /[~/]|\$HOME|security|launchctl|crontab|claude|codex|gemini|grok/i.test(command);
-    const powershellRisky = /[~/\\:]|\$HOME|\$env:|\$profile|claude|codex|gemini|grok|trustdex|schtasks|scheduledtask|invoke-expression|\biex\b|-enc/i.test(command);
+    const bashRisky = /[~/]|\$HOME|security|launchctl|crontab|claude|codex|gemini|grok|cursor/i.test(command);
+    const powershellRisky = /[~/\\:]|\$HOME|\$env:|\$profile|claude|codex|gemini|grok|cursor|trustdex|schtasks|scheduledtask|invoke-expression|\biex\b|-enc/i.test(command);
     if (input.tool_name === 'Bash' && !mentionsPackageTool(input.tool_input?.command) &&
         !bashRisky && !(alsoPowerShell(input) && powershellRisky)) {
       return null;

@@ -6,6 +6,7 @@
 
 ## 미출시
 
+- 새 기능: Cursor 지원. `trustdex init --agent cursor`(그리고 `~/.cursor`가 있으면 `--agent all`)가 `~/.cursor/hooks.json`에 `"failClosed": true`가 붙은 `preToolUse` 훅을 넣어요. TrustDex가 답하지 못하면 Cursor가 작업을 멈추고, 위험한 작업은 거부해요(Cursor는 "물어보기"를 지키지 않아요). `trustdex doctor`와 GUI가 이 항목을 확인하고, `failClosed`가 빠지면 고장으로 알려 줘요.
 ## 0.27.6 - 2026-12-21
 
 - 설치 검사가 2026년에 진짜 릴리스가 탈취된 믿을 만한 패키지도 막아요: `keyv`·`cacheable` 계열(8월, 예: `keyv` 6.0.0), 한 관리자 계정에서 퍼진 IronWorm(6월, 패키지 37개), 이름이 알려진 `binding.gyp` 웜 릴리스(6월, `@vapi-ai/server-sdk`, `ai-sdk-ollama`, `autotel`, `awaitly`). 탈취된 버전만 막고, 그 전후의 깨끗한 버전은 그대로 설치돼요.

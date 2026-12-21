@@ -6,6 +6,7 @@
 
 ## Unreleased
 
+- New: Cursor support. `trustdex init --agent cursor` (and `--agent all` when `~/.cursor` exists) adds a `preToolUse` hook to `~/.cursor/hooks.json` with `"failClosed": true`, so Cursor stops an action when TrustDex cannot answer; risky actions are denied (Cursor does not enforce "ask"). `trustdex doctor` and the GUI check the entry and report it as broken when `failClosed` is missing.
 ## 0.27.6 - 2026-12-21
 
 - The install check also blocks trusted packages whose real releases were hijacked in 2026: the `keyv`/`cacheable` family (August, for example `keyv` 6.0.0), the IronWorm wave from one maintainer account (June, 37 packages), and the named `binding.gyp` worm releases (June, `@vapi-ai/server-sdk`, `ai-sdk-ollama`, `autotel`, `awaitly`). Only the hijacked versions are blocked; earlier and later clean versions still install.

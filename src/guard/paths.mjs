@@ -34,6 +34,8 @@ export function guardPaths({ home: rawHome = os.homedir(), trustdexRoot: rawRoot
       // It also loads Cursor hooks from ~/.cursor/hooks.json.
       h('.grok/config.toml'), h('.grok/hooks/'), h('.grok/trusted_folders.toml'),
       h('.grok/requirements.toml'), h('.grok/managed_config.toml'), '/etc/grok/', h('.cursor/hooks.json'),
+      // Cursor's system-wide hooks, which run before the user's own.
+      '/etc/cursor/hooks.json', '/Library/Application Support/Cursor/hooks.json', '/C:/ProgramData/Cursor/hooks.json',
       // Installed Claude Code plugins and Gemini CLI extensions bring their own hooks
       // and MCP servers, which load in every session.
       h('.claude/plugins/'), h('.gemini/extensions/'),

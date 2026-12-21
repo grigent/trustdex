@@ -31,7 +31,7 @@ export async function initCommand(args) {
   const home = windows ? os.homedir() : process.env.HOME || os.homedir();
   const agent = getFlag(args, '--agent') || 'claude';
   if (agent === 'all') return initAll(args, home, windows);
-  if (!Object.hasOwn(AGENTS, agent)) throw new Error(`Unknown --agent "${agent}"; use claude, codex, gemini, or all.`);
+  if (!Object.hasOwn(AGENTS, agent)) throw new Error(`Unknown --agent "${agent}"; use claude, codex, gemini, cursor, or all.`);
   const agentName = AGENTS[agent].name;
   // Both installing and removing the hook change Claude Code settings, so both
   // need a person at a terminal (or --yes); --dry-run never writes anything.
@@ -39,14 +39,15 @@ export async function initCommand(args) {
   if (hasFlag(args, '--uninstall')) {
     const settingsPath = agentSettingsPath(agent, home);
     const event = AGENTS[agent].event;
-    const found = applyUninstall({ settingsPath, dryRun: true, event }).removed;
+    const format = AGENTS[agent].format;
+    const found = applyUninstall({ settingsPath, dryRun: true, event, format }).removed;
     if (!found) {
       console.log(`No TrustDex hook was found in ${agentName} settings.`);
       return;
     }
     console.log(`TrustDex will remove its hook from ${settingsPath} (backed up first; other settings and hooks are kept).`);
     if (hasFlag(args, '--dry-run') || !(await confirmed('init --uninstall'))) return;
-    const result = applyUninstall({ settingsPath, event });
+    const result = applyUninstall({ settingsPath, event, format });
     console.log(`Removed the TrustDex hook from ${agentName} settings (backup: ${result.backupPath}). The copied files under ~/.local/share/trustdex are left in place.`);
     return;
   }
@@ -102,7 +103,7 @@ async function initAll(args, home, windows) {
   const names = (list) => list.map((agent) => AGENTS[agent].name).join(', ');
   if (hasFlag(args, '--uninstall')) {
     const targets = agents
-      .map((agent) => ({ agent, settingsPath: agentSettingsPath(agent, home), event: AGENTS[agent].event }))
+      .map((agent) => ({ agent, settingsPath: agentSettingsPath(agent, home), event: AGENTS[agent].event, format: AGENTS[agent].format }))
       .filter((target) => applyUninstall({ ...target, dryRun: true }).removed > 0);
     if (!targets.length) {
       console.log('No TrustDex hook was found.');
