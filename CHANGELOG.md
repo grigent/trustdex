@@ -6,6 +6,7 @@
 
 ## Unreleased
 
+- The install check's list of known malicious npm releases now includes packages reported from late November to December 2026: `wyverent`, `boevtracker-frontend`, `boevtracker-backend` and `store-topstraching-by` (version 99.0.0 dependency-confusion packages), `remote-harness-mcp` 0.7.2, `neuralwhatsapp-1` 3.3.4, `billd-utils` 1.0.9, and four fake pirated-movie packages.
 - On Linux the guard also asks before an agent enables or links a systemd unit, starts a systemd-run timer, schedules an `at`/`batch` job, turns on `loginctl enable-linger`, or changes `~/.xprofile`, `~/.xinitrc`, `~/.xsession(rc)` or `~/.bash_login`.
 - The guards also ask before an agent creates a WMI event subscription that runs a command (PowerShell Set-WmiInstance or New-CimInstance with a command or script consumer, and `wmic` creating one).
 - A test now checks that the files published to npm carry no real email addresses, IP addresses, user folder names or token-like values.

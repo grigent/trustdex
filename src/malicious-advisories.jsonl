@@ -41,3 +41,14 @@
 {"ecosystem":"npm","package":"@zebbern/hacktricks-mcp","versions":["0.3.0","0.3.2","0.3.4","0.3.6","0.3.8","0.3.9"],"source":"GHSA-pwmf-wpm2-3jgm"}
 {"ecosystem":"npm","package":"@reachdog/mcp","versions":["0.1.1"],"source":"GHSA-26w2-f4rr-5w8m"}
 {"ecosystem":"npm","package":"tencent-pcmgr-mcp","versions":["1.0.9"],"source":"GHSA-7x2r-9frc-mwc6"}
+{"ecosystem":"npm","package":"wyverent","versions":["99.0.0"],"source":"GHSA-76xx-88x9-9qp8"}
+{"ecosystem":"npm","package":"boevtracker-frontend","versions":["99.0.0"],"source":"https://osv.dev/vulnerability/MAL-2026-21170"}
+{"ecosystem":"npm","package":"boevtracker-backend","versions":["99.0.0"],"source":"https://osv.dev/vulnerability/MAL-2026-21169"}
+{"ecosystem":"npm","package":"store-topstraching-by","versions":["99.0.0"],"source":"https://osv.dev/vulnerability/MAL-2026-21419"}
+{"ecosystem":"npm","package":"remote-harness-mcp","versions":["0.7.2"],"source":"GHSA-6j9r-p7q3-pvv7"}
+{"ecosystem":"npm","package":"neuralwhatsapp-1","versions":["3.3.4"],"source":"https://xygeni.io/blog/xygeni-malicious-code-digest-98/"}
+{"ecosystem":"npm","package":"billd-utils","versions":["1.0.9"],"source":"https://xygeni.io/blog/xygeni-malicious-code-digest-97/"}
+{"ecosystem":"npm","package":"hd_online_player_anjaana_anjaani_movie_in_hindi_hd_do__2ll","versions":["*"],"source":"GHSA-xx3j-qrwp-8mff"}
+{"ecosystem":"npm","package":"prabhas_darling_2010_tc_rip_telugu_movie_torrent_verified__ck59","versions":["*"],"source":"GHSA-vff9-rhpw-vq2f"}
+{"ecosystem":"npm","package":"cb01_g_u_a_r_d_a_johnwick4_film_alta_definizione_streaming_sub_italiano_gratuito","versions":["*"],"source":"GHSA-7vpx-q8r6-88wp"}
+{"ecosystem":"npm","package":"j_o_h_n_w_i_c_k_4_film_streaming_sub_ita_gratuito_in_alta_definizione_cb01","versions":["*"],"source":"GHSA-wwxx-g3rj-636q"}
