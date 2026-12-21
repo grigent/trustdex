@@ -106,6 +106,7 @@ TrustDex is early-stage. This roadmap communicates direction and is not a releas
 - TrustDex 0.27.3 adds more Windows startup places (COM registrations, file handlers and others, also from Git Bash) and a doctor warning for the Node.js 26 JSON parser bug (GHSA-x786-6gw9-p85p). 0.27.2 was not published to npm.
 - TrustDex 0.27.4 refuses deeply nested JSON before reading it, covers more ways to add Windows startup entries, runs the doctor self-test without a shell and only for the copy init installed, and flags hooks set up before the node program was protected.
 - TrustDex 0.27.5 protects more credential stores (agent logins, cloud and package-registry tokens, Windows vault reads) and checks or flags more package install command forms (corepack, create/init initializers, python -m tools, command wrappers, custom registries). 0.27.4 was not published to npm.
+- TrustDex 0.27.6 adds malicious and hijacked npm releases reported in late 2026, more Windows and Linux startup places (WMI subscriptions, a registry key held in a variable, systemd units and timers, at jobs), and a test that keeps personal details out of the published files. 0.27.5 was not published to npm.
 
 ## Now: protect everyone by default
 

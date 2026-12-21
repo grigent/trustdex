@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+## 0.27.6 - 2026-12-21
+
 - The install check also blocks trusted packages whose real releases were hijacked in 2026: the `keyv`/`cacheable` family (August, for example `keyv` 6.0.0), the IronWorm wave from one maintainer account (June, 37 packages), and the named `binding.gyp` worm releases (June, `@vapi-ai/server-sdk`, `ai-sdk-ollama`, `autotel`, `awaitly`). Only the hijacked versions are blocked; earlier and later clean versions still install.
 - The install check's list of known malicious npm releases now includes packages reported from late November to December 2026: `wyverent`, `boevtracker-frontend`, `boevtracker-backend` and `store-topstraching-by` (version 99.0.0 dependency-confusion packages), `remote-harness-mcp` 0.7.2, `neuralwhatsapp-1` 3.3.4, `billd-utils` 1.0.9, and four fake pirated-movie packages.
 - On Linux the guard also asks before an agent enables or links a systemd unit, starts a systemd-run timer, schedules an `at`/`batch` job, turns on `loginctl enable-linger`, or changes `~/.xprofile`, `~/.xinitrc`, `~/.xsession(rc)` or `~/.bash_login`.
