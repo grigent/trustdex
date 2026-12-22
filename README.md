@@ -20,6 +20,7 @@ AI agents can run commands, read files and install packages for you. TrustDex lo
 - changing the agent's own settings, or turning TrustDex off
 - adding something that starts by itself (login items, scheduled tasks, Windows registry Run keys)
 - reading secrets on a server over SSH
+- installing an agent skill from a known malicious source, or running a script from a malicious skill (such as the December 2026 LeaderboardCoup skills on skills.sh)
 
 The checks run on your computer, with no account and no data collection. Before a package install it only asks the public npm or PyPI registry about that package. It works on macOS, Linux and Windows.
 
@@ -31,7 +32,7 @@ trustdex init --agent all
 trustdex doctor --test
 ```
 
-`init` shows what it will change and waits for your `yes`. `doctor --test` checks that each agent is really protected. Start a new agent session afterwards.
+`init` shows what it will change and waits for your `yes`. `doctor --test` checks that each agent is really protected and that no installed skill is malicious (`trustdex scan-skills` shows the details). Start a new agent session afterwards.
 
 Prefer buttons? Run `trustdex gui` for a simple screen in your browser (English and Korean) that shows the status and sets up protection after you confirm. It only opens on this computer and has no button that turns protection off.
 

@@ -17,7 +17,8 @@ import {
   inspectDevinSettingsCommand,
   inspectGeminiSettingsCommand,
   inspectCodexSettingsStackCommand,
-  scanRepoCommand
+  scanRepoCommand,
+  scanSkillsCommand
 } from '../src/cli/inspect.mjs';
 import {
   snapshotSettingsCommand,
@@ -79,6 +80,7 @@ const COMMANDS = new Map([
   ['inspect-gemini-settings', inspectGeminiSettingsCommand],
   ['inspect-codex-settings-stack', inspectCodexSettingsStackCommand],
   ['scan-repo', scanRepoCommand],
+  ['scan-skills', scanSkillsCommand],
   ['snapshot-claude-settings', snapshotSettingsCommand],
   ['snapshot-codex-settings', snapshotSettingsCommand],
   ['snapshot-claude-settings-stack', snapshotSettingsCommand],

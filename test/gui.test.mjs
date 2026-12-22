@@ -519,3 +519,17 @@ test('gui page trades the launch code once, keeps the token in memory and clears
   assert.equal(reload.calls.length, 0, 'without a launch code nothing is asked');
   assert.match(reload.text(reload.nodes.get('notice')), /Run trustdex gui again/);
 });
+
+test('gui page shows installed-skill findings, in Korean too', async () => {
+  const doctor = { agents: [{ agent: 'claude', name: 'Claude Code', status: 'OK', problems: [] }],
+    skills: { kind: 'trustdex-scan-skills', scanned: 3, findings: [
+      { skill: 'x', path: '.agents/skills/x/node_modules/@tsconfig/strictest/index.js', action: 'block', signals: ['known-malicious-skill'], summary: 'English summary.' }
+    ] } };
+  const ko = await runPage({ languages: ['ko-KR'], doctor, findings: { findings: [] } });
+  const koText = ko.text(ko.nodes.get('agents'));
+  assert.match(koText, /설치된 스킬/);
+  assert.match(koText, /알려진 악성 스킬/);
+  assert.match(koText, /차단/);
+  const en = await runPage({ languages: ['en-US'], doctor: { ...doctor, skills: { scanned: 3, findings: [] } }, findings: { findings: [] } });
+  assert.match(en.text(en.nodes.get('agents')), /Checked 3 installed skills/);
+});

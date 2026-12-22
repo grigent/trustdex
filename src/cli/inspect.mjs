@@ -1,3 +1,5 @@
+import os from 'node:os';
+import path from 'node:path';
 import process from 'node:process';
 
 import { inspectGeminiSettings } from '../gemini-settings.mjs';
@@ -5,6 +7,7 @@ import { inspectDevinSettings } from '../devin-settings.mjs';
 import { inspectSkillText, inspectPluginManifest } from '../extensions.mjs';
 import { getPolicyPack } from '../policy-packs.mjs';
 import { formatScanRepo, scanRepoExitCode, scanRepository } from '../scan-repo.mjs';
+import { formatScanSkills, scanInstalledSkills, scanSkillsExitCode } from '../skill-scan.mjs';
 import { readInputText, readJson, emitInspection, hasFlag } from './common.mjs';
 import {
   evaluateMcp,
@@ -121,4 +124,18 @@ export async function scanRepoCommand(args) {
   const report = await scanRepository(directories[0] || '.');
   console.log(hasFlag(args, '--json') ? JSON.stringify(report, null, 2) : formatScanRepo(report));
   process.exitCode = scanRepoExitCode(report);
+}
+
+// `trustdex scan-skills [project-dir] [--json]`: every skill installed for the agents
+// TrustDex knows, in the home folder and the project folder, plus, on Windows, the files
+// the LeaderboardCoup stealer leaves behind.
+export async function scanSkillsCommand(args) {
+  const unknown = args.slice(1).filter((arg) => arg.startsWith('-') && arg !== '--json');
+  if (unknown.length) throw new Error('scan-skills accepts only a project directory and --json.');
+  const directories = args.slice(1).filter((arg) => !arg.startsWith('-'));
+  if (directories.length > 1) throw new Error('scan-skills takes one project directory.');
+  const home = process.platform === 'win32' ? os.homedir() : process.env.HOME || os.homedir();
+  const report = scanInstalledSkills({ home, project: path.resolve(directories[0] || '.') });
+  console.log(hasFlag(args, '--json') ? JSON.stringify(report, null, 2) : formatScanSkills(report));
+  process.exitCode = scanSkillsExitCode(report);
 }

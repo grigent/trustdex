@@ -7,6 +7,7 @@ import { parseFrontmatter } from './extensions.mjs';
 import { parseTomlStatements } from './toml-lite.mjs';
 import { readRegularFile } from './ide-extensions.mjs';
 import { parseJsonLimited } from './safe-json.mjs';
+import { SKILL_ROOTS, scanSkillFolder } from './skill-scan.mjs';
 
 // Read-only, offline check of a freshly cloned repository for files that make code run
 // when the project is opened in an AI agent or editor: agent hooks, MCP servers, editor
@@ -648,6 +649,21 @@ async function scanGitHooks(scanner) {
   }
 }
 
+// Agent skills the project ships: a malicious skill runs as soon as an agent opened in
+// the project follows it. Only text from TrustDex itself goes into the summaries.
+async function scanSkills(scanner) {
+  for (const root of [...SKILL_ROOTS, 'skills']) {
+    for (const entry of await scanner.list(root, 'agent-skill')) {
+      if (!entry.isDirectory()) continue;
+      const relative = `${root}/${entry.name}`;
+      const shown = displayPath(relative);
+      for (const item of scanSkillFolder(path.join(scanner.root, ...relative.split('/')), shown)) {
+        scanner.add(finding(displayPath(item.path), 'agent-skill', item.action, item.signals, item.summary));
+      }
+    }
+  }
+}
+
 // Returns { kind: 'trustdex-scan-repo', findings } with findings sorted by path.
 export async function scanRepository(directory) {
   const root = await fs.realpath(path.resolve(directory));
@@ -662,6 +678,7 @@ export async function scanRepository(directory) {
   await scanVsCode(scanner);
   await scanCursorRules(scanner);
   await scanGitHooks(scanner);
+  await scanSkills(scanner);
   if (scanner.limited) {
     scanner.add(finding('.', 'scan-limit', 'ask', ['scan-limit-reached'],
       'scan stopped at a file or entry limit; part of the repository was not checked'));

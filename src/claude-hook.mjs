@@ -26,6 +26,7 @@ import { actionDigest } from './approvals.mjs';
 import { mentionsPackageTool } from './install-command.mjs';
 import { MAX_DISPLAY_NAME, displayText, plainStopLine } from './messages.mjs';
 import { guardPowerShellCommand } from './powershell-guard.mjs';
+import { skillRunItems } from './guard/skill-run.mjs';
 
 const posixPath = nodePath.posix;
 
@@ -319,6 +320,7 @@ export async function evaluateToolCall(input, options = {}) {
     const command = toolInput.command;
     if (typeof command !== 'string' || !command.trim()) return items;
     items.push(...guardBashCommand(command, paths, { cwd, readScript: options.readScript, allowStartupItems: options.policy?.allowStartupItems }));
+    items.push(...skillRunItems(command, cwd, options.home ? { home: options.home } : {}));
     items.push(...(await evaluateInstallCommand(command, options)).items);
     if (alsoPowerShell(input)) {
       // Grok Build and Gemini CLI on Windows: the same command may run in PowerShell instead.
@@ -333,6 +335,7 @@ export async function evaluateToolCall(input, options = {}) {
     if (typeof command !== 'string' || !command.trim()) return items;
     const guarded = guardPowerShellCommand(command, paths, { cwd, readScript: options.readScript, allowStartupItems: options.policy?.allowStartupItems });
     items.push(...guarded.items);
+    items.push(...skillRunItems(command, cwd, options.home ? { home: options.home } : {}));
     // External package tools (npm, pip, ...) get the same registry checks as in Bash.
     for (const external of guarded.externalCommands) {
       items.push(...(await evaluateInstallCommand(external, options)).items);
@@ -346,7 +349,10 @@ export async function evaluateToolCall(input, options = {}) {
     // Any other MCP tool may read or write files or run commands.
     const guarded = guardMcpTool(tool, toolInput, paths, { cwd, readScript: options.readScript, allowStartupItems: options.policy?.allowStartupItems });
     items.push(...guarded.items);
-    for (const command of guarded.commands) items.push(...(await evaluateInstallCommand(command, options)).items);
+    for (const command of guarded.commands) {
+      items.push(...skillRunItems(command, cwd, options.home ? { home: options.home } : {}));
+      items.push(...(await evaluateInstallCommand(command, options)).items);
+    }
   } else {
     items.push(...guardFileTool(tool, toolInput, paths, { cwd }));
   }

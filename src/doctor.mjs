@@ -26,6 +26,7 @@ import { spawnSync } from 'node:child_process';
 
 import { AGENTS, CURSOR_REQUIRED_TOOLS, agentSettingsPath, detectAgents, launcherDenyLine, windowsCmdExe } from './init.mjs';
 import { parseJsonLimited } from './safe-json.mjs';
+import { scanInstalledSkills } from './skill-scan.mjs';
 
 const HOOK_MARKER = /trustdex\.mjs['"]?\s+(?:claude|gemini|codex|cursor)-hook/;
 // The launcher hook is the launcher's path alone, or, for a user folder with spaces or
@@ -506,7 +507,15 @@ export function runDoctor({ home, platform = process.platform, test = false, git
       if (result.status !== STATUS.OK) result.fix = fixCommand(result.agent);
     }
   }
-  return { kind: 'trustdex-doctor', agents };
+  // Installed skills for every agent, and on Windows the stealer files of the
+  // LeaderboardCoup campaign. Read-only.
+  let skills;
+  try {
+    skills = scanInstalledSkills({ home, platform, env });
+  } catch {
+    skills = undefined;
+  }
+  return { kind: 'trustdex-doctor', agents, ...(skills ? { skills } : {}) };
 }
 
 // The JSON report: statuses, problem codes and messages, and fix commands only.
@@ -515,7 +524,8 @@ export function doctorJson(report) {
     kind: report.kind,
     agents: report.agents.map(({ agent, name, status, settingsPath, problems, fix, test }) => ({
       agent, name, status, settingsPath, problems, fix, ...(test ? { test } : {})
-    }))
+    })),
+    ...(report.skills ? { skills: report.skills } : {})
   };
 }
 
@@ -538,6 +548,14 @@ export function formatDoctor(report, { tested = false } = {}) {
     if (result.agent === 'codex' && result.status === STATUS.OK) {
       lines.push('  Note: Codex runs the hook only after you trust it once: type /hooks in Codex.');
     }
+  }
+  if (report.skills) {
+    const bad = report.skills.findings.filter((item) => item.action === 'block');
+    const look = report.skills.findings.filter((item) => item.action === 'ask');
+    lines.push('', bad.length
+      ? `Installed skills: ${bad.length} malicious ${bad.length === 1 ? 'finding' : 'findings'}. Delete the skill folders below before you use your agent again.`
+      : look.length ? `Installed skills: ${look.length} to look at (trustdex scan-skills shows why).` : `Installed skills: ${report.skills.scanned} checked, nothing malicious found.`);
+    for (const item of [...bad, ...look]) lines.push(`  ${item.action.toUpperCase().padEnd(5)} ${item.path}: ${item.summary}`);
   }
   const needAttention = report.agents.filter((result) => result.status !== STATUS.OK).length;
   const total = report.agents.length;

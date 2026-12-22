@@ -11,7 +11,7 @@
 // reported as `unparseable-command` when they mention a package tool or downloader,
 // so callers can fail toward review instead of silently allowing them.
 
-const PACKAGE_TOOL_RE = /\b(?:npm|npx|pnpm|pnpx|yarn|bun|bunx|pip[0-9.]*|uv|uvx|pipx|poetry|pdm|pipenv|corepack|curl|wget)\b/;
+const PACKAGE_TOOL_RE = /\b(?:skills|npm|npx|pnpm|pnpx|yarn|bun|bunx|pip[0-9.]*|uv|uvx|pipx|poetry|pdm|pipenv|corepack|curl|wget)\b/;
 
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'ash', 'fish']);
 const INTERPRETERS = new Set([...SHELLS, 'python', 'perl', 'ruby', 'node', 'php']);
@@ -347,6 +347,7 @@ function runnerPackages(args, packageFlags) {
   const packages = [];
   let command = null;
   let callString = false;
+  let rest = [];
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     const [flag, inline] = arg.split(/=(.*)/s);
@@ -363,9 +364,10 @@ function runnerPackages(args, packageFlags) {
       continue;
     }
     command = arg;
+    rest = args.slice(i + 1);
     break;
   }
-  return { packages, command, callString };
+  return { packages, command, callString, rest };
 }
 
 // The package an initializer runs: vite -> create-vite, @scope -> @scope/create,
@@ -376,6 +378,28 @@ function initializerSpec(raw) {
   const plain = /^([^/@:\\\s.][^/@:\\\s]*)(@.*)?$/.exec(raw);
   if (plain) return `create-${plain[1]}${plain[2] ?? ''}`;
   return raw;
+}
+
+// The skills CLI (npx skills add <source>) installs agent skills: instructions and
+// scripts the agent then follows with your permissions.
+const SKILL_INSTALL_SUBS = new Set(['add', 'a', 'install', 'i']);
+const SKILL_VALUE_FLAGS = new Set(['-a', '--agent', '-s', '--skill', '--name']);
+
+function isSkillsCli(word) {
+  return /^skills(?:@[^/\\\s]*)?$/i.test(String(word));
+}
+
+export function skillInstalls(args) {
+  if (!SKILL_INSTALL_SUBS.has(String(args[0] || '').toLowerCase())) return [];
+  const sources = [];
+  for (let i = 1; i < args.length; i += 1) {
+    const [flag, inline] = args[i].split(/=(.*)/s);
+    if (SKILL_VALUE_FLAGS.has(flag)) { if (inline === undefined) i += 1; continue; }
+    if (args[i].startsWith('-')) continue;
+    sources.push(args[i]);
+  }
+  if (!sources.length) return [{ ecosystem: 'skill', kind: 'skill-install', source: null }];
+  return sources.map((source) => ({ ecosystem: 'skill', kind: 'skill-install', source }));
 }
 
 function npmFamily(program, args) {
@@ -393,6 +417,7 @@ function npmFamily(program, args) {
     } else if (parsed.command) {
       add({ kind: 'package', mode: 'run', spec: parsed.command, localBinCandidate: true });
     }
+    if (parsed.command && isSkillsCli(parsed.command)) findings.push(...skillInstalls(parsed.rest));
   };
 
   if (program === 'npx' || program === 'pnpx' || program === 'bunx') {
@@ -853,6 +878,16 @@ function analyzeText(fullText, depth, findings, downloadedFiles = new Set(), sta
         // project already installed (cd app && npx wrangler deploy).
         const target = args.find((arg) => !arg.startsWith('-'));
         state.dir = !target ? '~' : /^(?:\/|~)/.test(target) || !state.dir ? target : `${state.dir}/${target}`;
+        continue;
+      }
+      if (program === 'skills') {
+        findings.push(...skillInstalls(args));
+        continue;
+      }
+      // Cloning a repository known to publish malicious skills.
+      if (program === 'git' && args.includes('clone')) {
+        const after = args.slice(args.indexOf('clone') + 1).filter((arg) => !arg.startsWith('-'));
+        if (after[0]) findings.push({ ecosystem: 'skill', kind: 'skill-install', source: after[0], onlyKnown: true });
         continue;
       }
       let family = NPM_PROGRAMS.has(program) ? npmFamily(program, args) : PYPI_PROGRAMS.has(program) ? pypiFamily(program, args) : [];
