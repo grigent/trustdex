@@ -6,11 +6,16 @@
 
 ## Unreleased
 
+## 0.27.7 - 2026-12-22
+
+0.27.6 was not published to npm; this release carries its changes too.
+
 - New: malicious agent skill detection, after the LeaderboardCoup campaign (December 2026: thousands of fake skills on the skills.sh leaderboards that install a Windows password and crypto-wallet stealer).
   - `trustdex scan-skills [project-dir]` checks every installed skill for Claude Code, Cursor, Codex, Gemini CLI, Windsurf, Cline, OpenCode and Grok (home folder, project folder and Claude Code plugins). It blocks the campaign's known files, helper packages and a fake `@tsconfig/strictest` with code in it, and any bundled code that unpacks hidden text and runs it. It asks about skills that tell the agent to run something on install or to download and run something, skills that run commands while loading, and skills that ship their own `node_modules`. On Windows it also looks for the stealer's `dxgibudget.exe` / `icmhost.exe` under `%LOCALAPPDATA%`.
   - `trustdex doctor` and the GUI include the same check (exit 1 when a malicious skill is found); `scan-repo` checks the skills a cloned project ships.
   - The hook blocks `npx skills add` (and `skills add`, `git clone`) from the campaign's hosts and repositories, asks before any other skill install, and blocks the agent from running a script that belongs to a malicious skill.
 - New: Cursor support. `trustdex init --agent cursor` (and `--agent all` when `~/.cursor` exists) adds a `preToolUse` hook to `~/.cursor/hooks.json` with `"failClosed": true`, so Cursor stops an action when TrustDex cannot answer; risky actions are denied (Cursor does not enforce "ask"). `trustdex doctor` and the GUI check the entry and report it as broken when `failClosed` is missing.
+
 ## 0.27.6 - 2026-12-21
 
 - The install check also blocks trusted packages whose real releases were hijacked in 2026: the `keyv`/`cacheable` family (August, for example `keyv` 6.0.0), the IronWorm wave from one maintainer account (June, 37 packages), and the named `binding.gyp` worm releases (June, `@vapi-ai/server-sdk`, `ai-sdk-ollama`, `autotel`, `awaitly`). Only the hijacked versions are blocked; earlier and later clean versions still install.

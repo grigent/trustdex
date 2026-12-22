@@ -6,11 +6,16 @@
 
 ## 미출시
 
+## 0.27.7 - 2026-12-22
+
+0.27.6은 npm에 올리지 않았고, 그 변경도 이번 릴리스에 함께 들어 있어요.
+
 - 새 기능: 악성 에이전트 스킬 감지. LeaderboardCoup 캠페인(2026년 12월, skills.sh 순위표를 가짜 스킬 수천 개로 채워 윈도우 비밀번호·코인 지갑 탈취 프로그램을 까는 공격)을 계기로 넣었어요.
   - `trustdex scan-skills [프로젝트 폴더]`가 Claude Code, Cursor, Codex, Gemini CLI, Windsurf, Cline, OpenCode, Grok에 설치된 모든 스킬(홈 폴더, 프로젝트 폴더, Claude Code 플러그인)을 검사해요. 캠페인에서 알려진 파일, 도우미 패키지, 코드가 든 가짜 `@tsconfig/strictest`, 숨긴 글을 풀어 실행하는 코드는 차단으로 알려요. 설치하자마자 무언가를 실행하라거나 내려받아 바로 실행하라는 스킬, 불러올 때 명령을 실행하는 스킬, 자체 `node_modules`를 넣어 온 스킬은 확인 필요로 알려요. 윈도우에서는 `%LOCALAPPDATA%`에서 탈취 프로그램 파일 `dxgibudget.exe`·`icmhost.exe`도 찾아요.
   - `trustdex doctor`와 GUI도 같은 검사를 해요(악성 스킬이 있으면 종료 코드 1). `scan-repo`는 복제한 프로젝트에 든 스킬을 검사해요.
   - 훅은 캠페인 호스트·저장소에서 `npx skills add`(그리고 `skills add`, `git clone`)를 막고, 다른 스킬 설치는 먼저 물어보며, 악성 스킬에 든 스크립트를 에이전트가 실행하지 못하게 막아요.
 - 새 기능: Cursor 지원. `trustdex init --agent cursor`(그리고 `~/.cursor`가 있으면 `--agent all`)가 `~/.cursor/hooks.json`에 `"failClosed": true`가 붙은 `preToolUse` 훅을 넣어요. TrustDex가 답하지 못하면 Cursor가 작업을 멈추고, 위험한 작업은 거부해요(Cursor는 "물어보기"를 지키지 않아요). `trustdex doctor`와 GUI가 이 항목을 확인하고, `failClosed`가 빠지면 고장으로 알려 줘요.
+
 ## 0.27.6 - 2026-12-21
 
 - 설치 검사가 2026년에 진짜 릴리스가 탈취된 믿을 만한 패키지도 막아요: `keyv`·`cacheable` 계열(8월, 예: `keyv` 6.0.0), 한 관리자 계정에서 퍼진 IronWorm(6월, 패키지 37개), 이름이 알려진 `binding.gyp` 웜 릴리스(6월, `@vapi-ai/server-sdk`, `ai-sdk-ollama`, `autotel`, `awaitly`). 탈취된 버전만 막고, 그 전후의 깨끗한 버전은 그대로 설치돼요.
