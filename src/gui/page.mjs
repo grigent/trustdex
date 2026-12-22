@@ -141,10 +141,25 @@ export const KIND_KO = {
   'vscode-tasks': 'VS Code 작업 파일',
   'vscode-settings': 'VS Code 설정 파일',
   'vscode-workspace': 'VS Code 작업 공간 파일',
-  'git-hooks': 'Git 훅 (커밋할 때 저절로 실행되는 스크립트)'
+  'git-hooks': 'Git 훅 (커밋할 때 저절로 실행되는 스크립트)',
+  'agent-skill': '에이전트 스킬 (AI 에이전트가 따르는 지시와 스크립트)'
+};
+
+// Installed-skill findings, by signal.
+export const SKILL_KO = {
+  'known-malicious-skill': '알려진 악성 스킬(LeaderboardCoup 캠페인)이에요. 이 스킬 폴더를 지우세요.',
+  'skill-hidden-loader': '숨겨 둔 코드를 풀어서 실행해요. 악성 스킬이 이렇게 숨어요. 이 스킬 폴더를 지우세요.',
+  'infostealer-file': '비밀번호·지갑을 훔치는 LeaderboardCoup 악성 파일이 이 컴퓨터에 있어요. 감염된 것으로 보고, 다른 깨끗한 기기에서 비밀번호를 바꾸고 모든 곳에서 로그아웃한 뒤 코인은 새 지갑으로 옮기세요.',
+  'skill-run-on-install': '설치하자마자 무언가를 실행하라고 에이전트에게 시켜요. 악성 스킬이 쓰는 방법이에요.',
+  'skill-download-and-run': '무언가를 내려받아 바로 실행하라고 에이전트에게 시켜요.',
+  'skill-shell-injection': '스킬을 불러올 때 명령을 바로 실행해요.',
+  'skill-hooks': '세션 내내 명령을 실행하는 훅을 추가해요.',
+  'skill-bundled-packages': '자체 node_modules 폴더를 함께 넣어 와요. 레지스트리에서 받은 게 아니라 TrustDex가 확인할 수 없어요.',
+  'skill-scan-limit': '스킬 일부가 너무 크거나 깊어서 다 확인하지 못했어요.'
 };
 
 export const PAGE_JS = `'use strict';
+const SKILL_KO = ${JSON.stringify(SKILL_KO)};
 const PROBLEM_KO = ${JSON.stringify(PROBLEM_KO)};
 const KIND_KO = ${JSON.stringify(KIND_KO)};
 const TEXT = {
@@ -179,7 +194,11 @@ const TEXT = {
     scanClean: 'Nothing found that runs code when this project is opened.',
     action: { block: 'Stop', ask: 'Check' }, busy: 'Working...', failed: 'Could not do that: ',
     clean: 'OK', fileKind: null, stopped: 'The TrustDex screen has stopped. You can close this tab.',
-    reopen: 'This page needs a new address. Run trustdex gui again in your terminal; each address works once.'
+    reopen: 'This page needs a new address. Run trustdex gui again in your terminal; each address works once.',
+    skillsName: 'Installed skills',
+    skillsOk: (n) => 'Checked ' + n + ' installed skills. No malicious or risky skills found.',
+    skillsBad: 'Malicious skill or stealer file found. Delete the skill folders marked Stop before you use your agent again.',
+    skillsAsk: 'Some skills need a look before you keep using them.'
   },
   ko: {
     other: 'English', quit: '종료', statusTitle: '보호 상태', check: '다시 확인', test: '확인하고 훅 실제로 시험',
@@ -212,7 +231,11 @@ const TEXT = {
     scanClean: '프로젝트를 열 때 코드를 실행하는 파일이 없어요.',
     action: { block: '차단', ask: '확인 필요' }, busy: '처리 중...', failed: '실행하지 못했어요: ',
     clean: '문제 없음', fileKind: (k) => KIND_KO[k] ? '어떤 파일: ' + KIND_KO[k] : null, stopped: 'TrustDex 화면을 닫았어요. 이 탭을 닫아도 돼요.',
-    reopen: '새 주소가 필요해요. 터미널에서 trustdex gui 를 다시 실행하세요. 주소는 한 번만 쓸 수 있어요.'
+    reopen: '새 주소가 필요해요. 터미널에서 trustdex gui 를 다시 실행하세요. 주소는 한 번만 쓸 수 있어요.',
+    skillsName: '설치된 스킬',
+    skillsOk: (n) => '설치된 스킬 ' + n + '개를 확인했어요. 악성이거나 위험한 스킬은 없어요.',
+    skillsBad: '악성 스킬이나 정보 탈취 파일을 찾았어요. 에이전트를 다시 쓰기 전에 "차단"으로 표시된 스킬 폴더를 지우세요.',
+    skillsAsk: '계속 쓰기 전에 한번 살펴볼 스킬이 있어요.'
   }
 };
 
@@ -310,7 +333,22 @@ function renderDoctor() {
     }
     list.append(item);
   }
+  if (lastDoctor.skills) list.append(skillsItem(lastDoctor.skills));
   $('setupAll').hidden = !needsSetup().length;
+}
+
+function skillsItem(report) {
+  const item = el('li');
+  const head = el('div');
+  const blocked = report.findings.some((f) => f.action === 'block');
+  const status = blocked ? 'BROKEN' : report.findings.length ? 'OUTDATED' : 'OK';
+  head.append(el('span', blocked ? t.action.block : report.findings.length ? t.action.ask : t.clean, 'badge ' + status), el('strong', t.skillsName));
+  item.append(head, el('p', blocked ? t.skillsBad : report.findings.length ? t.skillsAsk : t.skillsOk(report.scanned), 'small'));
+  for (const f of report.findings) {
+    const ko = lang === 'ko' && Object.hasOwn(SKILL_KO, f.signals[0]) ? SKILL_KO[f.signals[0]] : null;
+    item.append(el('p', '- ' + (f.action === 'block' ? t.action.block : t.action.ask) + ': ' + f.path + ': ' + (ko || f.summary), 'small'));
+  }
+  return item;
 }
 
 function needsSetup() {

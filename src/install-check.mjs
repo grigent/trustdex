@@ -17,6 +17,7 @@ import {
   parsePypiSpec
 } from './install-command.mjs';
 import { loadMaliciousAdvisories } from './malicious-advisories.mjs';
+import { CAMPAIGN, SKILL_HOSTS, SKILL_REPOS } from './skill-iocs.mjs';
 import { hasValidRegistryIntegrity } from './provenance-online.mjs';
 import { responseJsonLimited } from './safe-json.mjs';
 
@@ -32,6 +33,8 @@ export const SIGNAL_ACTIONS = Object.freeze({
   'package-not-found': 'block',
   'invalid-registry-metadata': 'block',
   'known-malicious-release': 'block',
+  'known-malicious-skill': 'block',
+  'skill-install': 'ask',
   'version-not-found': 'ask',
   'recent-release': 'ask',
   'new-package': 'ask',
@@ -589,6 +592,41 @@ function finish(item) {
   return item;
 }
 
+// Where a skills CLI source points: a known campaign host or repository is blocked;
+// any other skill install is asked about, because a skill is instructions and scripts
+// the agent follows with your permissions.
+export function skillSourceVerdict(source) {
+  const raw = String(source ?? '').trim();
+  let host = null;
+  let repo = null;
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`);
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) || /^[^/]+\.[a-z]{2,}(?:[/:]|$)/i.test(raw)) host = url.hostname.toLowerCase().replace(/\.$/, '');
+    if (host === 'github.com' || host === 'www.github.com') {
+      const parts = url.pathname.split('/').filter(Boolean);
+      if (parts.length >= 2) repo = `${parts[0]}/${parts[1].replace(/\.git$/i, '')}`.toLowerCase();
+    }
+  } catch {}
+  if (!host) {
+    const shorthand = /^(?:github:)?([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?(?:[/@#].*)?$/.exec(raw);
+    if (shorthand) repo = `${shorthand[1]}/${shorthand[2]}`.toLowerCase();
+  }
+  if (host && host.endsWith('.surge.sh') && SKILL_HOSTS.has(host.slice(0, -'.surge.sh'.length))) return { known: true, host };
+  if (repo && SKILL_REPOS.has(repo)) return { known: true, repo };
+  return { known: false, host, repo };
+}
+
+function skillInstallItem(source) {
+  const verdict = skillSourceVerdict(source);
+  const item = makeItem(`skill:${verdict.repo || verdict.host || 'unknown-source'}`, { kind: 'skill-install' });
+  if (verdict.known) {
+    item.signal('known-malicious-skill', `This skill source is part of the ${CAMPAIGN} campaign, whose skills install a Windows password and wallet stealer.`);
+  } else {
+    item.signal('skill-install', 'Installs an agent skill: instructions and scripts your agent will follow with your permissions. Install skills only from people you trust, and run trustdex scan-skills afterwards.');
+  }
+  return item;
+}
+
 export function overallAction(items) {
   return items.reduce((current, item) => (RANK[item.action] > RANK[current] ? item.action : current), 'allow');
 }
@@ -629,6 +667,11 @@ export async function evaluateInstallCommand(command, options = {}) {
       const item = makeItem('command:unchecked-install');
       item.signal('unchecked-install', 'TrustDex could not check this install: the package tool runs in a way TrustDex does not follow, so its packages were not looked up.');
       items.push(item);
+      continue;
+    }
+    if (finding.kind === 'skill-install') {
+      if (finding.onlyKnown && !skillSourceVerdict(finding.source).known) continue;
+      items.push(skillInstallItem(finding.source));
       continue;
     }
     if (finding.kind === 'custom-registry') {

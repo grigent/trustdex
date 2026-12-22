@@ -14,6 +14,14 @@ Usage:
       hooks. Offline and read-only; symlinks are not followed and no values are printed.
       Exit 0 nothing found, 1 ASK, 2 BLOCK.
 
+  trustdex scan-skills [project-dir] [--json]
+      Check every skill installed for Claude Code, Cursor, Codex, Gemini CLI, Windsurf,
+      Cline, OpenCode and Grok (home folder, the project folder, and Claude Code plugins)
+      for known malicious skills such as the LeaderboardCoup campaign, hidden loaders, and
+      instructions to run code on install. On Windows it also looks for the files that
+      campaign's password stealer leaves. Offline and read-only. Exit 0 nothing found,
+      1 ASK, 2 BLOCK.
+
   trustdex inspect-skill <SKILL.md> [--pack ...] [--policy policy.json] [--json]
   trustdex inspect-plugin <plugin.json> [--pack ...] [--policy policy.json] [--json]
   trustdex inspect-ide-extensions <extensions-dir> [--pack ...] [--policy policy.json] [--json]

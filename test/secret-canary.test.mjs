@@ -276,6 +276,11 @@ test('no command prints or stores a planted value', () => {
     assert.equal(result.status, 2, `${args.join(' ')}: ${result.stderr}`);
     assertNoLeak(args, result);
   }
+  for (const args of [['scan-skills', files.repo], ['scan-skills', files.repo, '--json']]) {
+    const result = run(args);
+    assert.ok([0, 1, 2].includes(result.status), `${args.join(' ')}: ${result.stderr}`);
+    assertNoLeak(args, result);
+  }
   const o = (name) => path.join(out, name);
   const steps = [
     ...inspections.flatMap((args) => [args, [...args, '--json'], [...args, '--decisions']]),

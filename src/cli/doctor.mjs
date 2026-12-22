@@ -18,5 +18,6 @@ export async function doctorCommand(args) {
   const report = runDoctor({ home, test, gitBash: windows ? findGitBash() : undefined });
   if (args.includes('--json')) console.log(JSON.stringify(doctorJson(report), null, 2));
   else console.log(formatDoctor(report, { tested: test }));
-  if (report.agents.some((result) => result.status !== 'OK')) process.exitCode = 1;
+  if (report.agents.some((result) => result.status !== 'OK') ||
+    report.skills?.findings.some((item) => item.action === 'block')) process.exitCode = 1;
 }
