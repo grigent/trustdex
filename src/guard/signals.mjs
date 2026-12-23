@@ -12,6 +12,15 @@ export const GUARD_SIGNAL_ACTIONS = Object.freeze({
   'remote-config-change': 'ask'
 });
 
-export function signalItem(name, signal, reason) {
-  return { name, kind: 'agent-action', signals: [signal], reasons: [reason], action: GUARD_SIGNAL_ACTIONS[signal] };
+// `detail` (optional) says what matched, for the person deciding: the program and the
+// protected path or pattern as the command named it. Never arguments, file contents
+// or values.
+export function signalItem(name, signal, reason, detail = null) {
+  const item = { name, kind: 'agent-action', signals: [signal], reasons: [reason], action: GUARD_SIGNAL_ACTIONS[signal] };
+  // Only a plain program name is kept (a long or odd first word could be data).
+  const base = detail && typeof detail.program === 'string' ? detail.program.split(/[\\/]/).pop() : '';
+  const program = /^[A-Za-z0-9._+-]{1,40}$/.test(base) ? base : null;
+  const match = detail && typeof detail.match === 'string' && detail.match ? detail.match : null;
+  if (program || match) item.detail = { ...(program ? { program } : {}), ...(match ? { match } : {}) };
+  return item;
 }

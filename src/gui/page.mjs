@@ -187,6 +187,7 @@ const TEXT = {
     done: (r) => 'Done. Start a new ' + r.agentName + ' session for protection to take effect.' + (r.agent === 'codex' ? ' Then type /hooks in Codex and trust the TrustDex hook.' : '') + (r.backupPath ? ' Previous settings: ' + r.backupPath : ''),
     pendingTitle: 'Actions waiting for your approval',
     pendingHint: 'Allow one only if you asked for it yourself. "Open approval window" lets you allow it with your fingerprint, face or PIN; you can also type the command shown in your own terminal (or approve it in Slack if you set that up).',
+    whoAgent: 'Agent', whoProgram: 'Program', whoMatch: 'Matched', whoFolder: 'Folder',
     openWindow: 'Open approval window', windowOpened: 'The approval window opened in your browser.', windowFailed: 'The approval window could not open here. Use the command below instead.',
     refresh: 'Refresh', noneWaiting: 'No actions are waiting for approval.', expires: (t) => 'expires ' + t,
     approveWith: 'To allow it, type in your own terminal:',
@@ -225,6 +226,7 @@ const TEXT = {
     done: (r) => '완료. 보호가 적용되도록 ' + r.agentName + '을(를) 새로 시작하세요.' + (r.agent === 'codex' ? ' 그다음 Codex에서 /hooks 를 입력해 TrustDex 훅을 신뢰하세요.' : '') + (r.backupPath ? ' 이전 설정: ' + r.backupPath : ''),
     pendingTitle: '허용을 기다리는 작업',
     pendingHint: '직접 시킨 작업일 때만 허용하세요. "확인 창 열기"를 누르면 지문·얼굴·PIN으로 허용할 수 있어요. 보이는 명령을 본인 터미널에 입력해도 돼요 (슬랙 승인을 설정했다면 슬랙에서도 돼요).',
+    whoAgent: '에이전트', whoProgram: '프로그램', whoMatch: '걸린 곳', whoFolder: '작업 폴더',
     openWindow: '확인 창 열기', windowOpened: '브라우저에 확인 창을 열었어요.', windowFailed: '여기서는 확인 창을 열 수 없어요. 아래 명령을 대신 쓰세요.',
     refresh: '새로고침', noneWaiting: '허용을 기다리는 작업이 없어요.', expires: (t) => t + '까지',
     approveWith: '허용하려면 본인 터미널에 입력:',
@@ -412,7 +414,9 @@ function renderPending() {
     for (const thing of entry.items) {
       // Plain words first: the Korean label, or the English reason; the technical name last.
       const words = lang === 'ko' && thing.labelsKo.length ? thing.labelsKo.join(', ') : thing.reasons.join(' ');
-      item.append(el('p', '- ' + (words || thing.name) + (words ? ' (' + thing.name + ')' : ''), 'small'));
+      item.append(el('p', '- ' + (words || thing.name), 'small'));
+      const facts = [[t.whoAgent, entry.agent], [t.whoProgram, thing.program], [t.whoMatch, thing.match], [t.whoFolder, entry.cwd]];
+      for (const [label, value] of facts) if (value) item.append(el('p', '  ' + label + ': ' + value, 'small'));
     }
     const row = el('div', undefined, 'row');
     const open = el('button', t.openWindow, 'primary');

@@ -24,6 +24,7 @@ import os from 'node:os';
 import nodePath from 'node:path';
 
 import { classifyPath, canonicalGuardPath, guardBashCommand, signalItem, toPosix } from './agent-guard.mjs';
+import { protectedEntry } from './guard/paths.mjs';
 import { RUN_KEY, WMI_SUBSCRIPTION, WMI_WRITERS, windowsStartupCommand } from './guard/windows-startup.mjs';
 import { WINDOWS_VAULT_TEXT, windowsVaultRead } from './guard/secrets.mjs';
 
@@ -452,9 +453,9 @@ function dotNetRegistryWrite(text) {
 // versions of external program calls (npm, pip, ...) for the package checks.
 export function guardPowerShellCommand(command, paths, options = {}) {
   const items = [];
-  const add = (name, signal, reason, action) => {
+  const add = (name, signal, reason, action, detail = null) => {
     if (items.some((item) => item.signals[0] === signal)) return;
-    const item = signalItem(name, signal, reason);
+    const item = signalItem(name, signal, reason, detail ? { program: detail.program, match: protectedEntry(detail.match, paths, { ...options, home }) } : null);
     if (action) item.action = action;
     items.push(item);
   };
@@ -628,10 +629,10 @@ export function guardPowerShellCommand(command, paths, options = {}) {
     if (!value || /^\$/.test(value)) continue;
     const kinds = classify(value, at);
     if (kinds.includes('secret') && !allExistence) {
-      add('command:credential-store', 'secret-access', 'Reads or copies a credential store such as an SSH key, token file, browser login data, or the Windows credential vault.');
+      add('command:credential-store', 'secret-access', 'Reads or copies a credential store such as an SSH key, token file, browser login data, or the Windows credential vault.', undefined, { program: 'PowerShell', match: value });
     }
     if (kinds.includes('config') && writesSomething) {
-      add('command:agent-or-gate-config', 'guard-tamper', 'Changes agent settings, MCP configuration, or TrustDex itself; a changed gate can no longer protect you.');
+      add('command:agent-or-gate-config', 'guard-tamper', 'Changes agent settings, MCP configuration, or TrustDex itself; a changed gate can no longer protect you.', undefined, { program: 'PowerShell', match: value });
     }
     if (kinds.includes('persistence') && writesSomething) {
       add('command:startup-item', 'persistence-change', 'Adds or changes something that runs automatically at sign-in or in every new shell.');

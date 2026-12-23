@@ -6,10 +6,10 @@ import nodePath from 'node:path';
 import { CommandParseError, splitHeredocs } from '../install-command.mjs';
 import { REMOVAL_CODE_RE, copyDestinations, folderConfigName, folderConfigReach, folderSecretReach, holdsProtected, movesOrDeletes } from './bulk.mjs';
 import { startsAgentWithoutGuardrails } from './agent-bypass.mjs';
-import { EXISTENCE_PROGRAMS, READ_ONLY_PROGRAMS, SCRIPT_INTERPRETERS, SHELLS, gitMessageIndexes, inputRedirectionSources, isRedirection, pathCandidates, programName, redirectionTargets, stripWrappers } from './command-words.mjs';
+import { EXISTENCE_PROGRAMS, READ_ONLY_PROGRAMS, SCRIPT_INTERPRETERS, SHELLS, gitMessageIndexes, agentPromptIndexes, inputRedirectionSources, isRedirection, pathCandidates, programName, redirectionTargets, stripWrappers } from './command-words.mjs';
 import { PTY_CODE_RE, PTY_MARKER, collectCommands, scriptFileCommands } from './commands.mjs';
 import { AGENT_CONFIG_CLIS, launchctlStartAllowed } from './config-and-startup.mjs';
-import { canonicalGuardPath, classifyPath, expandHome, toPosix } from './paths.mjs';
+import { canonicalGuardPath, classifyPath, expandHome, protectedEntry, toPosix } from './paths.mjs';
 import { commandIsReadOnly } from './read-only.mjs';
 import { remoteFindings } from './remote.mjs';
 import { DOTENV_RE, ENV_DUMPERS, KEYCHAIN_READ, KEY_USERS, NETWORK_SENDERS, WINDOWS_VAULT_TEXT, windowsVaultRead } from './secrets.mjs';
@@ -33,11 +33,12 @@ export function guardFileTool(toolName, toolInput, paths, options = {}) {
   const kinds = classifyPath(target, paths, options);
   const items = [];
   if (WRITE_TOOLS.has(toolName)) {
-    if (kinds.includes('config')) items.push(signalItem('file:agent-or-gate-config', 'guard-tamper', 'Changes agent settings, MCP configuration, or TrustDex itself; a changed gate can no longer protect you.'));
-    if (kinds.includes('secret')) items.push(signalItem('file:credential-store', 'secret-access', 'Writes to a credential store.'));
-    if (kinds.includes('persistence')) items.push(signalItem('file:startup-item', 'persistence-change', 'Adds or changes something that runs automatically at login or on a schedule.'));
+    const detail = { program: toolName, match: protectedEntry(target, paths, options) };
+    if (kinds.includes('config')) items.push(signalItem('file:agent-or-gate-config', 'guard-tamper', 'Changes agent settings, MCP configuration, or TrustDex itself; a changed gate can no longer protect you.', detail));
+    if (kinds.includes('secret')) items.push(signalItem('file:credential-store', 'secret-access', 'Writes to a credential store.', detail));
+    if (kinds.includes('persistence')) items.push(signalItem('file:startup-item', 'persistence-change', 'Adds or changes something that runs automatically at login or on a schedule.', detail));
   } else if (READ_TOOLS.has(toolName) && kinds.includes('secret')) {
-    items.push(signalItem('file:credential-store', 'secret-access', 'Reads a credential store such as an SSH key, token file, keychain, or browser login data.'));
+    items.push(signalItem('file:credential-store', 'secret-access', 'Reads a credential store such as an SSH key, token file, keychain, or browser login data.', { program: toolName, match: protectedEntry(target, paths, options) }));
   } else if (toolName === 'Grep' && holdsProtected(target, paths.secrets, options)) {
     // Grep prints matching lines of every file under the folder, keys included.
     items.push(signalItem('file:credential-store', 'secret-access', 'Searches a folder that holds credential stores, which prints their contents.'));
@@ -49,8 +50,10 @@ export function guardFileTool(toolName, toolInput, paths, options = {}) {
 
 export function guardBashCommand(command, paths, options = {}) {
   const items = [];
-  const add = (name, signal, reason) => {
-    if (!items.some((item) => item.signals[0] === signal)) items.push(signalItem(name, signal, reason));
+  const add = (name, signal, reason, detail = null) => {
+    // What matched is named from TrustDex's own list, never copied from the command.
+    const named = detail ? { program: detail.program, match: protectedEntry(detail.match, paths, options) } : null;
+    if (!items.some((item) => item.signals[0] === signal)) items.push(signalItem(name, signal, reason, named));
   };
   const text = String(command || '');
 
@@ -70,7 +73,7 @@ export function guardBashCommand(command, paths, options = {}) {
     const mentions = [...paths.config, ...paths.secrets, ...paths.persistence]
       .some((entry) => lower.includes(entry.replace(/[*/]+$/, '').toLowerCase().split('/').slice(-2).join('/')));
     if (mentions || /\.claude|\.ssh|launchagents|keychain/i.test(text)) {
-      add('command:unparsed', 'unparseable-guarded-command', 'The command could not be parsed and refers to protected files.');
+      add('command:unparsed', 'unparseable-guarded-command', 'The command could not be parsed and refers to protected files.', { program: (text.trim().split(/\s+/)[0] || '').slice(0, 60) });
     }
     return items;
   }
@@ -274,9 +277,10 @@ export function guardBashCommand(command, paths, options = {}) {
     const redirectTargets = redirectionTargets(argv);
     for (const target of redirectTargets) {
       const kinds = classifyPath(target, paths, pathOptions);
-      if (kinds.includes('config')) add('command:agent-or-gate-config', 'guard-tamper', 'Changes agent settings, MCP configuration, or TrustDex itself; a changed gate can no longer protect you.');
-      if (kinds.includes('persistence')) add('command:startup-item', 'persistence-change', 'Adds or changes something that runs automatically at login or on a schedule.');
-      if (kinds.includes('secret')) add('command:credential-store', 'secret-access', 'Writes into a credential store.');
+      const detail = { program, match: target };
+      if (kinds.includes('config')) add('command:agent-or-gate-config', 'guard-tamper', 'Changes agent settings, MCP configuration, or TrustDex itself; a changed gate can no longer protect you.', detail);
+      if (kinds.includes('persistence')) add('command:startup-item', 'persistence-change', 'Adds or changes something that runs automatically at login or on a schedule.', detail);
+      if (kinds.includes('secret')) add('command:credential-store', 'secret-access', 'Writes into a credential store.', detail);
     }
     // Copies and archive extraction that write under a folder holding protected files.
     const destinations = copyDestinations(program, words, guardCwd);
@@ -297,7 +301,7 @@ export function guardBashCommand(command, paths, options = {}) {
     const inputSources = inputRedirectionSources(argv);
     for (const source of inputSources) {
       if (classifyPath(source, paths, pathOptions).includes('secret')) {
-        add('command:credential-store', 'secret-access', 'Feeds a credential store such as an SSH key or token file into a program through input redirection (<).');
+        add('command:credential-store', 'secret-access', 'Feeds a credential store such as an SSH key or token file into a program through input redirection (<).', { program, match: source });
       }
     }
     // For ssh, words after the host are a command for the remote computer, where
@@ -316,7 +320,7 @@ export function guardBashCommand(command, paths, options = {}) {
     const localWords = remote ? argv.slice(0, argv.length - words.length + remote.hostIndex + 1) : argv;
     // A git commit or tag message is text, not a file: "1~3" or " / " in it names nothing.
     const wrapperCount = argv.length - words.length;
-    const messageWords = new Set([...gitMessageIndexes(words)].map((index) => index + wrapperCount));
+    const messageWords = new Set([...gitMessageIndexes(words), ...agentPromptIndexes(words)].map((index) => index + wrapperCount));
     for (const [wordIndex, word] of localWords.entries()) {
       if (isRedirection(word) || messageWords.has(wordIndex)) continue;
       // scp and sftp use a key given with -i; a key given as a file to copy is sent away.
@@ -334,17 +338,17 @@ export function guardBashCommand(command, paths, options = {}) {
         const reachesSecrets = !remoteSpec && !isCode && !destinationWords.has(word) && folderSecretReach(candidate, program, words, paths, pathOptions);
         if ((kinds.includes('secret') || reachesSecrets) &&
             (!existenceOnly || echoedToXargs) && !keyArgument) {
-          add('command:credential-store', 'secret-access', 'Reads or copies a credential store such as an SSH key, token file, keychain, or browser login data.');
+          add('command:credential-store', 'secret-access', 'Reads or copies a credential store such as an SSH key, token file, keychain, or browser login data.', { program, match: candidate });
         }
         if (candidate !== words[0] && ((removes && folderConfigReach(candidate, paths, pathOptions)) || (codeRemoves && folderConfigName(candidate)))) {
-          add('command:agent-or-gate-config', 'guard-tamper', 'Moves or deletes a folder that holds agent settings or TrustDex itself; a removed gate can no longer protect you.');
+          add('command:agent-or-gate-config', 'guard-tamper', 'Moves or deletes a folder that holds agent settings or TrustDex itself; a removed gate can no longer protect you.', { program, match: candidate });
         }
         if (kinds.includes('config') && !readOnly) {
-          add('command:agent-or-gate-config', 'guard-tamper', 'Changes agent settings, MCP configuration, or TrustDex itself; a changed gate can no longer protect you.');
+          add('command:agent-or-gate-config', 'guard-tamper', 'Changes agent settings, MCP configuration, or TrustDex itself; a changed gate can no longer protect you.', { program, match: candidate });
         }
         // ssh reads its config and keys (-F, -i); it does not change them.
         if (kinds.includes('persistence') && !readOnly && !/^(?:ssh|autossh|mosh|ssh-add)$/.test(program)) {
-          add('command:startup-item', 'persistence-change', 'Adds or changes something that runs automatically at login or on a schedule.');
+          add('command:startup-item', 'persistence-change', 'Adds or changes something that runs automatically at login or on a schedule.', { program, match: candidate });
         }
       }
     }

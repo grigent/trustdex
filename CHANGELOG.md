@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- Fix: a prompt handed to an AI agent CLI as an argument (`codex exec "..."`, `gemini -p "..."`, `claude -p "..."`, `devin`, `opencode` and others) is no longer read as files the command touches, so an agent that runs other agents as workers is not stopped just because its prompt mentions `~/.ssh` or `.env`. Real reads around such a call are still stopped: `$(cat ~/.ssh/id_rsa)` inside the prompt, a secret piped or redirected into it, a lone path given to the CLI (for example an attached image), and commands chained after it.
+- The approval window and `trustdex gui` now say what was stopped in plain words (a title such as "Reading a password, key or login file") and show the agent, the program and the protected entry from TrustDex's own list that matched (for example `~/.ssh/id_*`). The command text, file names and folders are still not stored.
 ## 0.27.8 - 2026-12-23
 
 0.27.7 was not published to npm; this release carries its changes too. The approval window has been tested with a software stand-in for the passkey, not yet on a real Windows Hello or Touch ID device.

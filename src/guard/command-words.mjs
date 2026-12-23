@@ -46,6 +46,26 @@ const GIT_TEXT_OPTION_INLINE = /^--(?:message|trailer|author)=/;
 const GIT_SHORT_MESSAGE = /^-[aqvsn]*m$/;
 const GIT_SHORT_MESSAGE_INLINE = /^-[aqvsn]*m./s;
 
+// AI coding agents that are often run as workers by another agent, with the task
+// given as a prompt argument (codex exec "...", gemini -p "...", claude -p "...").
+const AGENT_CLIS = new Set(['codex', 'gemini', 'claude', 'devin', 'cursor-agent', 'opencode', 'qwen', 'grok', 'aider', 'amp', 'goose', 'copilot', 'crush', 'kiro', 'droid']);
+
+// Indexes in `words` (wrappers removed) that are prompt text for an agent CLI: an
+// argument with a space or line break in it is a sentence, not a file the command
+// is given. A path given on its own (a flag value or a lone argument, such as
+// codex exec -i ~/.ssh/id_rsa) is still a path and is still checked. What the prompt
+// asks for is the worker agent's own action, which that agent's hook checks.
+function agentPromptIndexes(words) {
+  const out = new Set();
+  if (!AGENT_CLIS.has(programName(words[0] || '').replace(/\.(?:exe|cmd|ps1)$/i, ''))) return out;
+  for (let i = 1; i < words.length; i += 1) {
+    const word = String(words[i]);
+    const value = word.startsWith('-') && word.includes('=') ? word.slice(word.indexOf('=') + 1) : word;
+    if (/\s/.test(value)) out.add(i);
+  }
+  return out;
+}
+
 // Indexes in `words` (a git command, wrappers removed) that are message text.
 function gitMessageIndexes(words) {
   const out = new Set();
@@ -168,6 +188,8 @@ export {
   programName,
   stripWrappers,
   gitMessageIndexes,
+  agentPromptIndexes,
+  AGENT_CLIS,
   pathCandidates,
   isRedirection,
   redirectionTargets,

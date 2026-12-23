@@ -260,7 +260,17 @@ function reasonText(items, code, itemKeys, { paused = false, lang, windowOpen = 
 function summary(items) {
   return items
     .filter((item) => item.action !== 'allow')
-    .map((item) => ({ name: displayText(item.name, MAX_DISPLAY_NAME), signals: item.signals, reasons: item.reasons.map((reason) => displayText(reason)) }));
+    .map((item) => ({
+      name: displayText(item.name, MAX_DISPLAY_NAME),
+      signals: item.signals,
+      reasons: item.reasons.map((reason) => displayText(reason)),
+      // What matched, for the person deciding: the program and the protected path or
+      // pattern as the command named it. Values and file contents are never kept.
+      ...(item.detail ? { detail: {
+        ...(item.detail.program ? { program: displayText(item.detail.program, 60) } : {}),
+        ...(item.detail.match ? { match: displayText(item.detail.match, 160) } : {})
+      } } : {})
+    }));
 }
 
 // The part of a tool call an approval is bound to: what the action does, not
@@ -448,7 +458,9 @@ export async function claudeHookResponse(rawInput, options = {}) {
 
   let code = null;
   try {
-    code = store ? store.recordPending(digest, summary(items), itemKeys) : null;
+    // Only which agent asked; the folder is left out like everything else the action names.
+    const context = { agent: /^[a-z0-9-]{1,20}$/.test(String(options.agent || 'claude')) ? String(options.agent || 'claude') : 'agent' };
+    code = store ? store.recordPending(digest, summary(items), itemKeys, context) : null;
   } catch {
     code = null;
   }
