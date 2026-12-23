@@ -160,6 +160,10 @@ Usage:
       itself, credential-store access, AI agents launched without guardrails, and startup
       items. It never approves anything; by default a stopped action can only be allowed
       once by a person with trustdex allow-once (see docs/CLAUDE_HOOK.md).
+  trustdex approval-setup [--state-dir dir]
+      Register this computer's fingerprint, face or PIN (Windows Hello or Touch ID) once.
+      After that, the window that opens when TrustDex stops something can allow the
+      action once, but only with your fingerprint, face or PIN. Run it in your own terminal.
   trustdex allow-once <code> | --list [--state-dir dir]
       Allow one stopped action once within an hour. Requires an interactive terminal.
   trustdex slack-approver --config slack-approver.json [--state-dir dir] [--once]

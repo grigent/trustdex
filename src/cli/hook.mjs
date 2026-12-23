@@ -20,6 +20,7 @@ import {
   PASSKEY_FILE_NAME, b64url, newChallenge, newRequestId, passkeyRelay, readPasskeys, registrationLink, verifyRegistration, writePasskeys
 } from '../passkey.mjs';
 import { TERMINAL_TEXT, summaryLine, terminalLanguage } from './messages.mjs';
+import { openApprovalWindow } from './approval-window.mjs';
 import { MAX_DISPLAY_NAME, displayText } from '../messages.mjs';
 import { TRUSTDEX_ROOT, VERSION, readJson, getFlag, getFlags, hasFlag, label, setInspectExitCode } from './common.mjs';
 import { parseJsonLimited } from '../safe-json.mjs';
@@ -330,6 +331,7 @@ async function runHook(args, agent) {
       approvals: createApprovalStore(stateDir),
       readScript: readLocalScript,
       fingerprintScript: fingerprintLocalScript,
+      onPending: () => openApprovalWindow({ stateDir, lang: terminalLanguage() }),
       localBinExists: localBinChecker(input?.cwd),
       agent
     });

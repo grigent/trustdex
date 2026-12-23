@@ -186,7 +186,8 @@ const TEXT = {
     cannotPlan: 'Cannot be set up from this screen: ', notSetUp: 'Not set up: ',
     done: (r) => 'Done. Start a new ' + r.agentName + ' session for protection to take effect.' + (r.agent === 'codex' ? ' Then type /hooks in Codex and trust the TrustDex hook.' : '') + (r.backupPath ? ' Previous settings: ' + r.backupPath : ''),
     pendingTitle: 'Actions waiting for your approval',
-    pendingHint: 'This screen only shows them. To allow one, type the command shown in your own terminal (or approve it in Slack if you set that up). Approve only if you asked for it yourself.',
+    pendingHint: 'Allow one only if you asked for it yourself. "Open approval window" lets you allow it with your fingerprint, face or PIN; you can also type the command shown in your own terminal (or approve it in Slack if you set that up).',
+    openWindow: 'Open approval window', windowOpened: 'The approval window opened in your browser.', windowFailed: 'The approval window could not open here. Use the command below instead.',
     refresh: 'Refresh', noneWaiting: 'No actions are waiting for approval.', expires: (t) => 'expires ' + t,
     approveWith: 'To allow it, type in your own terminal:',
     scanTitle: 'Check a downloaded project', scanHint: 'Type the folder of a project you cloned. TrustDex looks for files that run code when the project is opened with an AI agent or editor. Nothing is run or changed.',
@@ -223,7 +224,8 @@ const TEXT = {
     cannotPlan: '이 화면에서 설정할 수 없어요: ', notSetUp: '설정하지 못했어요: ',
     done: (r) => '완료. 보호가 적용되도록 ' + r.agentName + '을(를) 새로 시작하세요.' + (r.agent === 'codex' ? ' 그다음 Codex에서 /hooks 를 입력해 TrustDex 훅을 신뢰하세요.' : '') + (r.backupPath ? ' 이전 설정: ' + r.backupPath : ''),
     pendingTitle: '허용을 기다리는 작업',
-    pendingHint: '이 화면은 보여주기만 해요. 허용하려면 보이는 명령을 본인 터미널에 입력하세요 (슬랙 승인을 설정했다면 슬랙에서도 돼요). 직접 요청한 작업일 때만 허용하세요.',
+    pendingHint: '직접 시킨 작업일 때만 허용하세요. "확인 창 열기"를 누르면 지문·얼굴·PIN으로 허용할 수 있어요. 보이는 명령을 본인 터미널에 입력해도 돼요 (슬랙 승인을 설정했다면 슬랙에서도 돼요).',
+    openWindow: '확인 창 열기', windowOpened: '브라우저에 확인 창을 열었어요.', windowFailed: '여기서는 확인 창을 열 수 없어요. 아래 명령을 대신 쓰세요.',
     refresh: '새로고침', noneWaiting: '허용을 기다리는 작업이 없어요.', expires: (t) => t + '까지',
     approveWith: '허용하려면 본인 터미널에 입력:',
     scanTitle: '내려받은 프로젝트 검사', scanHint: '복제한 프로젝트 폴더 경로를 입력하세요. AI 에이전트나 편집기로 열 때 코드를 실행하는 파일을 찾아요. 아무것도 실행하거나 바꾸지 않아요.',
@@ -408,9 +410,19 @@ function renderPending() {
     head.append(el('strong', entry.code), el('span', '  (' + t.expires(new Date(entry.expiresAt).toLocaleTimeString()) + ')', 'small'));
     item.append(head);
     for (const thing of entry.items) {
-      const labels = lang === 'ko' && thing.labelsKo.length ? thing.labelsKo : thing.signals;
-      item.append(el('p', '- ' + thing.name + (labels.length ? ' [' + labels.join(', ') + ']' : '') + ' ' + thing.reasons.join(' '), 'small'));
+      // Plain words first: the Korean label, or the English reason; the technical name last.
+      const words = lang === 'ko' && thing.labelsKo.length ? thing.labelsKo.join(', ') : thing.reasons.join(' ');
+      item.append(el('p', '- ' + (words || thing.name) + (words ? ' (' + thing.name + ')' : ''), 'small'));
     }
+    const row = el('div', undefined, 'row');
+    const open = el('button', t.openWindow, 'primary');
+    open.type = 'button';
+    open.addEventListener('click', () => busy(open, async () => {
+      const result = await api('POST', '/api/window', {});
+      notice(result.opened ? t.windowOpened : t.windowFailed, result.opened);
+    }));
+    row.append(open);
+    item.append(row);
     const how = el('p', t.approveWith + ' ', 'small');
     how.append(el('code', 'trustdex allow-once ' + entry.code));
     item.append(how);

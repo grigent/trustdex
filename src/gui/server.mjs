@@ -9,7 +9,8 @@
 //     shown first and applied only with the plan's one-time id), scan a folder
 //     (read-only), quit
 // There is no route to uninstall, approve a stopped action, change the policy
-// or switch a hook off; unknown routes answer 404.
+// or switch a hook off; unknown routes answer 404. It can open the approval window,
+// where allowing needs the person's fingerprint, face or PIN.
 //
 // Every request must name the server as Host exactly (127.0.0.1:<port>, against
 // DNS rebinding). API requests must carry the per-run token in a header (compared
@@ -31,6 +32,7 @@ import { AGENTS, applyInit, describePlan, detectAgents, planInit } from '../init
 import { scanRepository } from '../scan-repo.mjs';
 import { SIGNAL_LABELS } from '../slack-approver.mjs';
 import { PAGE_CSS, PAGE_HTML, PAGE_JS } from './page.mjs';
+import { openApprovalWindow } from '../cli/approval-window.mjs';
 import { parseJsonLimited } from '../safe-json.mjs';
 
 export const IDLE_MS = 30 * 60 * 1000;
@@ -65,14 +67,14 @@ export function tokenMatches(presented, token) {
   return crypto.timingSafeEqual(a, b);
 }
 
-class HttpError extends Error {
+export class HttpError extends Error {
   constructor(status, message) {
     super(message);
     this.status = status;
   }
 }
 
-function readBody(request) {
+export function readBody(request) {
   return new Promise((resolve, reject) => {
     const type = String(request.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
     if (type !== 'application/json') return reject(new HttpError(415, 'JSON body required.'));
@@ -279,6 +281,9 @@ export async function startGuiServer({
         findings: report.findings.map(({ path: file, kind, action, summary }) => ({ path: file, kind, action, summary }))
       };
     },
+    // Opens the approval window, where allowing needs the person's fingerprint, face
+    // or PIN (src/approval-window.mjs). This screen itself still approves nothing.
+    'POST /api/window': () => ({ opened: openApprovalWindow({ stateDir, lang, platform, env }) }),
     'POST /api/quit': () => {
       setImmediate(stop);
       return { stopped: true };
