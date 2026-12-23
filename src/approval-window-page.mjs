@@ -46,6 +46,26 @@ button:disabled { opacity: 0.5; cursor: default; }
 .notice.good { background: rgba(0, 170, 80, 0.18); }
 `;
 
+// Plain titles for what was stopped, by signal.
+const TITLES = {
+  en: {
+    'secret-access': 'Reading a password, key or login file', 'guard-tamper': 'Changing AI agent or TrustDex settings',
+    'persistence-change': 'Adding something that starts by itself', 'unparseable-guarded-command': 'A command TrustDex could not read, near protected files',
+    'unreviewed-script': 'Running code TrustDex cannot see', 'agent-permission-bypass': 'Starting an AI agent with its safety checks off',
+    'malicious-skill': 'Running a script from a malicious skill', 'pipe-to-shell': 'Running something straight from the internet',
+    'obfuscated-execution': 'Running hidden code', 'known-malicious-release': 'Installing a known malicious package',
+    'known-malicious-skill': 'Installing a known malicious skill', 'remote-secret-access': 'Reading secrets on a server'
+  },
+  ko: {
+    'secret-access': '비밀번호·키·로그인 파일 읽기', 'guard-tamper': 'AI 에이전트나 TrustDex 설정 바꾸기',
+    'persistence-change': '저절로 실행되는 것 추가', 'unparseable-guarded-command': '보호 파일 근처의 알아볼 수 없는 명령',
+    'unreviewed-script': '내용을 볼 수 없는 코드 실행', 'agent-permission-bypass': '안전장치를 끈 AI 에이전트 실행',
+    'malicious-skill': '악성 스킬의 스크립트 실행', 'pipe-to-shell': '인터넷에서 받은 것을 바로 실행',
+    'obfuscated-execution': '숨긴 코드 실행', 'known-malicious-release': '악성으로 알려진 패키지 설치',
+    'known-malicious-skill': '악성으로 알려진 스킬 설치', 'remote-secret-access': '서버의 비밀값 읽기'
+  }
+};
+
 const TEXT = {
   en: {
     intro: 'Your AI agent tried something TrustDex stopped. Read what it was. Allow it only if you asked for it yourself.',
@@ -58,7 +78,7 @@ const TEXT = {
     register: 'Register', registered: 'Registered. You can close this window.',
     empty: 'Nothing is waiting. You can close this window.',
     foot: 'If you do nothing, the action stays stopped. This window closes by itself after a while.',
-    expires: 'Waits until {time}', reopen: 'This window needs a new address. It opens again the next time TrustDex stops something.'
+    expires: 'Waits until {time}', agent: 'Agent', program: 'Program', match: 'Matched', cwd: 'Folder', reopen: 'This window needs a new address. It opens again the next time TrustDex stops something.'
   },
   ko: {
     intro: 'AI 에이전트가 하려던 일을 TrustDex가 멈췄어요. 무엇인지 읽어 보고, 직접 시킨 일일 때만 허용하세요.',
@@ -71,13 +91,14 @@ const TEXT = {
     register: '등록하기', registered: '등록했어요. 이 창은 닫아도 돼요.',
     empty: '기다리는 작업이 없어요. 이 창은 닫아도 돼요.',
     foot: '아무것도 누르지 않으면 작업은 계속 막혀 있어요. 이 창은 조금 뒤에 저절로 닫혀요.',
-    expires: '{time}까지 기다려요', reopen: '이 창은 새 주소가 필요해요. 다음에 TrustDex가 무언가를 막으면 다시 열려요.'
+    expires: '{time}까지 기다려요', agent: '에이전트', program: '프로그램', match: '걸린 곳', cwd: '작업 폴더', reopen: '이 창은 새 주소가 필요해요. 다음에 TrustDex가 무언가를 막으면 다시 열려요.'
   }
 };
 
 export function approvalPageJs() {
   return `'use strict';
 const TEXT = ${JSON.stringify(TEXT)};
+const TITLES = ${JSON.stringify(TITLES)};
 let token = null;
 let lang = (navigator.languages || [navigator.language || 'en']).some((l) => /^ko/i.test(String(l))) ? 'ko' : 'en';
 let t = TEXT[lang];
@@ -111,9 +132,11 @@ function render() {
   for (const entry of state.setup ? [] : state.pending) {
     const item = el('li');
     for (const part of entry.items) {
-      item.append(el('strong', part.name));
-      const words = lang === 'ko' && part.labelsKo.length ? part.labelsKo : part.reasons;
-      for (const line of words) item.append(el('p', line, 'small'));
+      const title = part.signals.map((signal) => TITLES[lang][signal]).find(Boolean) || part.name;
+      item.append(el('strong', title));
+      const facts = [[t.agent, entry.agent], [t.program, part.program], [t.match, part.match], [t.cwd, entry.cwd]];
+      for (const [label, value] of facts) if (value) item.append(el('p', label + ': ' + value, 'small'));
+      if (lang !== 'ko') for (const line of part.reasons) item.append(el('p', line, 'small'));
     }
     item.append(el('p', t.expires.split('{time}').join(new Date(entry.expiresAt).toLocaleTimeString()), 'small'));
     const row = el('div', undefined, 'row');

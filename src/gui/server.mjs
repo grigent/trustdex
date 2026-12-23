@@ -122,16 +122,21 @@ function existingStrictHook(settingsPath) {
 // its name, signals and reasons.
 export function pendingView(entries) {
   const strings = (list) => (Array.isArray(list) ? list.filter((value) => typeof value === 'string') : []);
+  const text = (value, limit) => (typeof value === 'string' ? value.slice(0, limit) : null);
   return entries.map((entry) => ({
     code: String(entry.code),
     expiresAt: Number(entry.expiresAt),
+    agent: text(entry.context?.agent, 30),
+    cwd: text(entry.context?.cwd, 200),
     items: (Array.isArray(entry.summary) ? entry.summary : []).map((item) => {
       const signals = strings(item?.signals);
       return {
         name: String(item?.name ?? ''),
         signals,
         labelsKo: signals.map((signal) => SIGNAL_LABELS.ko[signal]).filter(Boolean),
-        reasons: strings(item?.reasons)
+        reasons: strings(item?.reasons),
+        program: text(item?.detail?.program, 60),
+        match: text(item?.detail?.match, 160)
       };
     })
   }));

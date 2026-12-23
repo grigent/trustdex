@@ -124,6 +124,35 @@ function globToRegExp(pattern) {
   return new RegExp(`^${escaped}$`, 'i');
 }
 
+// The protected entry a path matched, written from the home folder (~/...), for the
+// person deciding. It comes from TrustDex's own list, never from the command.
+function matchedEntry(file, patterns, names = []) {
+  const lower = file.toLowerCase();
+  for (const rawPattern of patterns) {
+    const pattern = toPosix(rawPattern);
+    if (pattern.endsWith(path.sep)) {
+      if (lower.startsWith(pattern.toLowerCase()) || `${lower}${path.sep}` === pattern.toLowerCase()) return pattern;
+    } else if (pattern.includes('*')) {
+      if (globToRegExp(pattern).test(file)) return pattern;
+    } else if (lower === pattern.toLowerCase()) {
+      return pattern;
+    }
+  }
+  const name = names.find((re) => re.test(file));
+  return name ? (/id_\(/.test(name.source) ? '~/.ssh/id_*' : '~/.codex/auth.json') : null;
+}
+
+export function protectedEntry(file, paths, { cwd = null, home = os.homedir(), platform = process.platform } = {}) {
+  if (typeof file !== 'string' || !file) return null;
+  const resolved = canonicalGuardPath(file, { cwd, home, platform });
+  const homePath = canonicalGuardPath(home, { home, platform }).replace(/\/+$/, '');
+  for (const list of [[paths.secrets, paths.secretNames], [paths.config, paths.configNames], [paths.persistence, paths.persistenceNames || []]]) {
+    const entry = matchedEntry(resolved, list[0] || [], list[1] || []);
+    if (entry) return entry.toLowerCase().startsWith(`${homePath.toLowerCase()}/`) ? `~/${entry.slice(homePath.length + 1)}` : entry;
+  }
+  return null;
+}
+
 function matchesAny(file, patterns, names = []) {
   const lower = file.toLowerCase();
   for (const rawPattern of patterns) {

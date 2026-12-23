@@ -88,18 +88,20 @@ export function createApprovalStore(stateDir = defaultStateDir(), { now = () => 
     // only item names and signals, never command text or file contents.
     // itemKeys, when given, make the approval cover those exact package versions
     // and signals for a day instead of one exact tool call.
-    recordPending(digest, summary, itemKeys = null) {
+    // context (optional): which agent asked and in which folder, shown on this computer only.
+    recordPending(digest, summary, itemKeys = null, context = null) {
       ensureDir(stateDir);
       const entries = live(readEntries(pendingFile)).filter((entry) => entry.digest !== digest);
       const code = newCode();
       const keys = Array.isArray(itemKeys) && itemKeys.length ? [...new Set(itemKeys.map(String))].sort() : null;
-      entries.push({ code, digest, summary, ...(keys ? { itemKeys: keys } : {}), createdAt: now(), expiresAt: now() + PENDING_TTL_MS });
+      const where = context && typeof context === 'object' ? { ...(context.agent ? { agent: String(context.agent) } : {}), ...(context.cwd ? { cwd: String(context.cwd) } : {}) } : null;
+      entries.push({ code, digest, summary, ...(keys ? { itemKeys: keys } : {}), ...(where && Object.keys(where).length ? { context: where } : {}), createdAt: now(), expiresAt: now() + PENDING_TTL_MS });
       writeEntries(pendingFile, entries);
       return code;
     },
 
     listPending() {
-      return live(readEntries(pendingFile)).map(({ code, summary, expiresAt }) => ({ code, summary, expiresAt }));
+      return live(readEntries(pendingFile)).map(({ code, summary, expiresAt, context }) => ({ code, summary, expiresAt, ...(context ? { context } : {}) }));
     },
 
     findPending(code) {
