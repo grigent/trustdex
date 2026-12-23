@@ -6,7 +6,12 @@
 
 ## Unreleased
 
+## 0.27.8 - 2026-12-23
+
+0.27.7 was not published to npm; this release carries its changes too. The approval window has been tested with a software stand-in for the passkey, not yet on a real Windows Hello or Touch ID device.
+
 - New: an approval window. When the hook stops an action, a small local window opens in the browser (Windows, macOS, and Linux with a desktop) that says in plain words, in English or Korean, what was stopped and why, with **Allow once** and **Keep it stopped**. Allowing needs a passkey made on this computer (Windows Hello or Touch ID: fingerprint, face or device PIN), registered once with `trustdex approval-setup` in the person's own terminal; a click, keystrokes or a request to the window's local server alone approve nothing, so the agent cannot allow its own stopped actions. If the window cannot open or nobody answers, the action stays stopped. `trustdex gui` lists waiting actions in plainer words and can open the window. Set `TRUSTDEX_NO_WINDOW=1` to turn the window off.
+
 ## 0.27.7 - 2026-12-22
 
 0.27.6 was not published to npm; this release carries its changes too.
