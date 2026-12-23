@@ -107,6 +107,16 @@ export function createApprovalStore(stateDir = defaultStateDir(), { now = () => 
       return live(readEntries(pendingFile)).find((entry) => entry.code === code) || null;
     },
 
+    // Drops a stopped action without approving it, so it stays stopped.
+    decline(code) {
+      if (!CODE_RE.test(String(code))) return false;
+      const pending = live(readEntries(pendingFile));
+      const rest = pending.filter((entry) => entry.code !== code);
+      if (rest.length === pending.length) return false;
+      writeEntries(pendingFile, rest);
+      return true;
+    },
+
     approve(code) {
       ensureDir(stateDir);
       const pending = live(readEntries(pendingFile));

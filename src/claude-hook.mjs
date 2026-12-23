@@ -213,7 +213,7 @@ function scopeText(keys) {
   return `That allows ${parts.join(' and ')}, in any command.`;
 }
 
-function reasonText(items, code, itemKeys, { paused = false, lang } = {}) {
+function reasonText(items, code, itemKeys, { paused = false, lang, windowOpen = false } = {}) {
   const itemScoped = Array.isArray(itemKeys) && itemKeys.length > 0;
   const packageScoped = itemScoped && itemKeys.some((key) => !key.startsWith('signal:'));
   const remoteOnly = itemScoped && itemKeys.every((key) => key.startsWith('signal:remote-'));
@@ -250,6 +250,9 @@ function reasonText(items, code, itemKeys, { paused = false, lang } = {}) {
     );
   } else {
     next.push('Do not retry it in another form or work around this check. Explain the risk to the user in plain words.');
+  }
+  if (code && windowOpen) {
+    next.push('A TrustDex window opened on the user\'s screen showing this action; they can allow it once there with their fingerprint, face or PIN. Tell them to check that window, wait for them, then run the identical action again. Never press, type into or call that window yourself.');
   }
   return [plain, head, ...lines, ...next].join('\n');
 }
@@ -449,11 +452,21 @@ export async function claudeHookResponse(rawInput, options = {}) {
   } catch {
     code = null;
   }
+  // The approval window on the person's screen (src/approval-window.mjs). Opening it
+  // never delays or changes the answer: the action is denied either way.
+  let windowOpen = false;
+  if (code && typeof options.onPending === 'function') {
+    try {
+      windowOpen = options.onPending(code) === true;
+    } catch {
+      windowOpen = false;
+    }
+  }
   return {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
       permissionDecision: 'deny',
-      permissionDecisionReason: reasonText(items, code, itemKeys, { lang: options.lang })
+      permissionDecisionReason: reasonText(items, code, itemKeys, { lang: options.lang, windowOpen })
     }
   };
 }

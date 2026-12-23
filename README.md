@@ -36,7 +36,7 @@ trustdex doctor --test
 
 Prefer buttons? Run `trustdex gui` for a simple screen in your browser (English and Korean) that shows the status and sets up protection after you confirm. It only opens on this computer and has no button that turns protection off.
 
-When TrustDex stops something you really want, it shows a one-time code that only you can approve in your own terminal: `trustdex allow-once <code>`.
+When TrustDex stops something, a small window opens in your browser that says what was stopped and why. If you asked for it yourself, press **Allow once** and confirm with your fingerprint, face or PIN (Windows Hello or Touch ID); the AI agent cannot press it for you. Register your fingerprint or PIN once with `trustdex approval-setup`. You can still allow it in your own terminal with the one-time code: `trustdex allow-once <code>`.
 
 ### What else it does
 

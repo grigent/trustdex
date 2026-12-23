@@ -20,6 +20,7 @@ import {
   scanRepoCommand,
   scanSkillsCommand
 } from '../src/cli/inspect.mjs';
+import { approvalSetupCommand, approvalWindowCommand } from '../src/cli/approval-window.mjs';
 import {
   snapshotSettingsCommand,
   snapshotClaudeBindingsCommand,
@@ -81,6 +82,8 @@ const COMMANDS = new Map([
   ['inspect-codex-settings-stack', inspectCodexSettingsStackCommand],
   ['scan-repo', scanRepoCommand],
   ['scan-skills', scanSkillsCommand],
+  ['approval-window', approvalWindowCommand],
+  ['approval-setup', approvalSetupCommand],
   ['snapshot-claude-settings', snapshotSettingsCommand],
   ['snapshot-codex-settings', snapshotSettingsCommand],
   ['snapshot-claude-settings-stack', snapshotSettingsCommand],
