@@ -108,7 +108,7 @@ TrustDex is early-stage. This roadmap communicates direction and is not a releas
 - TrustDex 0.27.5 protects more credential stores (agent logins, cloud and package-registry tokens, Windows vault reads) and checks or flags more package install command forms (corepack, create/init initializers, python -m tools, command wrappers, custom registries). 0.27.4 was not published to npm.
 - TrustDex 0.27.6 adds malicious and hijacked npm releases reported in late 2026, more Windows and Linux startup places (WMI subscriptions, a registry key held in a variable, systemd units and timers, at jobs), and a test that keeps personal details out of the published files. 0.27.5 was not published to npm.
 - TrustDex 0.27.7 adds malicious agent skill detection after the LeaderboardCoup campaign (`trustdex scan-skills`, doctor and GUI checks of installed skills, a check of `skills add` installs, and a hook check that stops scripts from malicious skills) and Cursor support. 0.27.6 was not published to npm.
-- TrustDex 0.27.9 stops fewer false alarms: prompts handed to agent CLIs are treated as data, stops say what matched, and code that only mentions a settings folder is not a deletion.
+- TrustDex 0.27.10 stops fewer false alarms: prompts handed to agent CLIs are treated as data, stops say what matched, and code that only mentions a settings folder is not a deletion. 0.27.9 was not published to npm.
 - TrustDex 0.27.8 adds the approval window: when the hook stops an action, a local window explains it in plain words and can allow it once with the person's fingerprint, face or PIN (a passkey registered with `trustdex approval-setup`). 0.27.7 was not published to npm.
 
 ## Now: protect everyone by default
