@@ -1,4 +1,4 @@
-// Remote approval from a phone passkey (TrustDex <-> approval server contract v2.2): off by
+// Remote approval from a phone passkey (mailbox contract v2.2): off by
 // default, fails closed, sends only the four safe fields, and approves only with a
 // signature from a saved passkey over this computer's own challenge.
 
@@ -125,7 +125,7 @@ function pendingAction(t) {
 }
 
 test('the challenge matches the server and phone page byte for byte', () => {
-  // Same values computed with the server's canonical() (approval server server).
+  // Same values computed with a server's own canonical JSON function.
   const common = { m: '노트북', n: 'A'.repeat(22), r: 'B'.repeat(22), x: 1798000000000 };
   assert.equal(challengeFor(allowFields({ ...common, a: 'Claude Code', f: '~/.ssh/id_*', p: 'cat', t: 'ABCD2345', u: '비밀번호·키·로그인 파일 읽기' })), '_Qm7S963wn6Efyka0W_LwxA_cXhNe05vbI1XepnVX80');
   assert.equal(challengeFor(setupFields(common)), '6XWqq8fARGwdN2NUzuulqlCwfgmuNOwYhajrlYYBKoI');

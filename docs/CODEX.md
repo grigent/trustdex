@@ -258,4 +258,4 @@ TrustDex uses Codex as a reviewer and maintainer assistant, with the same trust 
 
 If you contribute with Codex or another coding agent, the same AGENTS.md rules apply to your changes.
 
-To continue maintaining TrustDex with Codex or another coding agent, start from the [maintainer handoff](HANDOFF.md): code map, tests and CI, release steps, recent work and open items.
+To continue maintaining TrustDex with Codex or another coding agent, start from the [maintainer handoff](https://github.com/grigent/trustdex/blob/main/docs/HANDOFF.md): code map, tests and CI, release steps, recent work and open items.

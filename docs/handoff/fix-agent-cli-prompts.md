@@ -15,8 +15,8 @@ Windows, CodeQL and identity. macOS job was still queued (it often gets cancelle
 1. Wait for macOS CI on #260 (re-run once if cancelled), mark ready, squash-merge.
 2. Release PR titled `release: publish TrustDex v0.27.9` (bump package.json version, move Unreleased in both
    CHANGELOGs). release.yml tags and dispatches publish to the `npm` environment.
-3. npm publish waits for the maintainer's approval by approval server passkey. Never approve or remove the lock yourself.
-4. After publish: update the maintainer's Windows laptop (was 0.27.8) and check `trustdex doctor --test`.
+3. npm publish waits for the maintainer's approval. Never approve or remove the lock yourself.
+4. After publish: the maintainer updates their own installs and checks `trustdex doctor --test`.
 5. Not checked: Codex/Gemini hooks in headless worker runs (no real CLIs in CI).
 
 ## Check
