@@ -252,7 +252,7 @@ function reasonText(items, code, itemKeys, { paused = false, lang, windowOpen = 
     next.push('Do not retry it in another form or work around this check. Explain the risk to the user in plain words.');
   }
   if (code && windowOpen) {
-    next.push('A TrustDex window opened on the user\'s screen showing this action; they can allow it once there with their fingerprint, face or PIN. Tell them to check that window, wait for them, then run the identical action again. Never press, type into or call that window yourself.');
+    next.push('TrustDex asked the user to approve this action (in a TrustDex window on their screen or on their phone); they can allow it once there with their fingerprint, face or PIN. Tell them, wait for them, then run the identical action again. Never press, type into or call that window or approval page yourself.');
   }
   return [plain, head, ...lines, ...next].join('\n');
 }

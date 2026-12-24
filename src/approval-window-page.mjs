@@ -47,7 +47,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 `;
 
 // Plain titles for what was stopped, by signal.
-const TITLES = {
+export const TITLES = {
   en: {
     'secret-access': 'Reading a password, key or login file', 'guard-tamper': 'Changing AI agent or TrustDex settings',
     'persistence-change': 'Adding something that starts by itself', 'unparseable-guarded-command': 'A command TrustDex could not read, near protected files',

@@ -21,6 +21,7 @@ import {
   scanSkillsCommand
 } from '../src/cli/inspect.mjs';
 import { approvalSetupCommand, approvalWindowCommand } from '../src/cli/approval-window.mjs';
+import { remoteApprovalCommand, remoteSetupCommand } from '../src/cli/remote-approver.mjs';
 import {
   snapshotSettingsCommand,
   snapshotClaudeBindingsCommand,
@@ -84,6 +85,8 @@ const COMMANDS = new Map([
   ['scan-skills', scanSkillsCommand],
   ['approval-window', approvalWindowCommand],
   ['approval-setup', approvalSetupCommand],
+  ['remote-approval', remoteApprovalCommand],
+  ['remote-setup', remoteSetupCommand],
   ['snapshot-claude-settings', snapshotSettingsCommand],
   ['snapshot-codex-settings', snapshotSettingsCommand],
   ['snapshot-claude-settings-stack', snapshotSettingsCommand],

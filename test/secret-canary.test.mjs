@@ -729,6 +729,8 @@ test('network-facing, hook, approval, setup, codex review, and runtime commands 
   // The approval window starts only with something waiting; registration only in a terminal.
   check(['approval-window', '--state-dir', path.join(state, 'empty')], { env: hookEnv });
   check(['approval-setup', '--state-dir', path.join(state, 'empty')], { env: hookEnv });
+  check(['remote-approval', '--code', 'ABCDEFGH', '--policy-dir', path.join(state, 'empty'), '--state-dir', path.join(state, 'empty')], { env: hookEnv });
+  check(['remote-setup', '--server', 'https://relay.example.invalid:8443', '--site', 'https://relay.example.invalid', '--policy-dir', path.join(state, 'empty')], { env: hookEnv });
 
   // slack-approver: the stopped actions go to the stand-in Slack API.
   const tokenFile = write('slack/token', `xoxb-${canary()}`);
