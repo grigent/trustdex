@@ -111,7 +111,7 @@ export function guardBashCommand(command, paths, options = {}) {
     commands.some((argv) => /^(?:xargs|script|expect|unbuffer)$/.test(programName(argv[0] || '')));
   for (const argv of commands) {
     const words = argv.map(substitute);
-    if (!words.some((word) => /allow-?once|setup-?code|setup-?passkey|approval-?setup/i.test(word))) continue;
+    if (!words.some((word) => /allow-?once|setup-?code|setup-?passkey|approval-?setup|remote-?setup/i.test(word))) continue;
     const at = words.findIndex((word) => isTrustdexWord(word));
     const listsOnly = at >= 0 && words.length === at + 3 && /^allow-once$/i.test(words[at + 1]) && words[at + 2] === '--list';
     if (listsOnly) continue;

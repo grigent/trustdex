@@ -21,6 +21,8 @@ import {
 } from '../passkey.mjs';
 import { TERMINAL_TEXT, summaryLine, terminalLanguage } from './messages.mjs';
 import { openApprovalWindow } from './approval-window.mjs';
+import { startRemoteApproval } from './remote-approver.mjs';
+import { REMOTE_CONFIG_NAME, REMOTE_PASSKEY_NAME, REMOTE_TOKEN_NAME } from '../remote-approver.mjs';
 import { MAX_DISPLAY_NAME, displayText } from '../messages.mjs';
 import { TRUSTDEX_ROOT, VERSION, readJson, getFlag, getFlags, hasFlag, label, setInspectExitCode } from './common.mjs';
 import { parseJsonLimited } from '../safe-json.mjs';
@@ -318,7 +320,10 @@ async function runHook(args, agent) {
     if (policyPath) paths.config.push(path.resolve(path.dirname(policyPath), PASSKEY_FILE_NAME));
     // The Slack approver config next to the policy decides who may approve, so it
     // is protected like the policy itself.
-    const approverConfigs = policyPath ? [path.join(path.dirname(policyPath), 'slack-approver.json')] : [];
+    // The remote approver's settings and phone passkeys decide who can approve from a
+    // phone, so they are protected the same way; its relay token is a secret.
+    const approverConfigs = policyPath ? ['slack-approver.json', REMOTE_CONFIG_NAME, REMOTE_PASSKEY_NAME].map((name) => path.join(path.dirname(policyPath), name)) : [];
+    if (policyPath) paths.secrets.push(path.resolve(path.dirname(policyPath), REMOTE_TOKEN_NAME));
     for (const extra of [...approverConfigs, ...getFlags(args, '--protect')]) {
       const expanded = extra.replace(/^~(?=[\\/])/, process.env.HOME || os.homedir());
       // Keep POSIX absolute paths as written; resolve others natively.
@@ -331,7 +336,11 @@ async function runHook(args, agent) {
       approvals: createApprovalStore(stateDir),
       readScript: readLocalScript,
       fingerprintScript: fingerprintLocalScript,
-      onPending: () => openApprovalWindow({ stateDir, lang: terminalLanguage() }),
+      onPending: (code) => {
+        const remote = policyPath ? startRemoteApproval({ policyDir: path.dirname(policyPath), stateDir, code }) : false;
+        const window = openApprovalWindow({ stateDir, lang: terminalLanguage() });
+        return window || remote;
+      },
       localBinExists: localBinChecker(input?.cwd),
       agent
     });

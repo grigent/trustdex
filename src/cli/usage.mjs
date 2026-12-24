@@ -164,6 +164,10 @@ Usage:
       Register this computer's fingerprint, face or PIN (Windows Hello or Touch ID) once.
       After that, the window that opens when TrustDex stops something can allow the
       action once, but only with your fingerprint, face or PIN. Run it in your own terminal.
+  trustdex remote-setup --server https://computer-side.example[:port] --site https://approval-page.example [--name this-computer]
+      Turn on approval from your phone (off by default): when TrustDex stops something,
+      your approval server sends you a link, and you allow it once with your phone's
+      passkey (Face ID, Touch ID or PIN). Run it in your own terminal. See docs/REMOTE_APPROVAL.md.
   trustdex allow-once <code> | --list [--state-dir dir]
       Allow one stopped action once within an hour. Requires an interactive terminal.
   trustdex slack-approver --config slack-approver.json [--state-dir dir] [--once]

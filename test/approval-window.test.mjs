@@ -192,14 +192,14 @@ test('the hook opens the window after it stops an action and tells the agent not
   });
   assert.equal(opened, 1);
   assert.equal(response.hookSpecificOutput.permissionDecision, 'deny');
-  assert.match(response.hookSpecificOutput.permissionDecisionReason, /TrustDex window opened/);
-  assert.match(response.hookSpecificOutput.permissionDecisionReason, /Never press, type into or call that window yourself/);
+  assert.match(response.hookSpecificOutput.permissionDecisionReason, /TrustDex asked the user to approve this action/);
+  assert.match(response.hookSpecificOutput.permissionDecisionReason, /Never press, type into or call that window or approval page yourself/);
   // A window that fails to open changes nothing: the action stays denied.
   const failed = await claudeHookResponse({ tool_name: 'Bash', tool_input: { command: 'cat ~/.ssh/id_ed25519' }, cwd: '/Users/tester' }, {
     paths, onRisk: 'deny', policy: {}, platform: 'darwin', approvals: createApprovalStore(stateDir), onPending: () => { throw new Error('no screen'); }
   });
   assert.equal(failed.hookSpecificOutput.permissionDecision, 'deny');
-  assert.doesNotMatch(failed.hookSpecificOutput.permissionDecisionReason, /TrustDex window opened/);
+  assert.doesNotMatch(failed.hookSpecificOutput.permissionDecisionReason, /TrustDex asked the user to approve this action/);
 });
 
 test('the agent cannot run approval-setup, and the window opens only where there is a screen', () => {

@@ -6,6 +6,7 @@
 
 ## Unreleased
 
+- New, off by default: approve a stopped action from your phone (`trustdex remote-setup`, docs/REMOTE_APPROVAL.md). TrustDex speaks the approval server mailbox contract v2.2: the computer makes the challenge from the four plain facts the phone shows, sends only those facts, and checks the phone passkey's signature itself; any error leaves the action stopped.
 - `scan-repo` checks very long rule lines about ten times faster. The check for a download piped into a shell now looks at each download word and each pipe once instead of rescanning up to 500 characters from every download word; what it finds is unchanged.
 
 ## 0.27.10 - 2026-12-24
