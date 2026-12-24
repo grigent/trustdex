@@ -631,7 +631,7 @@ node ./bin/trustdex.mjs verify .trustdex/trust-record.json \
 ```yaml
 - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-- uses: grigent/trustdex@4916e9c97cf69c444d0b512c98a4c874ce7c7b61
+- uses: grigent/trustdex@2abe8058a14ce55b5b2fce3ff32ee10f0f3b6851
   with:
     config: ./mcp.json
     pack: official-first
