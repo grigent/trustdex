@@ -52,8 +52,23 @@ function holdsProtected(folder, patterns, pathOptions) {
 
 const CONFIG_FOLDER_NAMES = /(?:^|\/)\.(?:claude|codex|gemini|grok|cursor)\/?$/i;
 
-// Calls in code that delete, move, or rename files and folders.
-export const REMOVAL_CODE_RE = /\b(?:rmSync|rmdirSync|rm|rmdir|unlinkSync|unlink|renameSync|rename|rmtree|removedirs|remove|move|replace|cpSync|trash|send2trash|delete_folder|FileUtils\.rm_r|rm_rf)\b/i;
+// Calls in code that delete, move, or rename files and folders. Bare common
+// words (remove, move, replace) are not enough: list and string methods and
+// plain function names use them without touching the file system, so a call
+// must be a known file-system name, qualified by its module, a path method,
+// imported from a file-system module, fetched by name, or a shell removal
+// handed to a process runner.
+export const REMOVAL_CODE_RE = new RegExp([
+  // The lone marker word the command collector adds for code it has checked.
+  String.raw`(?:^|\s)rmSync(?:\s|$)`,
+  String.raw`\b(?:rmtree|removedirs|rmSync|rmdirSync|unlinkSync|renameSync|cpSync|send2trash|delete_folder|rm_rf)\s*\(`,
+  String.raw`\b(?:os|shutil|fs|fsp|pathlib)\s*\.\s*(?:remove|unlink|rmdir|removedirs|rename|replace|move|rm|rmtree)\s*\(`,
+  String.raw`\.\s*(?:unlink|rmdir|rename)\s*\(`,
+  String.raw`\bFileUtils\s*\.\s*rm_r\w*\s*\(`,
+  String.raw`\bfrom\s+(?:os|shutil)\s+import\b[^\n;]*\b(?:remove|rename|replace|unlink|rmdir|removedirs|rmtree|move)\b`,
+  String.raw`\bgetattr\s*\([^)]*['"](?:remove|rename|replace|unlink|rmdir|rmtree|move)['"]`,
+  String.raw`\b(?:subprocess|os\.system|os\.popen|system|popen|execSync|execFile\w*|spawnSync|spawn)\b[^\n;]*\b(?:rm|mv|rmdir|unlink|shred)\b`
+].join('|'), 'i');
 
 // A word that names an agent settings folder itself (.claude, ~/.codex, ...).
 export function folderConfigName(word) {
