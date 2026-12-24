@@ -67,7 +67,17 @@ export const REMOVAL_CODE_RE = new RegExp([
   String.raw`\bFileUtils\s*\.\s*rm_r\w*\s*\(`,
   String.raw`\bfrom\s+(?:os|shutil)\s+import\b[^\n;]*\b(?:remove|rename|replace|unlink|rmdir|removedirs|rmtree|move)\b`,
   String.raw`\bgetattr\s*\([^)]*['"](?:remove|rename|replace|unlink|rmdir|rmtree|move)['"]`,
-  String.raw`\b(?:subprocess|os\.system|os\.popen|system|popen|execSync|execFile\w*|spawnSync|spawn)\b[^\n;]*\b(?:rm|mv|rmdir|unlink|shred)\b`
+  String.raw`\b(?:subprocess|os\.system|os\.popen|system|popen|execSync|execFile\w*|spawnSync|spawn)\b[^\n;]*\b(?:rm|mv|rmdir|unlink|shred)\b`,
+  // Names that only ever mean a file-system removal, also when kept in a variable
+  // and called later (d = fs.rmSync; d(p) / f = shutil.rmtree; f(p)).
+  String.raw`\b(?:rmSync|rmdirSync|unlinkSync|renameSync|cpSync|rmtree|removedirs|send2trash|rm_rf|delete_folder)\b`,
+  // A file-system method on any object: fs.promises.rm(p), (await import('fs/promises')).rm(p).
+  String.raw`\.\s*(?:rm|rmdir|unlink|rename|cp)\s*\(`,
+  String.raw`\bDeno\s*\.\s*(?:remove|rename)\s*\(`,
+  // rm, rename and the like taken from a Node file-system module and called bare.
+  String.raw`^(?=[\s\S]*(?:require|import)\b[^\n;]*['"](?:node:)?fs(?:\/promises)?['"])[\s\S]*\b(?:rm|rmdir|unlink|rename|cp)\s*\(`,
+  // os or shutil under another name: import os as o; o.remove(p).
+  String.raw`\bimport\s+(?:os|shutil)\s+as\s+(?<fsalias>\w+)[\s\S]*\b\k<fsalias>\s*\.\s*(?:remove|rename|replace|unlink|rmdir|removedirs|move|rmtree)\s*\(`
 ].join('|'), 'i');
 
 // A word that names an agent settings folder itself (.claude, ~/.codex, ...).

@@ -207,4 +207,16 @@ test('code that only mentions a settings folder is not read as deleting it', () 
   }
 });
 
-
+test('deleting a settings folder from code is stopped however the call is spelled', () => {
+  for (const command of [
+    `node -e "import('fs/promises').then(f=>f.rm('/home/user/.claude',{recursive:true}))"`,
+    `node -e "const d=require('fs').rmSync;d('/home/user/.claude',{recursive:true})"`,
+    `node -e "require('fs').promises.rm('/home/user/.claude',{recursive:true})"`,
+    `node -e "const {rm}=require('fs');rm('/home/user/.claude',{recursive:true},()=>{})"`,
+    `node -e "const {rm}=require('node:fs/promises');rm('/home/user/.claude',{recursive:true})"`,
+    `python3 -c "import shutil;f=shutil.rmtree;f('/home/user/.claude')"`,
+    `python3 -c "import os as o;o.remove('/home/user/.claude/settings.json')"`
+  ]) {
+    assert.ok(bash(command).includes('guard-tamper'), command);
+  }
+});

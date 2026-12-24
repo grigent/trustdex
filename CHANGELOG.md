@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- Fix: the 0.27.9 change to code deletions missed some ways of writing a file-system deletion in inline code, so deleting an agent settings folder that way was no longer stopped. It is stopped again. Code that only mentions the folder with ordinary list or string methods stays allowed. 0.27.9 was never published to npm for this reason.
+
 ## 0.27.9 - 2026-12-23
 
 - Fix: inline code that only mentions an agent settings folder is no longer stopped as guard tampering when the same code contains a common word such as remove, move or replace. A deletion or move in code must be an actual file-system call; code that really deletes or moves the folder is still stopped.
