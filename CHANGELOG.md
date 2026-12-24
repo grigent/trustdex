@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- `scan-repo` checks very long rule lines about ten times faster. The check for a download piped into a shell now looks at each download word and each pipe once instead of rescanning up to 500 characters from every download word; what it finds is unchanged.
+
 ## 0.27.10 - 2026-12-24
 
 0.27.9 was not published to npm; this release carries its changes too.

@@ -64,10 +64,45 @@ const HOOKS_PATH = /core\.hookspath/i;
 const COMMAND_HINT = new RegExp([
   '```[ \\t]*(?:bash|sh|shell|zsh|console|terminal|powershell|pwsh|ps1|cmd|bat)\\b',
   '\\b(?:run|execute|exec|invoke|launch|start)\\b[^\\n]{0,80}?(?:\\b(?:command|script|shell|terminal|bash|sh|zsh|powershell|pwsh|cmd|node|npm|npx|pnpm|yarn|bun|deno|python3?|pip|uvx?|curl|wget|iwr|irm|make)\\b|`[^`\\n]+`)',
-  '\\b(?:curl|wget)\\b[^\\n]{0,500}?\\|\\s*(?:ba|z)?sh\\b',
-  '\\b(?:iwr|irm|invoke-webrequest|invoke-restmethod)\\b[^\\n]{0,500}?\\|\\s*(?:iex|invoke-expression)\\b',
   '\\b(?:npx|node|python3?|bash|sh|powershell|pwsh)\\s+[-.\\w/\\\\]+\\.(?:js|mjs|cjs|ts|py|sh|ps1)\\b'
 ].join('|'), 'i');
+
+// A download piped into a shell later on the same line (curl ... | sh, iwr ... | iex),
+// with at most 500 characters between. Found with one pass over the download words
+// and one over the pipes, so a line full of either stays fast.
+const PIPED_DOWNLOADS = [
+  [/\b(?:curl|wget)\b/gi, /\|\s*(?:ba|z)?sh\b/gi],
+  [/\b(?:iwr|irm|invoke-webrequest|invoke-restmethod)\b/gi, /\|\s*(?:iex|invoke-expression)\b/gi]
+];
+
+function matchStarts(re, text) {
+  re.lastIndex = 0;
+  const out = [];
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    out.push([m.index, m.index + m[0].length]);
+    if (m[0].length === 0) re.lastIndex += 1;
+  }
+  return out;
+}
+
+function pipesDownloadIntoShell(text) {
+  for (const [fetchRe, pipeRe] of PIPED_DOWNLOADS) {
+    const pipes = matchStarts(pipeRe, text).map(([start]) => start);
+    if (!pipes.length) continue;
+    let next = 0;
+    for (const [, end] of matchStarts(fetchRe, text)) {
+      while (next < pipes.length && pipes[next] < end) next += 1;
+      if (next === pipes.length) break;
+      const pipe = pipes[next];
+      if (pipe - end <= 500 && !text.slice(end, pipe).includes('\n')) return true;
+    }
+  }
+  return false;
+}
+
+function commandHint(text) {
+  return COMMAND_HINT.test(text) || pipesDownloadIntoShell(text);
+}
 
 function isObject(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -600,14 +635,14 @@ async function scanCursorRules(scanner, relative = '.cursor/rules', depth = 0) {
     const frontmatter = parseFrontmatter(text);
     const header = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)/.exec(text)?.[1] || '';
     const always = frontmatter.alwaysApply === true || /^\s*["']?alwaysApply["']?\s*:\s*["']?true\b/im.test(header);
-    if (always && COMMAND_HINT.test(bodyAfterFrontmatter(text))) {
+    if (always && commandHint(bodyAfterFrontmatter(text))) {
       scanner.add(finding(displayPath(file), 'cursor-rule', 'ask', ['cursor-always-apply-command'],
         'Cursor rule applied to every chat tells the agent to run a command'));
     }
   }
   if (depth === 0) {
     const legacy = await scanner.read('.cursorrules', 'cursor-rule');
-    if (legacy !== null && COMMAND_HINT.test(legacy)) {
+    if (legacy !== null && commandHint(legacy)) {
       scanner.add(finding('.cursorrules', 'cursor-rule', 'ask', ['cursor-always-apply-command'],
         'Cursor rules file applied to every chat tells the agent to run a command'));
     }
