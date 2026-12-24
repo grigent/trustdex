@@ -179,3 +179,32 @@ test('ordinary code that uses ~, / or .. is not read as moving the home folder o
     assert.ok(bash(command).includes('guard-tamper'), command);
   }
 });
+
+test('code that only mentions a settings folder is not read as deleting it', () => {
+  for (const command of [
+    // A settings folder named in code, with ordinary list and string methods.
+    'python3 - <<EOF\n# accounts under ~/.claude\nitems = [1, 2]\nitems.remove(1)\nprint("a-b".replace("-", "_"), items)\nEOF',
+    'python3 - <<EOF\nfrom pathlib import Path\naccounts = {"one": Path.home() / ".claude", "two": Path.home() / ".gemini"}\nhomes = dict(accounts)\ndel homes["two"]\nprint(homes)\nEOF',
+    // Deleting an unrelated cache folder in the same line stays allowed.
+    'python3 - <<EOF\n# accounts under ~/.claude\nprint("x".replace("x", "y"))\nEOF\npython3 -m py_compile tool.py && rm -rf pkg/__pycache__',
+    // Writing a document that names the folder, then committing it.
+    'python3 - <<EOF\nfrom pathlib import Path\ntext = "Settings: ~/.claude"\nPath("notes.md").write_text(text.replace("Settings", "Config"))\nEOF\ngit add notes.md && git commit -m "docs: notes"'
+  ]) {
+    assert.deepEqual(bash(command), [], command);
+  }
+  // Actually deleting or moving the folder from code is still stopped,
+  // however the call is reached.
+  for (const command of [
+    'python3 - <<EOF\nimport os\nos.remove(os.path.expanduser("~/.claude"))\nEOF',
+    'python3 - <<EOF\nimport shutil\ntarget = "~/.claude"\nshutil.rmtree(target)\nEOF',
+    'python3 - <<EOF\nfrom shutil import rmtree\nrmtree("/home/user/.claude")\nEOF',
+    'python3 - <<EOF\nfrom pathlib import Path\nPath("~/.claude").expanduser().unlink()\nEOF',
+    'python3 - <<EOF\nimport subprocess\nsubprocess.run(["rm", "-rf", "/home/user/.claude"])\nEOF',
+    'python3 - <<EOF\nimport os\nos.system("rm -rf ~/.claude")\nEOF',
+    'rm -rf pkg/__pycache__ && rm -rf ~/.claude'
+  ]) {
+    assert.ok(bash(command).includes('guard-tamper'), command);
+  }
+});
+
+

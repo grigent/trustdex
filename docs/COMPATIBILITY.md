@@ -12,7 +12,7 @@ This page lists what TrustDex is tested against. Every row is backed by a test f
 | --- | --- |
 | Linux (`ubuntu-latest`) | 20, 22, 24 |
 | Windows (`windows-latest`) | 22 |
-| macOS (`macos-latest`) | 22 |
+| macOS (`macos-15-intel`) | 22 |
 
 Node.js 20 is the minimum supported version. `trustdex init` sets up the Claude Code hook on macOS, Linux, and Windows (Windows needs Git for Windows). It sets up the Gemini CLI and Codex hooks (`--agent gemini`, `--agent codex`, `--agent all`) on macOS, Linux, and Windows; on Windows they run a `.cmd` launcher in cmd.exe or PowerShell and work in user folders with spaces or non-English letters (not with `%`, `$`, `&`, quotes or brackets in the name). The Cursor hook (`--agent cursor`) is written to `~/.cursor/hooks.json` as a `preToolUse` entry with `"failClosed": true`; on Windows Cursor runs it through PowerShell with the same `.cmd` launcher. If you use Node.js 26, use 26.15.1 or later (GHSA-x786-6gw9-p85p); `trustdex doctor` warns otherwise.
 

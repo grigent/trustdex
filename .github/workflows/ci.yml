@@ -25,7 +25,7 @@ jobs:
             node-version: 24
           - os: windows-latest
             node-version: 22
-          - os: macos-latest
+          - os: macos-15-intel
             node-version: 22
 
     steps:
