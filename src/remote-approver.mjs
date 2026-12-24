@@ -4,8 +4,8 @@
 // Off by default. It turns on only when a person runs `trustdex remote-setup` in their
 // own terminal, which writes remote-approver.json next to the install policy.
 //
-// Protocol: the TrustDex <-> approval server "mailbox" contract v2 (v2.1 server notes, v2.2
-// tailnet). The server only relays and notifies:
+// Protocol: the "mailbox" contract v2.2 (docs/REMOTE_APPROVAL.md). The server only
+// relays and notifies:
 // - for each stopped action this computer makes a random request id r and nonce n,
 //   and builds the challenge itself from four safe fields (agent, program, plain rule,
 //   name of the protected entry from TrustDex's own list), the computer's name, the
@@ -371,7 +371,7 @@ export async function setupRemoteApproval({
     writeToken(files.token, answer.notify_token);
     writePasskeys(files.passkeys, keys.map((key) => {
       const saved = key.credentialId === signer.credentialId ? signer : key;
-      return { credentialId: saved.credentialId, publicKey: saved.publicKey, signCount: saved.signCount, name: `approval server ${key.fingerprint}`, addedAt: now() };
+      return { credentialId: saved.credentialId, publicKey: saved.publicKey, signCount: saved.signCount, name: `approval site ${key.fingerprint}`, addedAt: now() };
     }));
     return writeRemoteConfig(policyDir, { computerUrl: base, origin: site, approveUrl, label: m });
   }

@@ -1,6 +1,6 @@
 # Handoff: feat/remote-approver (PR #259)
 
-2026-12-24: rewritten to the approval server mailbox contract v2.2. Not merged; the maintainer decides when to turn it on.
+2026-12-24: rewritten to the mailbox contract v2.2. Not merged; the maintainer decides when to turn it on.
 Not released. Nothing is turned on anywhere until a person runs `trustdex remote-setup`.
 
 ## What it does

@@ -16,7 +16,7 @@ When TrustDex stops an action and you are away from the computer, your approval 
 
 ## What the server must offer
 
-TrustDex speaks the mailbox contract used by approval server (contract v2.2). The computer side, on an https address you choose (it may have a port, for example a private network address):
+TrustDex speaks the "mailbox" contract v2.2 described here; any server that follows it works. The computer side, on an https address you choose (it may have a port, for example a private network address):
 
 - `GET /trustdex/c/keys` → `{ rp_id, origin, approve_url, keys: [{ id, alg: -7, cose, spki }] }`: the approval site's passkey public keys;
 - `POST /trustdex/c/setup` and `POST /trustdex/c/notify` (bearer token): send you the link;
@@ -29,7 +29,7 @@ The approval page, on the approval site (https, no port), reads the values after
 In your own terminal on the computer:
 
 ```bash
-trustdex remote-setup --server https://your-server.example:8767 --site https://your-approval-site.example
+trustdex remote-setup --server https://your-server.example:8443 --site https://your-approval-site.example
 ```
 
 TrustDex shows the fingerprints of the server's passkeys (compare them with your server's security page), and the server sends you a setup link. Confirm on your phone. After that, every stopped action sends you a link. Set `TRUSTDEX_NO_REMOTE=1` to pause it, or delete `remote-approver.json` next to your install policy to turn it off.

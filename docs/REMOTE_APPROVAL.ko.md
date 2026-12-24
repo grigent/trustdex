@@ -16,7 +16,7 @@ TrustDex가 동작을 막았는데 컴퓨터 앞에 없을 때, 승인 서버가
 
 ## 서버가 갖춰야 할 것
 
-TrustDex는 approval server가 쓰는 우편함 계약(v2.2)을 따라요. 컴퓨터 쪽은 내가 고른 https 주소에 있어요(포트가 있어도 돼요. 예: 사설망 주소).
+TrustDex는 여기 적은 "우편함" 계약 v2.2를 따라요. 이 계약을 따르는 서버라면 무엇이든 돼요. 컴퓨터 쪽은 내가 고른 https 주소에 있어요(포트가 있어도 돼요. 예: 사설망 주소).
 
 - `GET /trustdex/c/keys` → `{ rp_id, origin, approve_url, keys: [{ id, alg: -7, cose, spki }] }`: 승인 사이트의 패스키 공개키
 - `POST /trustdex/c/setup`, `POST /trustdex/c/notify`(bearer 토큰): 링크를 보내 줌
@@ -29,7 +29,7 @@ TrustDex는 approval server가 쓰는 우편함 계약(v2.2)을 따라요. 컴�
 컴퓨터의 본인 터미널에서:
 
 ```bash
-trustdex remote-setup --server https://내-서버.example:8767 --site https://내-승인-사이트.example
+trustdex remote-setup --server https://내-서버.example:8443 --site https://내-승인-사이트.example
 ```
 
 TrustDex가 서버 패스키의 지문을 보여 줘요(서버 보안 화면의 값과 비교하세요). 서버가 켜기 링크를 보내면 폰에서 확인해요. 그다음부터 막힌 동작마다 링크가 와요. 잠깐 멈추려면 `TRUSTDEX_NO_REMOTE=1`, 끄려면 설치 정책 옆의 `remote-approver.json`을 지워요.

@@ -1,4 +1,4 @@
-// Remote approval from a phone passkey (TrustDex <-> approval server contract v2.2): off by
+// Remote approval from a phone passkey (mailbox contract v2.2): off by
 // default, fails closed, sends only the four safe fields, and approves only with a
 // signature from a saved passkey over this computer's own challenge.
 
@@ -18,8 +18,8 @@ import { allowFields, challengeFor, readRemoteConfig, remoteFiles, requestRemote
 
 const cli = fileURLToPath(new URL('../bin/trustdex.mjs', import.meta.url));
 const SITE = 'https://approve.example.com';
-const SERVER = 'https://box.tail0000.ts.net:8767';
-const APPROVE_URL = `${SITE}/approve/td#`;
+const SERVER = 'https://computer-side.example:8443';
+const APPROVE_URL = `${SITE}/approve/phone#`;
 const SUMMARY = [{ name: 'command:credential-store', signals: ['secret-access'], reasons: ['Reads ~/.ssh/id_rsa with token abc123'], detail: { program: 'cat', match: '~/.ssh/id_*' } }];
 
 function tempDir(t) {
@@ -125,7 +125,7 @@ function pendingAction(t) {
 }
 
 test('the challenge matches the server and phone page byte for byte', () => {
-  // Same values computed with the server's canonical() (approval server trustdex_mailbox.py).
+  // Same values computed with a server's own canonical JSON function.
   const common = { m: '노트북', n: 'A'.repeat(22), r: 'B'.repeat(22), x: 1798000000000 };
   assert.equal(challengeFor(allowFields({ ...common, a: 'Claude Code', f: '~/.ssh/id_*', p: 'cat', t: 'ABCD2345', u: '비밀번호·키·로그인 파일 읽기' })), '_Qm7S963wn6Efyka0W_LwxA_cXhNe05vbI1XepnVX80');
   assert.equal(challengeFor(setupFields(common)), '6XWqq8fARGwdN2NUzuulqlCwfgmuNOwYhajrlYYBKoI');
@@ -154,7 +154,7 @@ test('setup saves the keys, token and config only after a signature from a serve
   const elsewhere = server({ keys: [phone().key] });
   await assert.rejects(setupRemoteApproval({ policyDir: other, computerUrl: SERVER, origin: 'https://other.example.com', label: 'x', platform: 'mac', clientVersion: '1', fetchImpl: elsewhere.fetchImpl, ...quick }), /different approval site/);
   assert.equal(elsewhere.sent.length, 0);
-  await assert.rejects(setupRemoteApproval({ policyDir: other, computerUrl: 'http://box:8767', origin: SITE, label: 'x', platform: 'mac', clientVersion: '1', fetchImpl: elsewhere.fetchImpl, ...quick }), /https/);
+  await assert.rejects(setupRemoteApproval({ policyDir: other, computerUrl: 'http://computer-side.example:8443', origin: SITE, label: 'x', platform: 'mac', clientVersion: '1', fetchImpl: elsewhere.fetchImpl, ...quick }), /https/);
 });
 
 test('remote approval is off without setup, and off when its files are broken', async (t) => {

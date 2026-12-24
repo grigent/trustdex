@@ -223,4 +223,4 @@ TrustDex는 사용자에게 적용하도록 요청하는 것과 동일한 신뢰
 
 Codex 또는 다른 코딩 에이전트로 기여하는 경우 변경 사항에도 동일한 AGENTS.md 규칙이 적용됩니다.
 
-Codex 등 다른 코딩 에이전트로 TrustDex 유지보수를 이어갈 때는 [유지보수 인계](HANDOFF.ko.md)부터 보세요. 코드 구성, 테스트와 CI, 릴리스 절차, 최근 작업, 남은 일이 정리되어 있습니다.
+Codex 등 다른 코딩 에이전트로 TrustDex 유지보수를 이어갈 때는 [유지보수 인계](https://github.com/grigent/trustdex/blob/main/docs/HANDOFF.ko.md)부터 보세요. 코드 구성, 테스트와 CI, 릴리스 절차, 최근 작업, 남은 일이 정리되어 있습니다.
