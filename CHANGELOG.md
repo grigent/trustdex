@@ -6,6 +6,10 @@
 
 ## Unreleased
 
+## 0.27.9 - 2026-12-23
+
+- Fix: inline code that only mentions an agent settings folder is no longer stopped as guard tampering when the same code contains a common word such as remove, move or replace. A deletion or move in code must be an actual file-system call; code that really deletes or moves the folder is still stopped.
+
 - Fix: a prompt handed to an AI agent CLI as an argument (`codex exec "..."`, `gemini -p "..."`, `claude -p "..."`, `devin`, `opencode` and others) is no longer read as files the command touches, so an agent that runs other agents as workers is not stopped just because its prompt mentions `~/.ssh` or `.env`. Real reads around such a call are still stopped: `$(cat ~/.ssh/id_rsa)` inside the prompt, a secret piped or redirected into it, a lone path given to the CLI (for example an attached image), and commands chained after it.
 - The approval window and `trustdex gui` now say what was stopped in plain words (a title such as "Reading a password, key or login file") and show the agent, the program and the protected entry from TrustDex's own list that matched (for example `~/.ssh/id_*`). The command text, file names and folders are still not stored.
 ## 0.27.8 - 2026-12-23
