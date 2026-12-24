@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+## 0.27.12 - 2026-12-24
+
 - The npm package no longer includes the maintainers' working notes (`docs/handoff/` and `docs/HANDOFF*.md`); they stay in the repository. A new test fails if the package holds maintainer notes, private network or server addresses, personal email or the maintainers' own project names. Remote approval docs and code no longer name a particular server product.
 
 ## 0.27.11 - 2026-12-24
