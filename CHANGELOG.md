@@ -6,6 +6,10 @@
 
 ## Unreleased
 
+## 0.27.13 - 2026-12-28
+
+- Fix: pressing Register in the approval window (`trustdex approval-setup`) now sends `{}` with `Content-Type: application/json` to `POST /api/register/start` instead of an empty bodyless request that the local server rejected with HTTP 415 (`JSON body required.`). The server continues to require `application/json` on `POST` requests.
+
 ## 0.27.12 - 2026-12-24
 
 - The npm package no longer includes the maintainers' working notes (`docs/handoff/` and `docs/HANDOFF*.md`); they stay in the repository. A new test fails if the package holds maintainer notes, private network or server addresses, personal email or the maintainers' own project names. Remote approval docs and code no longer name a particular server product.
