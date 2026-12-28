@@ -164,6 +164,8 @@ test('registration exists only in a window the person started with approval-setu
   const plain = await openWindow(t, { stateDir });
   assert.equal((await request(plain.window.port, 'POST', '/api/register/start', { token: plain.token, body: {} })).status, 404);
   const setup = await openWindow(t, { stateDir, setup: true });
+  // Server still requires a JSON body on POST (CSRF / content-type guard).
+  assert.equal((await request(setup.window.port, 'POST', '/api/register/start', { token: setup.token })).status, 415);
   const start = await request(setup.window.port, 'POST', '/api/register/start', { token: setup.token, body: {} });
   assert.equal(start.status, 200);
   const phone = fakeAuthenticator(setup.origin);
@@ -218,9 +220,15 @@ test('the agent cannot run approval-setup, and the window opens only where there
   assert.deepEqual(windowBrowserCommand(`http://localhost:5555/#${'a'.repeat(64)}`, 'win32').args.slice(0, 3), ['/c', 'start', '""']);
 });
 
-test('the window page has English and Korean text and runs no eval', () => {
+test('the window page has English and Korean text, sends JSON bodies on every POST, and runs no eval', () => {
   const js = approvalPageJs();
   assert.match(js, /이번만 허용/);
   assert.match(js, /Allow once/);
   assert.doesNotMatch(js, /new Function|eval\(|innerHTML/);
+  const posts = [...js.matchAll(/api\(\s*'POST'\s*,\s*'([^']+)'(\s*,)?/g)];
+  assert.ok(posts.length >= 5, 'expected POST API calls in approval page JS');
+  for (const match of posts) {
+    assert.ok(match[2], `POST ${match[1]} must pass a JSON body so the server does not reject it with 415`);
+  }
+  assert.match(js, /api\('POST',\s*'\/api\/register\/start',\s*\{\}\)/);
 });

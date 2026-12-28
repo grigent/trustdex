@@ -178,7 +178,7 @@ async function register() {
   const button = $('register');
   button.disabled = true;
   try {
-    const start = await api('POST', '/api/register/start');
+    const start = await api('POST', '/api/register/start', {});
     const credential = await navigator.credentials.create({ publicKey: {
       rp: { id: start.rpId, name: 'TrustDex' }, user: { id: toBuf(start.userId), name: 'trustdex', displayName: 'TrustDex' },
       challenge: toBuf(start.challenge), pubKeyCredParams: [{ type: 'public-key', alg: -7 }], attestation: 'none', timeout: 120000,
