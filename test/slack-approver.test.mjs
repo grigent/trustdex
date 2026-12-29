@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import { createApprovalStore } from '../src/approvals.mjs';
-import { APPROVE, REJECT, createSlackApprover, messageText, parseApproverConfig, readToken, slackClient, terminalOnly } from '../src/slack-approver.mjs';
+import { APPROVE, APPROVE_TODAY, REJECT, createSlackApprover, formatLocalTime, messageText, parseApproverConfig, readToken, slackClient, terminalOnly } from '../src/slack-approver.mjs';
 
 const cli = fileURLToPath(new URL('../bin/trustdex.mjs', import.meta.url));
 const CONFIG = parseApproverConfig({ tokenFile: '/tmp/token', teamId: 'T0TEAM0001', botUserId: 'U0BOT00001', ownerUserId: 'U0OWNER001', language: 'ko' });
@@ -42,13 +42,14 @@ function fakeSlack({ team = 'T0TEAM0001', bot = 'U0BOT00001' } = {}) {
   };
 }
 
-const SECRET = [{ name: 'command:credential-store', signals: ['secret-access'], reasons: ['Reads a credential store.'] }];
+const SECRET = [{ name: 'command:credential-store', signals: ['secret-access'], reasons: ['Reads a credential store.'], detail: { program: 'cat', match: '~/.ssh/id_*' } }];
 const TAMPER = [{ name: 'command:agent-or-gate-config', signals: ['guard-tamper'], reasons: ['Changes agent settings.'] }];
+const UNREVIEWED = [{ name: 'command:unreviewed-script', signals: ['unreviewed-script'], reasons: ['Runs code that this command creates.'] }];
 
-async function setup(t, slack = fakeSlack()) {
+async function setup(t, slack = fakeSlack(), { now } = {}) {
   const dir = tempDir(t);
-  const store = createApprovalStore(path.join(dir, 'state'));
-  const approver = createSlackApprover({ store, slack, config: CONFIG, stateDir: store.stateDir });
+  const store = createApprovalStore(path.join(dir, 'state'), now ? { now } : {});
+  const approver = createSlackApprover({ store, slack, config: CONFIG, stateDir: store.stateDir, ...(now ? { now } : {}) });
   await approver.start();
   return { dir, store, slack, approver };
 }
@@ -85,11 +86,15 @@ test('only the owner’s ✅ approves; the bot’s or anyone else’s does not',
   assert.equal(message.channel, 'D0DM000001');
   assert.match(message.text, new RegExp(code));
   assert.match(message.text, /비밀값·인증 정보 읽기/);
-  assert.deepEqual(slack.calls.filter((c) => c.method === 'reactions.add').map((c) => c.name), [APPROVE, REJECT]);
+  assert.match(message.text, /프로그램: cat \| 걸린 보호 항목: ~\/\.ssh\/id_\*/);
+  assert.match(message.text, /허용 끝나는 시각:/);
+  assert.deepEqual(slack.calls.filter((c) => c.method === 'reactions.add').map((c) => c.name), [APPROVE, APPROVE_TODAY, REJECT]);
 
   const ts = slack.calls.find((c) => c.method === 'chat.postMessage').ts ?? '1001.000100';
   slack.react('1001.000100', APPROVE, CONFIG.botUserId);
   slack.react('1001.000100', APPROVE, 'U0STRANGER1');
+  slack.react('1001.000100', APPROVE_TODAY, CONFIG.botUserId);
+  slack.react('1001.000100', APPROVE_TODAY, 'U0STRANGER1');
   await approver.tick();
   assert.equal(store.consume('d1'), false, 'no approval from the bot or a stranger');
   assert.ok(ts);
@@ -97,9 +102,38 @@ test('only the owner’s ✅ approves; the bot’s or anyone else’s does not',
   slack.react('1001.000100', APPROVE, CONFIG.ownerUserId);
   await approver.tick();
   assert.equal(store.consume('d1'), true, 'the owner approved it');
+  assert.equal(store.consume('d1'), false, 'once reaction is single-use');
   assert.ok(slack.calls.some((c) => c.method === 'chat.update' && /허용했어요/.test(c.text)));
   await approver.tick();
   assert.equal(posted(slack).length, 1, 'no second message for the same code');
+});
+
+test('the owner’s 📅 allows only that exact digest until local midnight and never covers unreviewed scripts', async (t) => {
+  const base = new Date(2026, 5, 15, 10, 30, 0, 0).getTime();
+  let current = base;
+  const { store, slack, approver } = await setup(t, fakeSlack(), { now: () => current });
+  store.recordPending('d-today', SECRET);
+  store.recordPending('d-unreviewed', UNREVIEWED);
+  await approver.tick();
+
+  const addsByTs = (ts) => slack.calls.filter((c) => c.method === 'reactions.add' && c.timestamp === ts).map((c) => c.name);
+  assert.deepEqual(addsByTs('1001.000100'), [APPROVE, APPROVE_TODAY, REJECT]);
+  assert.deepEqual(addsByTs('1002.000100'), [APPROVE, REJECT], 'unreviewed scripts never get a today reaction');
+
+  slack.react('1001.000100', APPROVE_TODAY, CONFIG.ownerUserId);
+  slack.react('1002.000100', APPROVE_TODAY, CONFIG.ownerUserId);
+  await approver.tick();
+  assert.equal(store.consume('d-unreviewed'), false, 'manual 📅 on unreviewed script does not approve');
+  assert.equal(store.consume('d-today'), true);
+  assert.equal(store.consume('d-today'), true, 'reusable for the exact same digest on the same day');
+  assert.equal(store.consume('d-other'), false, 'never covers another digest');
+  const midnight = new Date(2026, 5, 16, 0, 0, 0, 0).getTime();
+  assert.ok(slack.calls.some((c) => c.method === 'chat.update' && c.text.includes(formatLocalTime(midnight))));
+
+  current = midnight - 1;
+  assert.equal(store.consume('d-today'), true, 'still valid just before midnight');
+  current = midnight;
+  assert.equal(store.consume('d-today'), false, 'expires at local midnight');
 });
 
 test('❌ refuses, and expired or terminal-approved actions are closed', async (t) => {

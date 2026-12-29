@@ -52,14 +52,14 @@ export function isSlackTool(toolName) {
   return Boolean(match && /slack/i.test(match[1] + match[2]));
 }
 
-// A Slack tool posting, as the user, a message that is only a 6-digit number: that
-// is how a phone code approves a stopped action in the Slack approver. Codes are
-// for the person to type.
+// A Slack tool posting, as the user, a message that is only a 6-digit number (optionally
+// followed by "today" or "오늘"): that is how a phone code approves a stopped action in
+// the Slack approver. Codes are for the person to type.
 export function slackCodeMessage(toolName, toolInput) {
   if (!isSlackTool(toolName) || /(?:^|_)(?:get|list|read|search)(?:_|$)/i.test(toolName)) return false;
   const seen = new Set();
   const visit = (value, depth) => {
-    if (typeof value === 'string') return /^\s*\d{3}\s?\d{3}\s*$/.test(value);
+    if (typeof value === 'string') return /^\s*\d{3}\s?\d{3}(?:\s+(?:today|오늘))?\s*$/i.test(value);
     if (!value || typeof value !== 'object' || depth > 4 || seen.has(value)) return false;
     seen.add(value);
     return Object.values(value).some((item) => visit(item, depth + 1));
@@ -318,7 +318,9 @@ export function approvalSubject(toolName, toolInput, cwd = null) {
   }
   const fields = APPROVAL_FIELDS[toolName];
   if (!fields) return input;
-  return Object.fromEntries(fields.filter((field) => input[field] !== undefined).map((field) => [field, input[field]]));
+  const subject = Object.fromEntries(fields.filter((field) => input[field] !== undefined).map((field) => [field, input[field]]));
+  if (typeof cwd === 'string' && cwd) subject.cwd = toPosix(cwd);
+  return subject;
 }
 
 const alsoPowerShell = (input) => Boolean(input.grok?.powershellToo || input.gemini?.powershellToo || input.codex?.powershellToo || input.cursor?.powershellToo);

@@ -20,7 +20,7 @@ import crypto from 'node:crypto';
 import http from 'node:http';
 import path from 'node:path';
 
-import { createApprovalStore, defaultStateDir } from './approvals.mjs';
+import { canApproveToday, createApprovalStore, defaultStateDir } from './approvals.mjs';
 import { HttpError, SECURITY_HEADERS, pendingView, readBody, tokenMatches } from './gui/server.mjs';
 import { APPROVAL_PAGE_CSS, APPROVAL_PAGE_HTML, approvalPageJs } from './approval-window-page.mjs';
 import { b64url, newChallenge, readPasskeys, verifyAssertion, verifyRegistration, writePasskeys } from './passkey.mjs';
@@ -45,7 +45,7 @@ export async function startApprovalWindow({
   launchMs = WINDOW_LAUNCH_MS,
   now = () => Date.now()
 } = {}) {
-  const store = createApprovalStore(stateDir);
+  const store = createApprovalStore(stateDir, { now });
   const passkeyFile = localPasskeyFile(stateDir);
   const token = crypto.randomBytes(32).toString('hex');
   let launchCode = crypto.randomBytes(32).toString('hex');
@@ -81,21 +81,27 @@ export async function startApprovalWindow({
       return [];
     }
   };
-  const issue = (purpose) => {
+  const issue = (purpose, meta = {}) => {
     const challenge = newChallenge();
-    challenges.set(purpose, { challenge, expiresAt: now() + CHALLENGE_MS });
+    challenges.set(purpose, { challenge, expiresAt: now() + CHALLENGE_MS, ...meta });
     return challenge;
   };
   const take = (purpose) => {
     const entry = challenges.get(purpose);
     challenges.delete(purpose);
     if (!entry || entry.expiresAt <= now()) throw new HttpError(400, 'The request expired. Press the button again.');
-    return entry.challenge;
+    return entry;
   };
-  const pendingCode = (body) => {
+  const pendingEntry = (body) => {
     const code = String(body.code || '');
-    if (!CODE_RE.test(code) || !store.findPending(code)) throw new HttpError(404, 'This action is no longer waiting.');
-    return code;
+    const entry = CODE_RE.test(code) ? store.findPending(code) : null;
+    if (!entry) throw new HttpError(404, 'This action is no longer waiting.');
+    return entry;
+  };
+  const parseScope = (body) => {
+    const scope = body?.scope === undefined ? 'once' : body.scope;
+    if (scope !== 'once' && scope !== 'today') throw new HttpError(400, 'Invalid approval scope.');
+    return scope;
   };
   const origin = () => `http://${RP_ID}:${port}`;
 
@@ -107,24 +113,34 @@ export async function startApprovalWindow({
       pending: pendingView(store.listPending())
     }),
     'POST /api/allow/start': (body) => {
-      const code = pendingCode(body);
+      const entry = pendingEntry(body);
+      const scope = parseScope(body);
+      if (scope === 'today' && !canApproveToday(entry)) {
+        throw new HttpError(403, 'This kind of action can only be allowed once.');
+      }
       const keys = passkeys();
       if (!keys.length) throw new HttpError(409, 'No fingerprint or PIN is registered for approvals yet.');
-      return { challenge: issue(`allow:${code}`), rpId: RP_ID, credentialIds: keys.map((key) => key.credentialId) };
+      return { challenge: issue(`allow:${entry.code}`, { scope }), scope, rpId: RP_ID, credentialIds: keys.map((key) => key.credentialId) };
     },
     'POST /api/allow/finish': (body) => {
-      const code = pendingCode(body);
-      const challenge = take(`allow:${code}`);
+      const entry = pendingEntry(body);
+      const scope = parseScope(body);
+      const issued = take(`allow:${entry.code}`);
+      if (issued.scope !== scope) throw new HttpError(403, 'Approval scope does not match the signed request.');
+      if (scope === 'today' && !canApproveToday(entry)) {
+        throw new HttpError(403, 'This kind of action can only be allowed once.');
+      }
       const keys = passkeys();
       let signed;
       try {
-        signed = verifyAssertion(body.assertion, { challenge, origin: origin(), rpId: RP_ID, passkeys: keys });
+        signed = verifyAssertion(body.assertion, { challenge: issued.challenge, origin: origin(), rpId: RP_ID, passkeys: keys });
       } catch (error) {
         throw new HttpError(403, `Not approved: ${error.message}`);
       }
       writePasskeys(passkeyFile, keys.map((key) => (key.credentialId === signed.credentialId ? signed : key)));
-      if (!store.approve(code)) throw new HttpError(404, 'This action is no longer waiting.');
-      return { approved: code };
+      const approved = store.approve(entry.code, { scope });
+      if (!approved) throw new HttpError(404, 'This action is no longer waiting.');
+      return { approved: entry.code, scope: approved.scope, expiresAt: approved.approvedExpiresAt };
     },
     'POST /api/decline': (body) => {
       const code = String(body.code || '');
@@ -140,7 +156,7 @@ export async function startApprovalWindow({
       challenge: issue('register'), rpId: RP_ID, userId: b64url(crypto.randomBytes(16))
     });
     routes['POST /api/register/finish'] = (body) => {
-      const challenge = take('register');
+      const { challenge } = take('register');
       let made;
       try {
         made = verifyRegistration(body.attestation, { challenge, origin: origin(), rpId: RP_ID });

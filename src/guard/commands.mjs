@@ -1,16 +1,68 @@
 // Collecting the simple commands a command line runs: nested shells, here-documents, script files.
 
+import os from 'node:os';
+import nodePath from 'node:path';
+
 import { lexShell, splitHeredocs } from '../install-command.mjs';
-import { SHELLS, SCRIPT_INTERPRETERS, BODY_PATH_RE, inputRedirectionSources, isRedirection, programName, redirectionTargets, stripWrappers } from './command-words.mjs';
+import { SHELLS, SCRIPT_INTERPRETERS, BODY_PATH_RE, inputRedirectionSources, isRedirection, programName, redirectionTargets, searchPatternIndexes, stripWrappers } from './command-words.mjs';
+import { classifyPath, expandHome, toPosix } from './paths.mjs';
 import { sshRemote, isLoopbackHost } from './ssh-host.mjs';
 import { mentionsTrustdexInitInCode } from './trustdex-self.mjs';
-import { REMOVAL_CODE_RE } from './bulk.mjs';
+import { REMOVAL_CODE_RE, holdsProtected } from './bulk.mjs';
+
+const posixPath = nodePath.posix;
 
 // Code that opens a pseudo-terminal can type into another program as if a person
 // sat at the keyboard, which is how a terminal-only approval would be faked.
 export const PTY_CODE_RE = /\bpty\s*\.\s*(?:spawn|fork|openpty)|\b(?:openpty|forkpty)\b|node-pty|\bpexpect\b|\bPTY\.spawn|\bIO\.pty\b|require\s*\(\s*['"]pty['"]|\bimport\s+pty\b|\bfrom\s+pty\s+import\b/;
 // Marker word added to a checked script's tokens when its code opens a pseudo-terminal.
 export const PTY_MARKER = '\u0000opens-pty';
+
+// Extracts balanced $(...) and `...` command substitutions from a single shell word.
+// Returns null when any substitution is unbalanced (fail closed).
+export function extractCommandSubstitutions(word) {
+  const text = String(word);
+  const out = [];
+  for (let i = 0; i < text.length; i += 1) {
+    if (text[i] === '\\' && i + 1 < text.length) { i += 1; continue; }
+    if (text[i] === '$' && text[i + 1] === '(') {
+      let depth = 1;
+      let quote = null;
+      let j = i + 2;
+      for (; j < text.length && depth > 0; j += 1) {
+        const ch = text[j];
+        if (quote === "'") {
+          if (ch === "'") quote = null;
+          continue;
+        }
+        if (ch === '\\' && j + 1 < text.length) { j += 1; continue; }
+        if (quote === '"') {
+          if (ch === '"') quote = null;
+          continue;
+        }
+        if (ch === "'" || ch === '"') { quote = ch; continue; }
+        if (ch === '(') depth += 1;
+        else if (ch === ')') depth -= 1;
+      }
+      if (depth !== 0) return null;
+      out.push({ start: i, end: j, inner: text.slice(i + 2, j - 1) });
+      i = j - 1;
+      continue;
+    }
+    if (text[i] === '`') {
+      let j = i + 1;
+      let closed = false;
+      for (; j < text.length; j += 1) {
+        if (text[j] === '\\' && j + 1 < text.length) { j += 1; continue; }
+        if (text[j] === '`') { closed = true; j += 1; break; }
+      }
+      if (!closed) return null;
+      out.push({ start: i, end: j, inner: text.slice(i + 1, j - 1) });
+      i = j - 1;
+    }
+  }
+  return out;
+}
 
 // Lex a command into simple commands, following `sh -c '...'`, `eval ...` and
 // `$(...)` substitutions up to a fixed depth.
@@ -76,8 +128,13 @@ function collectCommands(fullText, depth = 0) {
       if (remote && isLoopbackHost(remote.host) && remote.command.trim()) nested.push(...collectCommands(remote.command, depth + 1));
     }
     for (const word of argv) {
-      const sub = /\$\(([^]*)\)/.exec(word) || /`([^`]*)`/.exec(word);
-      if (sub) nested.push(...collectCommands(sub[1], depth + 1));
+      const subs = extractCommandSubstitutions(word);
+      if (subs && subs.length) {
+        for (const sub of subs) nested.push(...collectCommands(sub.inner, depth + 1));
+      } else if (subs === null) {
+        const sub = /\$\(([^]*)\)/.exec(word) || /`([^`]*)`/.exec(word);
+        if (sub) nested.push(...collectCommands(sub[1], depth + 1));
+      }
     }
   }
   return [...commands, ...nested, ...heredocCommands];
@@ -99,6 +156,10 @@ export const SCRIPT_UNCHECKED = 'TRUSTDEX_SCRIPT_UNCHECKED';
 // runs x.sh.
 const CONTENT_PRINTERS = new Set(['cat', 'tac', 'head', 'tail', 'more', 'less', 'nl', 'cut', 'tr', 'sed', 'awk', 'grep', 'egrep', 'fgrep', 'dd', 'tee']);
 
+// Programs whose stdout can emit file paths or names without themselves reading
+// secret file contents (so their output inside $(...) must remain checked by the outer command).
+const PATH_EMITTERS = new Set(['echo', 'printf', 'ls', 'find', 'realpath', 'readlink', 'dirname', 'basename', 'pwd', 'stat', 'which', 'type', 'command']);
+
 // Command words that are not redirections or their targets.
 function withoutRedirections(words) {
   const out = [];
@@ -113,19 +174,195 @@ function withoutRedirections(words) {
 }
 
 // Text that echo or printf prints when every word is given literally. printf
-// escapes (\\n, \\xHH, \\NNN) are decoded, so `printf '\\x63at ...' | sh` is read as the
-// shell would run it. Returns null when the output cannot be known.
+// escapes (\\n, \\xHH, \\NNN) and %s arguments are decoded, so `printf '\\x63at ...' | sh`
+// or `cat $(printf '%s/.ssh/id_rsa' "$HOME")` is read as the shell would run it.
+// Returns null when the output cannot be known.
 function literalOutput(argv) {
   const words = withoutRedirections(stripWrappers(argv));
   const program = programName(words[0] || '');
   if (program !== 'echo' && program !== 'printf') return null;
   const args = words.slice(1).filter((word) => !/^-[neE]+$/.test(word));
   if (args.some((word) => /[$`]/.test(word))) return null;
-  const text = args.join(' ');
+  let text;
+  if (program === 'printf' && args.length >= 1 && /%/.test(args[0])) {
+    const fmt = args[0];
+    const rest = args.slice(1);
+    let idx = 0;
+    let unknown = false;
+    text = fmt.replace(/%(%|s)/g, (whole, spec) => {
+      if (spec === '%') return '%';
+      return rest[idx++] ?? '';
+    });
+    if (/%[^%]/.test(fmt.replace(/%(?:%|s)/g, ''))) unknown = true;
+    if (unknown) return null;
+    if (idx < rest.length) text += rest.slice(idx).join('');
+  } else {
+    text = args.join(' ');
+  }
   return text
     .replace(/\\x([0-9a-fA-F]{1,2})/g, (whole, hex) => String.fromCharCode(parseInt(hex, 16)))
     .replace(/\\0?([0-7]{1,3})/g, (whole, oct) => String.fromCharCode(parseInt(oct, 8)))
     .replace(/\\n/g, '\n').replace(/\\t/g, '\t');
+}
+
+// Decodes literal base64 input handed to `base64 -d/-D/--decode` via pipe or <<<.
+function decodeLiteralBase64(innerCommands, substitute) {
+  const last = innerCommands[innerCommands.length - 1];
+  if (!last) return null;
+  const words = stripWrappers(last.map(substitute));
+  const prog = programName(words[0] || '');
+  if (prog !== 'base64' || !words.slice(1).some((w) => /^-[A-Za-z]*[dD]|^--decode$/.test(w))) return null;
+  let encoded = null;
+  const hs = words.indexOf('<<<');
+  if (hs >= 0 && typeof words[hs + 1] === 'string') encoded = words[hs + 1];
+  else if (last.pipedFrom) encoded = literalOutput(last.pipedFrom.map(substitute));
+  if (typeof encoded !== 'string') return null;
+  const clean = encoded.replace(/\s+/g, '');
+  if (!clean || !/^[A-Za-z0-9+/=_-]+$/.test(clean)) return null;
+  try {
+    return Buffer.from(clean, 'base64').toString('utf8').trim();
+  } catch {
+    return null;
+  }
+}
+
+const SEARCH_TOOLS = new Set(['grep', 'egrep', 'fgrep', 'zgrep', 'rg']);
+const SENSITIVE_PATTERN_SUFFIX_RE = /(?:keychain|cookie|login|cred|auth|token|secret|pass|vault|wallet|id_(?:rsa|ecdsa|ed25519|dsa)|\.pem$|_key$|\.env|settings|hooks|config|hosts|npmrc|yarnrc|pypirc|netrc|profile|plist|sqlite|db|json|toml|ya?ml|conf|cfg|cert|p12|pfx|jks|rc$|sh$)/i;
+
+// Returns true when a regex pattern passed to grep/rg inside $(...) could emit a
+// protected path to the outer command. Uses pure string/path checks (no dynamic RegExp).
+function patternReachesProtected(pattern, paths, pathOptions) {
+  if (!paths) return true;
+  const text = String(pattern);
+  const unescaped = text.replace(/\\([./_-])/g, '$1');
+  if (classifyPath(unescaped, paths, pathOptions).length > 0) return true;
+  for (const match of unescaped.match(BODY_PATH_RE) || []) {
+    if (classifyPath(match, paths, pathOptions).length > 0) return true;
+  }
+
+  // Locate the first and last regex metacharacter (unescaped).
+  let firstWild = -1;
+  let lastWildEnd = -1;
+  for (let i = 0; i < text.length; i += 1) {
+    if (text[i] === '\\' && i + 1 < text.length) { i += 1; continue; }
+    if (text[i] === '.' && /[*+?]/.test(text[i + 1] || '')) {
+      if (firstWild < 0) firstWild = i;
+      lastWildEnd = i + 2;
+      i += 1;
+      continue;
+    }
+    if (/[*+?[\](){}|]/.test(text[i])) {
+      if (firstWild < 0) firstWild = i;
+      lastWildEnd = i + 1;
+    }
+  }
+  if (firstWild < 0) {
+    // No wildcard: let the literal pattern itself be inspected by the outer command
+    // if it looks like a path or sensitive filename (e.g. `cat ~/.ssh/$(grep -o id_rsa f)`).
+    return /(?:[\/\\~]|\$HOME|\$\{HOME\})/.test(unescaped) || SENSITIVE_PATTERN_SUFFIX_RE.test(unescaped);
+  }
+
+  const before = text.slice(0, firstWild).replace(/\\([./_-])/g, '$1');
+  const after = text.slice(lastWildEnd).replace(/\$$/, '').replace(/\\([./_-])/g, '$1');
+  const allProtected = [...(paths.secrets || []), ...(paths.config || []), ...(paths.persistence || [])];
+
+  // If the pattern does not start with a path prefix, fail closed when the suffix looks
+  // like a secret/config file or there is no concrete suffix at all.
+  if (!/(?:^~|^\$HOME|^\$\{HOME\}|\/)/.test(before)) {
+    return !after || SENSITIVE_PATTERN_SUFFIX_RE.test(after) || SENSITIVE_PATTERN_SUFFIX_RE.test(before);
+  }
+
+  const beforeClean = before.replace(/\/+$/, '');
+  const beforeFolder = beforeClean || '/';
+  if (classifyPath(before, paths, pathOptions).length > 0 || classifyPath(`${beforeFolder}/`, paths, pathOptions).length > 0) {
+    return true;
+  }
+  if (/(?:^|\/)\.(?:ssh|aws|kube|docker|gnupg|claude|codex|gemini|grok|cursor|config\/gh)(?:\/|$)/i.test(before)) {
+    return true;
+  }
+  if (!holdsProtected(beforeFolder, allProtected, pathOptions)) {
+    return false;
+  }
+  // `beforeFolder` is an ancestor of protected entries (such as ~ or ~/Library):
+  // require a concrete, non-sensitive literal suffix after the wildcard; otherwise fail closed.
+  if (!after || !/[A-Za-z0-9]{2,}$/.test(after)) return true;
+  if (SENSITIVE_PATTERN_SUFFIX_RE.test(after)) return true;
+  return false;
+}
+
+// Evaluates or neutralizes parsed $(...) / `...` substitutions for outer-command
+// path inspection and variable tracking, while failing closed whenever the inner
+// command can emit a secret path or cannot be parsed cleanly.
+export function resolveSubstitutionsForOuter(word, substitute = (x) => x, paths = null, pathOptions = {}) {
+  const text = String(word);
+  if (!text.includes('$(') && !text.includes('`')) return text;
+  const subs = extractCommandSubstitutions(text);
+  if (!subs || !subs.length) return text;
+
+  // Strip a leading VAR= prefix only when checking whether surrounding text is a path context.
+  const assignMatch = /^([A-Za-z_][A-Za-z0-9_]*=)/.exec(text);
+  const valueStart = assignMatch ? assignMatch[1].length : 0;
+
+  let out = '';
+  let cursor = 0;
+  for (const sub of subs) {
+    out += text.slice(cursor, sub.start);
+    let innerCommands;
+    try {
+      innerCommands = collectCommands(sub.inner, 1);
+    } catch {
+      return text;
+    }
+    if (!innerCommands.length) return text;
+    const decoded = decodeLiteralBase64(innerCommands, substitute);
+    if (decoded !== null) {
+      out += decoded;
+      cursor = sub.end;
+      continue;
+    }
+    if (innerCommands.length === 1) {
+      const argv = innerCommands[0].map(substitute);
+      const prog = programName(stripWrappers(argv)[0] || '');
+      if (prog === 'echo' || prog === 'printf') {
+        const lit = literalOutput(argv);
+        if (lit !== null) {
+          out += lit;
+          cursor = sub.end;
+          continue;
+        }
+        return text;
+      }
+    }
+    const emitsPaths = innerCommands.some((argv) => PATH_EMITTERS.has(programName(stripWrappers(argv)[0] || '')));
+    if (emitsPaths) return text;
+
+    // A search tool inside $(...) can emit text matching its regex pattern to the outer
+    // command. Fail closed whenever any pattern could match a protected path or filename.
+    for (const innerArgv of innerCommands) {
+      const innerWords = stripWrappers(innerArgv.map(substitute));
+      const innerProg = programName(innerWords[0] || '').replace(/\.exe$/i, '');
+      if (!SEARCH_TOOLS.has(innerProg)) continue;
+      const patternIndexes = searchPatternIndexes(innerWords);
+      if (!patternIndexes.size) return text;
+      for (const idx of patternIndexes) {
+        let pattern = String(innerWords[idx] ?? '');
+        if (/^--regexp=/.test(pattern)) pattern = pattern.slice('--regexp='.length);
+        else if (/^-[A-Za-z]*e./.test(pattern)) pattern = pattern.slice(pattern.indexOf('e') + 1);
+        if (patternReachesProtected(pattern, paths, pathOptions)) return text;
+      }
+    }
+
+    // Every command inside $(...) is already queued and checked on its own by guardBashCommand.
+    // If the substitution is concatenated onto a path prefix (such as ~/.ssh/$(...)), replace
+    // it with '*' so folderSecretReach still treats it as touching files under that folder.
+    const before = text.slice(valueStart, sub.start);
+    const after = text.slice(sub.end);
+    const inPathContext = /[\/\\]/.test(before) || /^~|^\$HOME|^\$\{HOME\}/.test(before) || /[\/\\]/.test(after);
+    out += inPathContext ? '*' : '';
+    cursor = sub.end;
+  }
+  out += text.slice(cursor);
+  return out;
 }
 
 // Code given as one command substitution, such as `sh -c "$(curl ...)"`: what runs is
@@ -222,24 +459,30 @@ function scriptFileCommands(commands, options, depth = 0, planned = null) {
   if (depth > 2) return [];
   const created = planned || plannedFiles(commands, options.heredocBodies || []);
   const extra = [];
-  const readText = (file) => {
+  const homeVar = toPosix(options.home || os.homedir()).replace(/\/+$/, '');
+  const vars = new Map([['HOME', homeVar], ['APPDATA', `${homeVar}/AppData/Roaming`], ['LOCALAPPDATA', `${homeVar}/AppData/Local`]]);
+  const substitute = (word) => String(word).replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g,
+    (whole, braced, bare) => (vars.has(braced || bare) ? vars.get(braced || bare) : whole));
+  let scriptCwd = options.cwd ?? null;
+  const readText = (file, cwd = scriptCwd) => {
     if (typeof options.readScript !== 'function') return null;
     try {
-      const content = options.readScript(file, options.cwd, MAX_SCRIPT_BYTES);
+      const content = options.readScript(file, cwd, MAX_SCRIPT_BYTES);
       return typeof content === 'string' ? content : null;
     } catch (error) {
       if (error?.code === SCRIPT_UNCHECKED && Array.isArray(options.uncheckedScripts)) options.uncheckedScripts.push(file);
       return null;
     }
   };
-  const scriptText = (file) => {
-    const entry = created.get(file);
+  const scriptText = (file, cwd = scriptCwd) => {
+    const resolved = substitute(file);
+    const entry = created.get(file) ?? created.get(resolved);
     if (entry && typeof entry.content === 'string') return entry.content;
-    const content = entry && entry.source ? scriptText(entry.source) : readText(file);
+    const content = entry && entry.source ? scriptText(entry.source, cwd) : readText(resolved, cwd);
     if (content === null && entry && Array.isArray(options.unreadScripts)) options.unreadScripts.push(file);
     return content;
   };
-  const check = (program, script, content) => {
+  const check = (program, script, content, cwd = scriptCwd) => {
     if (typeof content !== 'string') return;
     const isShell = SHELLS.has(program) || program === 'source' || program === '.' || program === 'eval' || /\.(?:sh|bash|zsh)$/.test(script);
     if (isShell) {
@@ -249,7 +492,7 @@ function scriptFileCommands(commands, options, depth = 0, planned = null) {
       } catch {
         nested = [[program, ...(content.match(BODY_PATH_RE) || [])]];
       }
-      extra.push(...nested, ...scriptFileCommands(nested, options, depth + 1, created));
+      extra.push(...nested, ...scriptFileCommands(nested, { ...options, cwd }, depth + 1, created));
     } else {
       const tokens = [...(content.match(BODY_PATH_RE) || [])];
       if (mentionsTrustdexInitInCode(content)) tokens.push('trustdex', 'init');
@@ -261,7 +504,7 @@ function scriptFileCommands(commands, options, depth = 0, planned = null) {
       extra.push([program || 'script', ...tokens]);
       // Code that loads another local file runs that file too.
       for (const file of loadedFiles(content)) {
-        if (file !== script) check(program, file, scriptText(file));
+        if (file !== script) check(program, file, scriptText(file, cwd), cwd);
       }
     }
   };
@@ -310,8 +553,26 @@ function scriptFileCommands(commands, options, depth = 0, planned = null) {
     unseen(`pipe:${producer}`);
   };
   for (const argv of commands) {
+    const first = programName(argv[0] || '');
+    const assignStart = first === 'export' || first === 'local' || first === 'declare' ? 1 : 0;
+    for (const word of argv.slice(assignStart)) {
+      const assignment = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s.exec(word);
+      if (!assignment) break;
+      if (!/\$\(|`/.test(assignment[2])) vars.set(assignment[1], substitute(assignment[2]));
+    }
     const words = stripWrappers(argv);
     const program = programName(words[0] || '').replace(/\d+(?:\.\d+)*$/, '');
+    if (program === 'cd') {
+      const raw = words[1] && words[1] !== '-' ? substitute(words[1]) : homeVar;
+      const expanded = expandHome(toPosix(raw), homeVar);
+      if (!/\$|\$\(|`/.test(expanded)) {
+        const next = posixPath.isAbsolute(expanded)
+          ? posixPath.resolve(expanded)
+          : (scriptCwd && posixPath.isAbsolute(toPosix(scriptCwd)) ? posixPath.resolve(toPosix(scriptCwd), expanded) : null);
+        if (next) scriptCwd = next.replace(/^\/(?=[A-Za-z]:\/)/, '');
+      }
+      continue;
+    }
     const plain = withoutRedirections(words);
     if (program === 'eval') {
       for (const file of plain.slice(1).flatMap(substitutedFiles)) check('eval', file, scriptText(file));
@@ -348,7 +609,7 @@ function scriptFileCommands(commands, options, depth = 0, planned = null) {
       }
       continue;
     }
-    if (/^\.{0,2}\//.test(words[0] || '') && /\.(?:sh|bash|zsh|py|js|mjs|cjs|rb|pl)$/.test(words[0])) {
+    if (/^\.{0,2}\/|^\$[A-Za-z_]/.test(words[0] || '') && /\.(?:sh|bash|zsh|py|js|mjs|cjs|rb|pl)$/.test(words[0])) {
       check(program, words[0], scriptText(words[0]));
     }
   }

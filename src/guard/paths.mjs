@@ -142,13 +142,45 @@ function matchedEntry(file, patterns, names = []) {
   return name ? (/id_\(/.test(name.source) ? '~/.ssh/id_*' : '~/.codex/auth.json') : null;
 }
 
-export function protectedEntry(file, paths, { cwd = null, home = os.homedir(), platform = process.platform } = {}) {
+function heldEntry(folder, patterns) {
+  const clean = folder.replace(/\/+$/, '');
+  if (!path.isAbsolute(clean)) return null;
+  const base = clean === '' ? '/' : `${clean}/`;
+  for (const rawPattern of patterns) {
+    const posix = toPosix(rawPattern);
+    const star = posix.search(/[*?[]/);
+    const prefix = star < 0 ? posix : posix.slice(0, posix.lastIndexOf('/', star) + 1);
+    if (prefix.toLowerCase().startsWith(base.toLowerCase()) || `${prefix.replace(/\/+$/, '')}/`.toLowerCase() === base.toLowerCase()) {
+      return posix;
+    }
+  }
+  return null;
+}
+
+export function protectedEntry(file, paths, { cwd = null, home = os.homedir(), platform = process.platform, kind = null } = {}) {
   if (typeof file !== 'string' || !file) return null;
   const resolved = canonicalGuardPath(file, { cwd, home, platform });
   const homePath = canonicalGuardPath(home, { home, platform }).replace(/\/+$/, '');
-  for (const list of [[paths.secrets, paths.secretNames], [paths.config, paths.configNames], [paths.persistence, paths.persistenceNames || []]]) {
-    const entry = matchedEntry(resolved, list[0] || [], list[1] || []);
-    if (entry) return entry.toLowerCase().startsWith(`${homePath.toLowerCase()}/`) ? `~/${entry.slice(homePath.length + 1)}` : entry;
+  const format = (entry) => (entry.toLowerCase().startsWith(`${homePath.toLowerCase()}/`) ? `~/${entry.slice(homePath.length + 1)}` : entry);
+  const categories = {
+    secret: [paths.secrets, paths.secretNames],
+    config: [paths.config, paths.configNames],
+    persistence: [paths.persistence, paths.persistenceNames || []]
+  };
+  const order = kind && categories[kind]
+    ? [kind, ...Object.keys(categories).filter((k) => k !== kind)]
+    : ['secret', 'config', 'persistence'];
+  for (const key of order) {
+    const [patterns, names] = categories[key];
+    const entry = matchedEntry(resolved, patterns || [], names || []);
+    if (entry) return format(entry);
+  }
+  const star = resolved.search(/[*?[]/);
+  const folder = star < 0 ? resolved : (resolved.lastIndexOf('/', star) <= 0 ? '/' : resolved.slice(0, resolved.lastIndexOf('/', star)));
+  for (const key of order) {
+    const [patterns] = categories[key];
+    const entry = heldEntry(folder, patterns || []);
+    if (entry) return format(entry);
   }
   return null;
 }

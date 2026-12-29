@@ -22,6 +22,29 @@ const MAX_ENTRIES = 100;
 const CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const CODE_RE = /^[2-9A-HJ-NP-Z]{8}$/;
 
+// Signals that may never receive a reusable same-day approval.
+const TODAY_DISALLOWED_SIGNALS = new Set([
+  'guard-tamper',
+  'unparseable-guarded-command',
+  'known-malicious-release',
+  'known-malicious-skill',
+  'malicious-skill',
+  'unreviewed-script'
+]);
+
+// Local midnight at the end of the calendar day containing timeMs.
+export function endOfLocalDay(timeMs = Date.now()) {
+  const date = new Date(timeMs);
+  date.setHours(24, 0, 0, 0);
+  return date.getTime();
+}
+
+export function canApproveToday(entry) {
+  const items = Array.isArray(entry?.summary) ? entry.summary : [];
+  if (!items.length) return false;
+  return !items.some((item) => Array.isArray(item?.signals) && item.signals.some((signal) => TODAY_DISALLOWED_SIGNALS.has(signal)));
+}
+
 export function defaultStateDir(home = os.homedir()) {
   return path.join(home, '.config', 'trustdex', 'state');
 }
@@ -119,33 +142,47 @@ export function createApprovalStore(stateDir = defaultStateDir(), { now = () => 
       return true;
     },
 
-    approve(code) {
+    approve(code, { scope = 'once' } = {}) {
+      if (scope !== 'once' && scope !== 'today') return null;
       ensureDir(stateDir);
       const pending = live(readEntries(pendingFile));
       const entry = pending.find((candidate) => candidate.code === code);
       if (!entry) return null;
+      if (scope === 'today' && !canApproveToday(entry)) return null;
+      const at = now();
       const approved = live(readEntries(approvedFile)).filter((candidate) => candidate.digest !== entry.digest);
-      const keys = Array.isArray(entry.itemKeys) ? entry.itemKeys : [];
-      if (!keys.length) {
-        approved.push({ digest: entry.digest, summary: entry.summary, approvedAt: now(), expiresAt: now() + APPROVAL_TTL_MS });
-      }
-      // Package versions are covered for a day; kinds of maintenance work
-      // (signal:...) only for an hour.
-      const packageKeys = keys.filter((key) => !key.startsWith('signal:'));
-      const signalKeys = keys.filter((key) => key.startsWith('signal:'));
-      if (packageKeys.length) {
-        approved.push({ digest: entry.digest, summary: entry.summary, itemKeys: packageKeys, approvedAt: now(), expiresAt: now() + ITEM_APPROVAL_TTL_MS });
-      }
-      if (signalKeys.length) {
-        approved.push({ digest: entry.digest, summary: entry.summary, itemKeys: signalKeys, approvedAt: now(), expiresAt: now() + SIGNAL_APPROVAL_TTL_MS });
+      let approvedExpiresAt;
+      if (scope === 'today') {
+        // Bound strictly to this exact digest (command, script content, and folder) until local midnight.
+        approvedExpiresAt = endOfLocalDay(at);
+        approved.push({ digest: entry.digest, summary: entry.summary, reusable: true, approvedAt: at, expiresAt: approvedExpiresAt });
+      } else {
+        const keys = Array.isArray(entry.itemKeys) ? entry.itemKeys : [];
+        if (!keys.length) {
+          approvedExpiresAt = at + APPROVAL_TTL_MS;
+          approved.push({ digest: entry.digest, summary: entry.summary, approvedAt: at, expiresAt: approvedExpiresAt });
+        }
+        // Package versions are covered for a day; kinds of maintenance work
+        // (signal:...) only for an hour.
+        const packageKeys = keys.filter((key) => !key.startsWith('signal:'));
+        const signalKeys = keys.filter((key) => key.startsWith('signal:'));
+        if (packageKeys.length) {
+          approvedExpiresAt = at + ITEM_APPROVAL_TTL_MS;
+          approved.push({ digest: entry.digest, summary: entry.summary, itemKeys: packageKeys, approvedAt: at, expiresAt: approvedExpiresAt });
+        }
+        if (signalKeys.length) {
+          approvedExpiresAt = approvedExpiresAt ? Math.min(approvedExpiresAt, at + SIGNAL_APPROVAL_TTL_MS) : at + SIGNAL_APPROVAL_TTL_MS;
+          approved.push({ digest: entry.digest, summary: entry.summary, itemKeys: signalKeys, approvedAt: at, expiresAt: at + SIGNAL_APPROVAL_TTL_MS });
+        }
       }
       writeEntries(approvedFile, approved);
       writeEntries(pendingFile, pending.filter((candidate) => candidate !== entry));
-      return entry;
+      return { ...entry, scope, approvedExpiresAt };
     },
 
-    // Returns true when an approval covers this action: an exact-call approval is
-    // used up; package approvals stay valid for a day and cover any call whose
+    // Returns true when an approval covers this action: a same-day exact-call approval
+    // stays valid until local midnight for that exact digest only; a one-time approval
+    // is used up; package approvals stay valid for a day and cover any call whose
     // findings are all among the approved package versions and signals.
     consume(digest, itemKeys = []) {
       let approved;
@@ -154,7 +191,10 @@ export function createApprovalStore(stateDir = defaultStateDir(), { now = () => 
       } catch {
         return false;
       }
-      const index = approved.findIndex((entry) => entry.digest === digest && !entry.itemKeys);
+      if (approved.some((entry) => entry.digest === digest && !entry.itemKeys && entry.reusable === true)) {
+        return true;
+      }
+      const index = approved.findIndex((entry) => entry.digest === digest && !entry.itemKeys && !entry.reusable);
       if (index >= 0) {
         approved.splice(index, 1);
         writeEntries(approvedFile, approved);

@@ -26,7 +26,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 
-import { createApprovalStore, defaultStateDir } from '../approvals.mjs';
+import { canApproveToday, createApprovalStore, defaultStateDir } from '../approvals.mjs';
 import { compareVersions, doctorJson, installedVersions, runDoctor } from '../doctor.mjs';
 import { AGENTS, applyInit, describePlan, detectAgents, planInit } from '../init.mjs';
 import { scanRepository } from '../scan-repo.mjs';
@@ -126,6 +126,7 @@ export function pendingView(entries) {
   return entries.map((entry) => ({
     code: String(entry.code),
     expiresAt: Number(entry.expiresAt),
+    canAllowToday: canApproveToday(entry),
     agent: text(entry.context?.agent, 30),
     cwd: text(entry.context?.cwd, 200),
     items: (Array.isArray(entry.summary) ? entry.summary : []).map((item) => {
