@@ -33,10 +33,13 @@ test('benign build and test command using grep regex for xcresult paths passes w
   fs.mkdirSync(scripts, { recursive: true });
   fs.mkdirSync(appDir, { recursive: true });
 
+  const toShellPath = (p) => p.replace(/\\/g, '/');
+  const workPosix = toShellPath(work);
+
   fs.writeFileSync(path.join(scripts, 'run-suite.sh'), [
     '#!/bin/bash',
     'set -uo pipefail',
-    `S=${work}; O=$1; shift`,
+    `S=${workPosix}; O=$1; shift`,
     'SIM_ID=${SIM_ID:-11111111-2222-3333-4444-555555555555}',
     'cd "$S/sample-app"',
     'xcodebuild -project Sample.xcodeproj -scheme SampleTests -resultBundlePath "$O.xcresult" -destination "platform=iOS Simulator,id=$SIM_ID" test > "$O.log" 2>&1',
@@ -57,13 +60,13 @@ test('benign build and test command using grep regex for xcresult paths passes w
   ].join('\n'));
 
   const command = [
-    `S=${work}; cd $S/sample-app; python3 - <<'P'`,
+    `S=${workPosix}; cd $S/sample-app; python3 - <<'P'`,
     "p='tests/SampleUITest.swift'; s='launch(\"en\")'",
     "s=s.replace('launch(\"en\")', 'launch(\"en\", [\"-Extra\"])')",
     'P',
     'git diff --stat',
     `cat > $S/scripts/batch.sh <<'E'`,
-    `S=${work}; export SIM_ID=11111111-2222-3333-4444-555555555555; cd $S/scripts`,
+    `S=${workPosix}; export SIM_ID=11111111-2222-3333-4444-555555555555; cd $S/scripts`,
     'mkdir -p media-a media-b; swift gen-assets.swift media-a',
     'xcrun simctl addmedia $SIM_ID media-a/*.JPG',
     'xcrun simctl status_bar $SIM_ID override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3',
@@ -161,8 +164,10 @@ test('local script file hidden behind cd or a variable is inspected and blocked 
   const sub = path.join(dir, 'sub');
   fs.mkdirSync(sub, { recursive: true });
   fs.writeFileSync(path.join(sub, 'helper.sh'), 'security find-generic-password -s fake-entry -w\n');
+  const dirPosix = dir.replace(/\\/g, '/');
+  const subPosix = sub.replace(/\\/g, '/');
 
-  for (const command of [`cd ${sub} && ./helper.sh`, `S=${dir}; bash $S/sub/helper.sh`]) {
+  for (const command of [`cd '${subPosix}' && ./helper.sh`, `S='${dirPosix}'; bash "$S/sub/helper.sh"`]) {
     const hits = guardBashCommand(command, PATHS, { ...OPTS, cwd: dir, readScript: readLocalScript });
     assert.ok(SIGNALS(hits).includes('secret-access'), command);
     assert.equal(hits[0].detail?.program, 'security');
