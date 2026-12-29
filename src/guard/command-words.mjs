@@ -88,6 +88,124 @@ function gitMessageIndexes(words) {
   return out;
 }
 
+// Search tools (grep, egrep, fgrep, zgrep, rg) take a regex pattern argument before
+// file paths. That pattern often contains "/" and ".*" (such as "/Users/u/Library.*xcresult"),
+// which is text matched against another file, not a file path or shell glob.
+// Fail closed: -f/--file and --exclude-from read files and are never skipped, and any
+// unrecognized option stops skipping a positional pattern so a file path cannot shift into it.
+const GREP_TOOLS = new Set(['grep', 'egrep', 'fgrep', 'zgrep']);
+const GREP_SHORT_NO_VALUE = new Set([...'EFGPivwxcLloqsbHhnTZrRaIUzyOSpuJ']);
+const GREP_SHORT_VALUE = new Set([...'mABCDd']);
+const GREP_LONG_NO_VALUE = new Set([
+  '--extended-regexp', '--fixed-strings', '--basic-regexp', '--perl-regexp',
+  '--ignore-case', '--no-ignore-case', '--invert-match', '--word-regexp', '--line-regexp',
+  '--count', '--files-without-match', '--files-with-matches', '--only-matching',
+  '--quiet', '--silent', '--no-messages', '--byte-offset', '--with-filename', '--no-filename',
+  '--line-number', '--initial-tab', '--null', '--recursive', '--dereference-recursive',
+  '--text', '--binary', '--null-data', '--no-group-separator', '--line-buffered',
+  '--color', '--colour', '--mmap'
+]);
+const GREP_LONG_VALUE = new Set([
+  '--max-count', '--after-context', '--before-context', '--context',
+  '--binary-files', '--devices', '--directories', '--label',
+  '--include', '--exclude', '--exclude-dir', '--group-separator'
+]);
+const RG_SHORT_NO_VALUE = new Set([...'iFSwvcloqsbHhnzauLPN0I']);
+const RG_SHORT_VALUE = new Set([...'mABCgtTr']);
+const RG_LONG_NO_VALUE = new Set([
+  '--fixed-strings', '--ignore-case', '--smart-case', '--case-sensitive', '--word-regexp',
+  '--line-regexp', '--invert-match', '--count', '--count-matches', '--files-with-matches',
+  '--files-without-match', '--only-matching', '--quiet', '--no-messages', '--byte-offset',
+  '--with-filename', '--no-filename', '--line-number', '--no-line-number', '--heading',
+  '--no-heading', '--hidden', '--no-ignore', '--multiline', '--multiline-dotall', '--pcre2',
+  '--text', '--null', '--null-data', '--vimgrep', '--json', '--stats', '--trim', '--unrestricted'
+]);
+const RG_LONG_VALUE = new Set([
+  '--max-count', '--after-context', '--before-context', '--context',
+  '--glob', '--iglob', '--type', '--type-not', '--max-depth', '--max-filesize',
+  '--replace', '--encoding', '--colors', '--color', '--sort', '--sortr', '--context-separator'
+]);
+
+function searchPatternIndexes(words) {
+  const out = new Set();
+  const prog = programName(words[0] || '').replace(/\.exe$/i, '');
+  const isGrep = GREP_TOOLS.has(prog);
+  const isRg = prog === 'rg';
+  if (!isGrep && !isRg) return out;
+  const shortNoVal = isGrep ? GREP_SHORT_NO_VALUE : RG_SHORT_NO_VALUE;
+  const shortVal = isGrep ? GREP_SHORT_VALUE : RG_SHORT_VALUE;
+  const longNoVal = isGrep ? GREP_LONG_NO_VALUE : RG_LONG_NO_VALUE;
+  const longVal = isGrep ? GREP_LONG_VALUE : RG_LONG_VALUE;
+
+  let hasExplicitPattern = false;
+  let afterEnd = false;
+  for (let i = 1; i < words.length; i += 1) {
+    const word = String(words[i]);
+    if (isRedirection(word)) {
+      if (/^(\d*|&)(>>?|>\||<)&?$/.test(word)) i += 1;
+      continue;
+    }
+    if (!afterEnd && word === '--') {
+      afterEnd = true;
+      continue;
+    }
+    if (!afterEnd && word.startsWith('--')) {
+      const eq = word.indexOf('=');
+      const name = eq >= 0 ? word.slice(0, eq) : word;
+      if (name === '--regexp') {
+        hasExplicitPattern = true;
+        if (eq >= 0) out.add(i);
+        else if (i + 1 < words.length) { out.add(i + 1); i += 1; }
+        continue;
+      }
+      if (name === '--file') {
+        // Reads patterns from a file: must still be checked as a path.
+        hasExplicitPattern = true;
+        if (eq < 0) i += 1;
+        continue;
+      }
+      if (name === '--exclude-from' || name === '--ignore-file') {
+        if (eq < 0) i += 1;
+        continue;
+      }
+      if (longNoVal.has(name) || (eq >= 0 && (name === '--color' || name === '--colour' || longVal.has(name)))) continue;
+      if (longVal.has(name)) { i += 1; continue; }
+      return out;
+    }
+    if (!afterEnd && word.startsWith('-') && word.length > 1) {
+      let unknown = false;
+      for (let j = 1; j < word.length; j += 1) {
+        const ch = word[j];
+        if (ch === 'e') {
+          hasExplicitPattern = true;
+          if (j + 1 < word.length) out.add(i);
+          else if (i + 1 < words.length) { out.add(i + 1); i += 1; }
+          break;
+        }
+        if (ch === 'f') {
+          // Reads patterns from a file: never skip it as a pattern.
+          hasExplicitPattern = true;
+          if (j + 1 === word.length) i += 1;
+          break;
+        }
+        if (shortVal.has(ch)) {
+          if (j + 1 === word.length) i += 1;
+          break;
+        }
+        if (!shortNoVal.has(ch)) {
+          unknown = true;
+          break;
+        }
+      }
+      if (unknown) return out;
+      continue;
+    }
+    if (!hasExplicitPattern) out.add(i);
+    break;
+  }
+  return out;
+}
+
 function stripWrappers(argv) {
   let i = 0;
   while (i < argv.length) {
@@ -188,6 +306,7 @@ export {
   programName,
   stripWrappers,
   gitMessageIndexes,
+  searchPatternIndexes,
   agentPromptIndexes,
   AGENT_CLIS,
   pathCandidates,

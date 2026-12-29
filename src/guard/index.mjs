@@ -6,8 +6,8 @@ import nodePath from 'node:path';
 import { CommandParseError, splitHeredocs } from '../install-command.mjs';
 import { REMOVAL_CODE_RE, copyDestinations, folderConfigName, folderConfigReach, folderSecretReach, holdsProtected, movesOrDeletes } from './bulk.mjs';
 import { startsAgentWithoutGuardrails } from './agent-bypass.mjs';
-import { EXISTENCE_PROGRAMS, READ_ONLY_PROGRAMS, SCRIPT_INTERPRETERS, SHELLS, gitMessageIndexes, agentPromptIndexes, inputRedirectionSources, isRedirection, pathCandidates, programName, redirectionTargets, stripWrappers } from './command-words.mjs';
-import { PTY_CODE_RE, PTY_MARKER, collectCommands, scriptFileCommands } from './commands.mjs';
+import { EXISTENCE_PROGRAMS, READ_ONLY_PROGRAMS, SCRIPT_INTERPRETERS, SHELLS, gitMessageIndexes, searchPatternIndexes, agentPromptIndexes, inputRedirectionSources, isRedirection, pathCandidates, programName, redirectionTargets, stripWrappers } from './command-words.mjs';
+import { PTY_CODE_RE, PTY_MARKER, collectCommands, resolveSubstitutionsForOuter, scriptFileCommands } from './commands.mjs';
 import { AGENT_CONFIG_CLIS, launchctlStartAllowed } from './config-and-startup.mjs';
 import { canonicalGuardPath, classifyPath, expandHome, protectedEntry, toPosix } from './paths.mjs';
 import { commandIsReadOnly } from './read-only.mjs';
@@ -33,15 +33,14 @@ export function guardFileTool(toolName, toolInput, paths, options = {}) {
   const kinds = classifyPath(target, paths, options);
   const items = [];
   if (WRITE_TOOLS.has(toolName)) {
-    const detail = { program: toolName, match: protectedEntry(target, paths, options) };
-    if (kinds.includes('config')) items.push(signalItem('file:agent-or-gate-config', 'guard-tamper', 'Changes agent settings, MCP configuration, or TrustDex itself; a changed gate can no longer protect you.', detail));
-    if (kinds.includes('secret')) items.push(signalItem('file:credential-store', 'secret-access', 'Writes to a credential store.', detail));
-    if (kinds.includes('persistence')) items.push(signalItem('file:startup-item', 'persistence-change', 'Adds or changes something that runs automatically at login or on a schedule.', detail));
+    if (kinds.includes('config')) items.push(signalItem('file:agent-or-gate-config', 'guard-tamper', 'Changes agent settings, MCP configuration, or TrustDex itself; a changed gate can no longer protect you.', { program: toolName, match: protectedEntry(target, paths, { ...options, kind: 'config' }) }));
+    if (kinds.includes('secret')) items.push(signalItem('file:credential-store', 'secret-access', 'Writes to a credential store.', { program: toolName, match: protectedEntry(target, paths, { ...options, kind: 'secret' }) }));
+    if (kinds.includes('persistence')) items.push(signalItem('file:startup-item', 'persistence-change', 'Adds or changes something that runs automatically at login or on a schedule.', { program: toolName, match: protectedEntry(target, paths, { ...options, kind: 'persistence' }) }));
   } else if (READ_TOOLS.has(toolName) && kinds.includes('secret')) {
-    items.push(signalItem('file:credential-store', 'secret-access', 'Reads a credential store such as an SSH key, token file, keychain, or browser login data.', { program: toolName, match: protectedEntry(target, paths, options) }));
+    items.push(signalItem('file:credential-store', 'secret-access', 'Reads a credential store such as an SSH key, token file, keychain, or browser login data.', { program: toolName, match: protectedEntry(target, paths, { ...options, kind: 'secret' }) }));
   } else if (toolName === 'Grep' && holdsProtected(target, paths.secrets, options)) {
     // Grep prints matching lines of every file under the folder, keys included.
-    items.push(signalItem('file:credential-store', 'secret-access', 'Searches a folder that holds credential stores, which prints their contents.'));
+    items.push(signalItem('file:credential-store', 'secret-access', 'Searches a folder that holds credential stores, which prints their contents.', { program: toolName, match: protectedEntry(target, paths, { ...options, kind: 'secret' }) }));
   }
   return items;
 }
@@ -50,9 +49,10 @@ export function guardFileTool(toolName, toolInput, paths, options = {}) {
 
 export function guardBashCommand(command, paths, options = {}) {
   const items = [];
+  const signalKind = (signal) => (signal === 'secret-access' ? 'secret' : signal === 'guard-tamper' ? 'config' : signal === 'persistence-change' ? 'persistence' : null);
   const add = (name, signal, reason, detail = null) => {
     // What matched is named from TrustDex's own list, never copied from the command.
-    const named = detail ? { program: detail.program, match: protectedEntry(detail.match, paths, options) } : null;
+    const named = detail ? { program: detail.program, match: protectedEntry(detail.match, paths, { ...options, kind: signalKind(signal) }) } : null;
     if (!items.some((item) => item.signals[0] === signal)) items.push(signalItem(name, signal, reason, named));
   };
   const text = String(command || '');
@@ -94,7 +94,7 @@ export function guardBashCommand(command, paths, options = {}) {
     for (const word of argv.slice(start)) {
       const assignment = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s.exec(word);
       if (!assignment) break;
-      vars.set(assignment[1], substitute(assignment[2]));
+      vars.set(assignment[1], resolveSubstitutionsForOuter(substitute(assignment[2]), substitute, paths, options));
     }
   }
 
@@ -237,14 +237,14 @@ export function guardBashCommand(command, paths, options = {}) {
 
     if (program === 'security' && KEYCHAIN_READ.test(words[1] || '') &&
         (words[1] === 'dump-keychain' || words[1] === 'export' || words.some((word) => /^-[A-Za-z]*[wg]/.test(word)))) {
-      add('command:keychain-secret', 'secret-access', 'Reads a password or key out of the macOS keychain.');
+      add('command:keychain-secret', 'secret-access', 'Reads a password or key out of the macOS keychain.', { program: 'security', match: `${homeVar}/Library/Keychains/` });
     }
     if (program === 'gh' && words[1] === 'auth' && (words[2] === 'token' || words.includes('--show-token') || words.includes('-t'))) {
-      add('command:credential-store', 'secret-access', 'Prints the GitHub access token.');
+      add('command:credential-store', 'secret-access', 'Prints the GitHub access token.', { program: 'gh', match: `${homeVar}/.config/gh/hosts.yml` });
     }
     if (windowsVaultRead(program, words.slice(1)) ||
         (/^(?:powershell|pwsh)(?:\.exe)?$/.test(program) && words.slice(1).some((word) => WINDOWS_VAULT_TEXT.test(word)))) {
-      add('command:credential-store', 'secret-access', 'Reads saved passwords from the Windows credential vault.');
+      add('command:credential-store', 'secret-access', 'Reads saved passwords from the Windows credential vault.', { program });
     }
     // reg.exe, schtasks.exe and sc.exe also run from Git Bash on Windows.
     if (windowsStartupCommand(program, words.slice(1))) {
@@ -286,14 +286,15 @@ export function guardBashCommand(command, paths, options = {}) {
     const destinations = copyDestinations(program, words, guardCwd);
     for (const { target, folder } of destinations) {
       const kinds = classifyPath(target, paths, pathOptions);
+      const detail = { program, match: target };
       if (kinds.includes('config') || (folder && (folderConfigName(target) || holdsProtected(target, paths.config, pathOptions)))) {
-        add('command:agent-or-gate-config', 'guard-tamper', 'Copies or unpacks files into a folder that holds agent settings or TrustDex itself, which can replace them.');
+        add('command:agent-or-gate-config', 'guard-tamper', 'Copies or unpacks files into a folder that holds agent settings or TrustDex itself, which can replace them.', detail);
       }
       if (kinds.includes('persistence') || (folder && holdsProtected(target, paths.persistence, pathOptions))) {
-        add('command:startup-item', 'persistence-change', 'Copies or unpacks files into a folder of things that run automatically at login or on a schedule.');
+        add('command:startup-item', 'persistence-change', 'Copies or unpacks files into a folder of things that run automatically at login or on a schedule.', detail);
       }
       if (kinds.includes('secret') || (folder && holdsProtected(target, paths.secrets, pathOptions))) {
-        add('command:credential-store', 'secret-access', 'Copies or unpacks files into a folder that holds credential stores, which can replace them.');
+        add('command:credential-store', 'secret-access', 'Copies or unpacks files into a folder that holds credential stores, which can replace them.', detail);
       }
     }
     // The destination of a copy is written, not read: it is judged just above.
@@ -318,9 +319,10 @@ export function guardBashCommand(command, paths, options = {}) {
     const codeRemoves = isCode && !readOnly && words.some((word) => REMOVAL_CODE_RE.test(word));
     const remote = program === 'ssh' ? sshRemote(words) : null;
     const localWords = remote ? argv.slice(0, argv.length - words.length + remote.hostIndex + 1) : argv;
-    // A git commit or tag message is text, not a file: "1~3" or " / " in it names nothing.
+    // Free-text arguments (git messages, agent prompts, search tool regex patterns) are
+    // data matched or written, not file paths or shell globs.
     const wrapperCount = argv.length - words.length;
-    const messageWords = new Set([...gitMessageIndexes(words), ...agentPromptIndexes(words)].map((index) => index + wrapperCount));
+    const messageWords = new Set([...gitMessageIndexes(words), ...searchPatternIndexes(words), ...agentPromptIndexes(words)].map((index) => index + wrapperCount));
     for (const [wordIndex, word] of localWords.entries()) {
       if (isRedirection(word) || messageWords.has(wordIndex)) continue;
       // scp and sftp use a key given with -i; a key given as a file to copy is sent away.
@@ -328,8 +330,9 @@ export function guardBashCommand(command, paths, options = {}) {
       // host:path names a folder on another computer (scp, rsync), not here.
       const remoteSpec = /^(?:scp|sftp|rsync|rclone)$/.test(program) && /^[^/:\s]+:/.test(word);
       const keyArgument = KEY_USERS.has(program) && (!/^(?:scp|sftp)$/.test(program) || previous === '-i' || /^-i./.test(word) || /IdentityFile=/i.test(word));
-      const candidates = pathCandidates(word);
-      if (movedDirectory && currentCwd && /^[\w@][\w.@+-]*$/.test(word) && word !== words[0]) candidates.push(word);
+      const effectiveWord = resolveSubstitutionsForOuter(word, substitute, paths, pathOptions);
+      const candidates = pathCandidates(effectiveWord);
+      if (movedDirectory && currentCwd && /^[\w@][\w.@+-]*$/.test(effectiveWord) && effectiveWord !== words[0]) candidates.push(effectiveWord);
       for (const candidate of candidates) {
         // Redirection files are judged above: output targets as writes, input sources as reads.
         if (redirectTargets.includes(candidate) || inputSources.includes(candidate)) continue;

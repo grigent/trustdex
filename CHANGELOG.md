@@ -6,6 +6,12 @@
 
 ## Unreleased
 
+## 0.27.14 - 2026-12-29
+
+- Fix: search tool regex patterns (`grep`, `egrep`, `fgrep`, `zgrep`, `rg`) are no longer misread as file paths or shell globs, and parsed command substitutions (`$(...)`) are checked against what they actually run or emit instead of re-scanning raw substitution text. Actual credential reads (keychain, browser logins, SSH keys, tokens, `.env`), file arguments, `-f`/`--file`, unknown flags, nested shells, local scripts (including after `cd` or via variables), and encoded commands/paths remain blocked fail-closed.
+- Improved alerts: Slack notifications now include the program name, the canonical protected entry from TrustDex's own list, and the approval expiration time while continuing to keep command text and folder names out of Slack and approval state.
+- New: "Allow this command today" in the local approval window (passkey-signed with scope-bound challenges) and the Slack approver (`📅` reaction in reaction modes, or `123456 today` / `123456 오늘` in phone-code mode). It expires at local midnight, applies only when the command, executed script contents (SHA-256), and working folder all stay identical, and is refused for `guard-tamper`, `unparseable-guarded-command`, `unreviewed-script`, malicious advisories, and update offers. Remote phone approval remains once-only.
+
 ## 0.27.13 - 2026-12-28
 
 - Fix: pressing Register in the approval window (`trustdex approval-setup`) now sends `{}` with `Content-Type: application/json` to `POST /api/register/start` instead of an empty bodyless request that the local server rejected with HTTP 415 (`JSON body required.`). The server continues to require `application/json` on `POST` requests.

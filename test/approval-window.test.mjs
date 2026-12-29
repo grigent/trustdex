@@ -224,6 +224,8 @@ test('the window page has English and Korean text, sends JSON bodies on every PO
   const js = approvalPageJs();
   assert.match(js, /이번만 허용/);
   assert.match(js, /Allow once/);
+  assert.match(js, /이 명령만 오늘 허용/);
+  assert.match(js, /Allow this command today/);
   assert.doesNotMatch(js, /new Function|eval\(|innerHTML/);
   const posts = [...js.matchAll(/api\(\s*'POST'\s*,\s*'([^']+)'(\s*,)?/g)];
   assert.ok(posts.length >= 5, 'expected POST API calls in approval page JS');
@@ -231,4 +233,50 @@ test('the window page has English and Korean text, sends JSON bodies on every PO
     assert.ok(match[2], `POST ${match[1]} must pass a JSON body so the server does not reject it with 415`);
   }
   assert.match(js, /api\('POST',\s*'\/api\/register\/start',\s*\{\}\)/);
+});
+
+test('local window supports today-only passkey approval bound to scope and refuses guard-tamper', async (t) => {
+  const stateDir = tempDir(t);
+  let current = new Date(2026, 5, 15, 10, 30, 0, 0).getTime();
+  const store = createApprovalStore(stateDir, { now: () => current });
+  const digest = '1'.repeat(64);
+  const tamperDigest = '2'.repeat(64);
+  const code = store.recordPending(digest, SUMMARY);
+  const tamperCode = store.recordPending(tamperDigest, [{ name: 'command:agent-or-gate-config', signals: ['guard-tamper'], reasons: ['Changes settings.'] }]);
+  const { window, token, origin } = await openWindow(t, { stateDir, now: () => current });
+
+  const phone = fakeAuthenticator(origin);
+  const made = verifyRegistration(phone.register('c'.repeat(43)), { challenge: 'c'.repeat(43), origin, rpId: 'localhost' });
+  writePasskeys(localPasskeyFile(stateDir), [{ ...made, name: 'This computer' }]);
+
+  const state = await request(window.port, 'GET', '/api/state', { token });
+  assert.equal(state.body.pending.find((entry) => entry.code === code).canAllowToday, true);
+  assert.equal(state.body.pending.find((entry) => entry.code === tamperCode).canAllowToday, false);
+
+  // guard-tamper cannot use scope=today.
+  assert.equal((await request(window.port, 'POST', '/api/allow/start', { token, body: { code: tamperCode, scope: 'today' } })).status, 403);
+  // Invalid scope is rejected.
+  assert.equal((await request(window.port, 'POST', '/api/allow/start', { token, body: { code, scope: 'forever' } })).status, 400);
+
+  // A challenge issued for scope=once cannot be finished as scope=today.
+  const onceStart = await request(window.port, 'POST', '/api/allow/start', { token, body: { code, scope: 'once' } });
+  assert.equal(onceStart.status, 200);
+  const mismatch = await request(window.port, 'POST', '/api/allow/finish', { token, body: { code, scope: 'today', assertion: phone.sign(onceStart.body.challenge) } });
+  assert.equal(mismatch.status, 403);
+  assert.equal(store.consume(digest), false);
+
+  // Valid passkey signature with scope=today allows the exact digest repeatedly until local midnight.
+  const todayStart = await request(window.port, 'POST', '/api/allow/start', { token, body: { code, scope: 'today' } });
+  assert.equal(todayStart.status, 200);
+  const done = await request(window.port, 'POST', '/api/allow/finish', { token, body: { code, scope: 'today', assertion: phone.sign(todayStart.body.challenge) } });
+  assert.equal(done.status, 200, JSON.stringify(done.body));
+  assert.equal(done.body.scope, 'today');
+  const midnight = new Date(2026, 5, 16, 0, 0, 0, 0).getTime();
+  assert.equal(done.body.expiresAt, midnight);
+  assert.equal(store.consume(digest), true);
+  assert.equal(store.consume(digest), true);
+  assert.equal(store.consume('3'.repeat(64)), false);
+
+  current = midnight;
+  assert.equal(store.consume(digest), false, 'today approval expires at local midnight');
 });

@@ -199,9 +199,9 @@ test('reaction mode is unchanged: settings changes stay terminal-only', () => {
 test('agents cannot post a phone code through Slack tools or make the code key', async () => {
   const home = '/home/user';
   const paths = guardPaths({ home, trustdexRoot: '/home/user/.local/libexec/trustdex', stateDir: '~/.config/trustdex/state' });
-  for (const text of ['123456', ' 123 456 ']) {
+  for (const text of ['123456', ' 123 456 ', '123456 today', '123 456 TODAY', '123456 오늘', ' 123 456 오늘 ']) {
     const input = { tool_name: 'mcp__claude_ai_Slack__slack_send_message', tool_input: { channel_id: 'D1', thread_ts: '1.2', message: text } };
-    assert.ok(slackCodeMessage(input.tool_name, input.tool_input));
+    assert.ok(slackCodeMessage(input.tool_name, input.tool_input), text);
     const response = await claudeHookResponse(input, { paths });
     assert.equal(response.hookSpecificOutput.permissionDecision, 'deny', text);
     assert.match(response.hookSpecificOutput.permissionDecisionReason, /guard-tamper/);
@@ -317,4 +317,32 @@ test('terminal code state: a damaged file keeps every code used, and the key is 
   assert.ok(allowOnce.indexOf('codeKeyExists(codeFile)') > allowOnce.indexOf('agentShellVariable(process.env)'));
   assert.ok(allowOnce.indexOf('codeKeyExists(codeFile)') < allowOnce.indexOf('store.approve(code)'));
   assert.ok(allowOnce.indexOf('step <= lastUsedCodeStep(stateDir)') > 0);
+});
+
+test('in code mode, "123456 오늘" approves eligible actions for today only and never covers guard-tamper or 📅 reactions', async (t) => {
+  const { store, slack, approver, clock } = await setup(t, 'code');
+  store.recordPending('d-secret', SECRET);
+  store.recordPending('d-tamper', TAMPER);
+  await approver.tick();
+
+  // 📅 reaction never approves in code mode.
+  slack.react('1001.000100', 'calendar', 'U0OWNER001');
+  // Sending "today" on guard-tamper is refused without approving.
+  const tamperReply = codeReply(clock, 10);
+  slack.reply('1002.000100', { ...tamperReply, text: `${tamperReply.text} 오늘` });
+  clock.now = START + 12_000;
+  await approver.tick();
+  assert.equal(store.consume('d-secret'), false);
+  assert.equal(store.consume('d-tamper'), false);
+  assert.ok(slack.calls.some((c) => c.method === 'chat.postMessage' && c.thread_ts === '1002.000100' && /오늘 허용을 쓸 수 없어요/.test(c.text)));
+
+  // Valid fresh code + 오늘 approves the eligible action for today (reusable for the exact digest).
+  const secretReply = codeReply(clock, 40);
+  slack.reply('1001.000100', { ...secretReply, text: `${secretReply.text} 오늘` });
+  clock.now = START + 42_000;
+  await approver.tick();
+  assert.equal(store.consume('d-secret'), true);
+  assert.equal(store.consume('d-secret'), true, 'reusable for the same digest today');
+  assert.equal(store.consume('d-other'), false);
+  assert.ok(slack.calls.some((c) => c.method === 'chat.update' && /이 명령만 오늘 허용했어요/.test(c.text)));
 });

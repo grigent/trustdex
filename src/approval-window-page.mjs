@@ -69,8 +69,10 @@ export const TITLES = {
 const TEXT = {
   en: {
     intro: 'Your AI agent tried something TrustDex stopped. Read what it was. Allow it only if you asked for it yourself.',
-    allow: 'Allow once', decline: 'Keep it stopped', busy: 'Waiting for your fingerprint or PIN...',
-    allowed: 'Allowed once. The agent can try the same action again now.',
+    allow: 'Allow once', allowToday: 'Allow this command today', decline: 'Keep it stopped', busy: 'Waiting for your fingerprint or PIN...',
+    allowed: 'Allowed once (until {time}). The agent can try the same action again now.',
+    allowedToday: 'Allowed this exact command today (until {time}). If the command, script content, or folder changes, TrustDex will ask again.',
+    todayHint: 'Today-only expires at midnight and applies only when the command, script content, and folder stay identical.',
     declined: 'Kept stopped.', failed: 'Not allowed: ',
     noPasskey: 'To allow from this window, first register your fingerprint, face or PIN once: in your own terminal app type trustdex approval-setup. Until then this window only shows what was stopped.',
     setupTitle: 'Register your fingerprint, face or PIN',
@@ -78,12 +80,14 @@ const TEXT = {
     register: 'Register', registered: 'Registered. You can close this window.',
     empty: 'Nothing is waiting. You can close this window.',
     foot: 'If you do nothing, the action stays stopped. This window closes by itself after a while.',
-    expires: 'Waits until {time}', agent: 'Agent', program: 'Program', match: 'Matched', cwd: 'Folder', reopen: 'This window needs a new address. It opens again the next time TrustDex stops something.'
+    expires: 'Waits until {time}', agent: 'Agent', program: 'Program', match: 'Protected item', cwd: 'Folder', reopen: 'This window needs a new address. It opens again the next time TrustDex stops something.'
   },
   ko: {
     intro: 'AI 에이전트가 하려던 일을 TrustDex가 멈췄어요. 무엇인지 읽어 보고, 직접 시킨 일일 때만 허용하세요.',
-    allow: '이번만 허용', decline: '계속 막기', busy: '지문이나 PIN을 확인하는 중...',
-    allowed: '이번 한 번 허용했어요. 에이전트가 같은 작업을 다시 하면 진행돼요.',
+    allow: '이번만 허용', allowToday: '이 명령만 오늘 허용', decline: '계속 막기', busy: '지문이나 PIN을 확인하는 중...',
+    allowed: '이번 한 번 허용했어요 ({time}까지). 에이전트가 같은 작업을 다시 하면 진행돼요.',
+    allowedToday: '이 명령만 오늘 허용했어요 ({time}까지). 명령, 스크립트 내용, 폴더 중 하나라도 바뀌면 다시 물어봐요.',
+    todayHint: '오늘 허용은 자정에 끝나며, 명령·스크립트 내용·폴더가 모두 같을 때만 적용돼요.',
     declined: '계속 막아 둘게요.', failed: '허용하지 못했어요: ',
     noPasskey: '이 창에서 허용하려면 먼저 지문·얼굴·PIN을 한 번 등록해야 해요. 내 터미널 앱에서 trustdex approval-setup 을 입력하세요. 그 전까지 이 창은 무엇이 막혔는지만 보여 줘요.',
     setupTitle: '지문·얼굴·PIN 등록',
@@ -91,7 +95,7 @@ const TEXT = {
     register: '등록하기', registered: '등록했어요. 이 창은 닫아도 돼요.',
     empty: '기다리는 작업이 없어요. 이 창은 닫아도 돼요.',
     foot: '아무것도 누르지 않으면 작업은 계속 막혀 있어요. 이 창은 조금 뒤에 저절로 닫혀요.',
-    expires: '{time}까지 기다려요', agent: '에이전트', program: '프로그램', match: '걸린 곳', cwd: '작업 폴더', reopen: '이 창은 새 주소가 필요해요. 다음에 TrustDex가 무언가를 막으면 다시 열려요.'
+    expires: '{time}까지 기다려요', agent: '에이전트', program: '프로그램', match: '걸린 보호 항목', cwd: '작업 폴더', reopen: '이 창은 새 주소가 필요해요. 다음에 TrustDex가 무언가를 막으면 다시 열려요.'
   }
 };
 
@@ -107,6 +111,9 @@ const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (cls) n.className = cls; return n; };
 const toBuf = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
 const toB64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');
+const fmtTime = (ms, withDate) => withDate
+  ? new Date(ms).toLocaleString([], { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  : new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 async function api(method, route, body) {
   const options = { method, headers: { 'X-TrustDex-Token': token }, cache: 'no-store', credentials: 'omit' };
   if (body !== undefined) { options.headers['Content-Type'] = 'application/json'; options.body = JSON.stringify(body); }
@@ -138,35 +145,46 @@ function render() {
       for (const [label, value] of facts) if (value) item.append(el('p', label + ': ' + value, 'small'));
       if (lang !== 'ko') for (const line of part.reasons) item.append(el('p', line, 'small'));
     }
-    item.append(el('p', t.expires.split('{time}').join(new Date(entry.expiresAt).toLocaleTimeString()), 'small'));
+    item.append(el('p', t.expires.split('{time}').join(fmtTime(entry.expiresAt, false)), 'small'));
+    if (entry.canAllowToday) item.append(el('p', t.todayHint, 'small'));
     const row = el('div', undefined, 'row');
     const allow = el('button', t.allow, 'primary');
     allow.type = 'button';
     allow.disabled = !state.passkey;
-    allow.addEventListener('click', () => allowOnce(entry.code, allow));
+    allow.addEventListener('click', () => allowAction(entry.code, 'once', allow, row));
+    row.append(allow);
+    if (entry.canAllowToday) {
+      const allowToday = el('button', t.allowToday);
+      allowToday.type = 'button';
+      allowToday.disabled = !state.passkey;
+      allowToday.addEventListener('click', () => allowAction(entry.code, 'today', allowToday, row));
+      row.append(allowToday);
+    }
     const decline = el('button', t.decline);
     decline.type = 'button';
     decline.addEventListener('click', async () => { await api('POST', '/api/decline', { code: entry.code }).catch(() => {}); notice(t.declined, true); refresh(); });
-    row.append(allow, decline);
+    row.append(decline);
     item.append(row);
     list.append(item);
   }
 }
-async function allowOnce(code, button) {
-  button.disabled = true;
+async function allowAction(code, scope, button, row) {
+  for (const b of row.querySelectorAll('button')) b.disabled = true;
   const label = button.textContent;
   button.textContent = t.busy;
   try {
-    const start = await api('POST', '/api/allow/start', { code });
+    const start = await api('POST', '/api/allow/start', { code, scope });
     const credential = await navigator.credentials.get({ publicKey: {
       challenge: toBuf(start.challenge), rpId: start.rpId, userVerification: 'required', timeout: 60000,
       allowCredentials: start.credentialIds.map((id) => ({ type: 'public-key', id: toBuf(id) }))
     } });
     const r = credential.response;
-    await api('POST', '/api/allow/finish', { code, assertion: {
+    const done = await api('POST', '/api/allow/finish', { code, scope, assertion: {
       id: credential.id, clientDataJSON: toB64(r.clientDataJSON), authenticatorData: toB64(r.authenticatorData), signature: toB64(r.signature)
     } });
-    notice(t.allowed, true);
+    const template = scope === 'today' ? t.allowedToday : t.allowed;
+    const until = done.expiresAt ? fmtTime(done.expiresAt, scope === 'today') : '';
+    notice(template.split('{time}').join(until), true);
   } catch (error) {
     notice(t.failed + error.message);
   } finally {

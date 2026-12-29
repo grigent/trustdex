@@ -29,15 +29,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { APPROVAL_TTL_MS, ITEM_APPROVAL_TTL_MS, canApproveToday, endOfLocalDay } from './approvals.mjs';
 import { approvalLink, newChallenge, newRequestId, parsePasskeyOrigin, verifyAssertion } from './passkey.mjs';
 
 export const APPROVE = 'white_check_mark';
+export const APPROVE_TODAY = 'calendar';
 export const REJECT = 'x';
 const TERMINAL_ONLY = new Set(['guard-tamper', 'unparseable-guarded-command']);
 const ID_RE = /^[A-Z][A-Z0-9]{6,20}$/;
 const STATE_FILE = 'slack-approver.json';
 export const CODE_FILE_NAME = 'slack-approver-code';
-const CODE_REPLY_RE = /^\s*(\d{3})\s?(\d{3})\s*$/;
+const CODE_REPLY_RE = /^\s*(\d{3})\s?(\d{3})(?:\s+(today|오늘))?\s*$/i;
 const CODE_STEP_MS = 30_000;
 // A code reply older than this is ignored, so an old code read from the thread
 // later cannot be reused.
@@ -52,9 +54,16 @@ const UPDATE_LINK_CODE = 'UPDATE';
 const TEXT = {
   en: {
     head: (code) => `TrustDex stopped an action (code ${code})`,
+    program: 'Program',
+    match: 'Protected item',
     approve: 'React with ✅ to allow it, ❌ to refuse. Only approve what you asked for yourself.',
+    approveWithToday: 'React with ✅ to allow once, 📅 to allow only this exact command today, ❌ to refuse. Only approve what you asked for yourself.',
     terminal: 'This kind of action can only be allowed in your own terminal: trustdex allow-once',
     code: 'To allow it, send the 6-digit code from your authenticator app in this DM (or in this thread, when several are waiting). ❌ refuses. Only approve what you asked for yourself.',
+    codeWithToday: 'To allow it once, send the 6-digit code from your authenticator app in this DM (or in this thread, when several are waiting). To allow only this exact command today, send `123456 today`. ❌ refuses. Only approve what you asked for yourself.',
+    codeTodayDisallowed: 'This kind of action cannot be approved for today. Send only the 6-digit code to allow it once.',
+    expiresOnce: (until) => `Approval expires: ${until}`,
+    expiresBoth: (onceUntil, todayUntil) => `Approval expires: once ${onceUntil} / today ${todayUntil} (only if command, script content, and folder stay identical)`,
     codeWhich: 'Several actions are waiting for a code. Reply with the code in the thread of the one you mean.',
     codeWrong: 'That code did not match.',
     codeLocked: 'Refused ❌ — too many wrong codes.',
@@ -62,7 +71,8 @@ const TEXT = {
     passkey: (link) => `Or <${link}|approve with Face ID / passkey> on your phone.`,
     passkeyBad: 'A passkey answer arrived but did not verify, so nothing was approved. Use the code or your terminal.',
     scope: { exact: 'Covers this exact action once, within an hour.', packages: 'Covers these exact package versions for 24 hours.', signal: 'Covers this kind of work for 1 hour.' },
-    approved: 'Allowed ✅ — ask the agent to run it again.',
+    approved: (until) => (until ? `Allowed ✅ (until ${until}) — ask the agent to run it again.` : 'Allowed ✅ — ask the agent to run it again.'),
+    approvedToday: (until) => `Allowed this exact command today 📅 (until ${until}; TrustDex will ask again if command, script content, or folder changes) — ask the agent to run it again.`,
     rejected: 'Refused ❌',
     closed: 'No longer waiting (expired or decided elsewhere).',
     tooMany: 'TrustDex stopped more actions than it will message about in an hour. Check `trustdex allow-once --list` on the computer.',
@@ -81,9 +91,16 @@ const TEXT = {
   },
   ko: {
     head: (code) => `TrustDex가 작업을 멈췄어요 (코드 ${code})`,
+    program: '프로그램',
+    match: '걸린 보호 항목',
     approve: '✅를 누르면 이 작업을 허용하고, ❌는 거절해요. 직접 시킨 일이 아니면 누르지 마세요.',
+    approveWithToday: '✅를 누르면 이번만 허용하고, 📅를 누르면 이 명령만 오늘 허용해요. ❌는 거절해요. 직접 시킨 일이 아니면 누르지 마세요.',
     terminal: '이 종류는 컴퓨터 터미널에서만 허용할 수 있어요: trustdex allow-once',
     code: '허용하려면 폰 인증앱의 6자리 숫자를 이 DM에 그냥 보내 주세요(기다리는 요청이 여러 개면 이 메시지 스레드에 답글로). ❌는 거절해요. 직접 시킨 일이 아니면 보내지 마세요.',
+    codeWithToday: '이번만 허용하려면 폰 인증앱의 6자리 숫자를 이 DM에 그냥 보내 주세요(기다리는 요청이 여러 개면 이 메시지 스레드에 답글로). 이 명령만 오늘 허용하려면 `123456 오늘`(또는 `123456 today`)로 보내세요. ❌는 거절해요. 직접 시킨 일이 아니면 보내지 마세요.',
+    codeTodayDisallowed: '이 종류의 작업은 오늘 허용을 쓸 수 없어요. 한 번만 허용하려면 6자리 숫자만 보내 주세요.',
+    expiresOnce: (until) => `허용 끝나는 시각: ${until}`,
+    expiresBoth: (onceUntil, todayUntil) => `허용 끝나는 시각: 이번만 ${onceUntil} / 오늘만 ${todayUntil} (명령·스크립트 내용·폴더가 모두 같을 때만 적용)`,
     codeWhich: '인증번호를 기다리는 요청이 여러 개예요. 허용할 메시지의 스레드에 답글로 보내 주세요.',
     codeWrong: '인증번호가 맞지 않아요.',
     codeLocked: '인증번호가 여러 번 틀려서 거절했어요 ❌',
@@ -91,7 +108,8 @@ const TEXT = {
     passkey: (link) => `또는 폰에서 <${link}|Face ID(패스키)로 승인>을 눌러 주세요.`,
     passkeyBad: '패스키 응답이 왔지만 서명이 맞지 않아 승인하지 않았어요. 인증번호나 터미널로 승인해 주세요.',
     scope: { exact: '이 작업 한 번만, 1시간 안에 허용돼요.', packages: '이 패키지 버전을 24시간 허용해요.', signal: '이 종류의 작업을 1시간 허용해요.' },
-    approved: '허용했어요 ✅ 에이전트에게 다시 실행하라고 말해 주세요.',
+    approved: (until) => (until ? `허용했어요 ✅ (${until}까지) 에이전트에게 다시 실행하라고 말해 주세요.` : '허용했어요 ✅ 에이전트에게 다시 실행하라고 말해 주세요.'),
+    approvedToday: (until) => `이 명령만 오늘 허용했어요 📅 (${until}까지 — 명령·스크립트 내용·폴더가 바뀌면 다시 물어봐요). 에이전트에게 다시 실행하라고 말해 주세요.`,
     rejected: '거절했어요 ❌',
     closed: '더 기다리지 않아요(만료됐거나 다른 곳에서 정해짐).',
     tooMany: '한 시간에 보내는 알림 수를 넘었어요. 컴퓨터에서 `trustdex allow-once --list`로 확인해 주세요.',
@@ -368,18 +386,39 @@ export function needsCode(entry, config) {
   return config.approveWith === 'code' || terminalOnly(entry);
 }
 
-export function messageText(entry, language = 'en', config = null, link = null) {
+export function formatLocalTime(timeMs) {
+  const date = new Date(timeMs);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export function messageText(entry, language = 'en', config = null, link = null, nowMs = Date.now()) {
   const t = TEXT[language];
   const lines = [`*${t.head(entry.code)}*`];
   for (const item of entry.summary || []) {
     const kinds = (item.signals || []).map((signal) => t.signals[signal] || signal).join(', ');
     lines.push(`• ${escapeSlack(item.name)} — ${escapeSlack(kinds)}: ${escapeSlack((item.reasons || []).join(' ')).slice(0, 300)}`);
+    const facts = [];
+    if (item.detail?.program) facts.push(`${t.program}: ${escapeSlack(item.detail.program)}`);
+    if (item.detail?.match) facts.push(`${t.match}: ${escapeSlack(item.detail.match)}`);
+    if (facts.length) lines.push(`  ${facts.join(' | ')}`);
   }
+  const allowToday = canApproveToday(entry);
+  const kind = scopeKind(entry);
+  const onceUntil = formatLocalTime(nowMs + (kind === 'packages' ? ITEM_APPROVAL_TTL_MS : APPROVAL_TTL_MS));
+  const todayUntil = formatLocalTime(endOfLocalDay(nowMs));
   if (needsCode(entry, config)) {
-    lines.push(`${t.code} ${terminalOnly(entry) ? '' : t.scope[scopeKind(entry)]}`.trim());
+    const prompt = allowToday ? t.codeWithToday : t.code;
+    lines.push(`${prompt} ${terminalOnly(entry) ? '' : t.scope[kind]}`.trim());
+    lines.push(allowToday ? t.expiresBoth(onceUntil, todayUntil) : t.expiresOnce(onceUntil));
     if (link) lines.push(t.passkey(link));
+  } else if (terminalOnly(entry)) {
+    lines.push(t.terminal);
+  } else {
+    const prompt = allowToday ? t.approveWithToday : t.approve;
+    lines.push(`${prompt} ${t.scope[kind]}`);
+    lines.push(allowToday ? t.expiresBoth(onceUntil, todayUntil) : t.expiresOnce(onceUntil));
   }
-  else lines.push(terminalOnly(entry) ? t.terminal : `${t.approve} ${t.scope[scopeKind(entry)]}`);
   return lines.join('\n');
 }
 
@@ -404,13 +443,15 @@ export function createSlackApprover({
     }
   }
 
-  // Records the approval: a one-time approval for a stopped action, or for an
-  // update offer, installing that version (only what the offer named).
-  async function grant(code, record, state, how) {
+  // Records the approval: a one-time or same-day exact approval for a stopped action,
+  // or for an update offer, installing that version (only what the offer named).
+  async function grant(code, record, state, how, scope = 'once') {
     if (record.kind !== 'update') {
-      if (store.approve(code)) {
-        log(`approved ${code} from Slack ${how}`);
-        await finish(code, record, 'approved', t.approved);
+      const approved = store.approve(code, { scope });
+      if (approved) {
+        log(`approved ${code} (${scope}) from Slack ${how}`);
+        const until = approved.approvedExpiresAt ? formatLocalTime(approved.approvedExpiresAt) : null;
+        await finish(code, record, 'approved', scope === 'today' ? t.approvedToday(until) : t.approved(until));
       } else {
         await finish(code, record, 'closed', t.closed);
       }
@@ -490,7 +531,7 @@ export function createSlackApprover({
       return false;
     }
     state.signCounts[signer.credentialId] = signer.signCount;
-    await grant(code, record, state, 'with a passkey');
+    await grant(code, record, state, 'with a passkey', 'once');
     return true;
   }
 
@@ -532,7 +573,7 @@ export function createSlackApprover({
           ? approvalLink(config.passkey.origin, { ...passkey, credentialIds: passkeys.map((key) => key.credentialId), code })
           : null;
         const posted = await slack.call('chat.postMessage', {
-          channel, text: messageText(entry, config.language, config, link), unfurl_links: false, unfurl_media: false
+          channel, text: messageText(entry, config.language, config, link, now()), unfurl_links: false, unfurl_media: false
         });
         state.sent.push(now());
         state.messages[code] = {
@@ -543,7 +584,8 @@ export function createSlackApprover({
         if (withCode) {
           await slack.call('reactions.add', { channel, timestamp: posted.ts, name: REJECT }).catch(() => {});
         } else if (!terminalOnly(entry)) {
-          for (const name of [APPROVE, REJECT]) {
+          const choices = canApproveToday(entry) ? [APPROVE, APPROVE_TODAY, REJECT] : [APPROVE, REJECT];
+          for (const name of choices) {
             await slack.call('reactions.add', { channel, timestamp: posted.ts, name }).catch(() => {});
           }
         }
@@ -555,6 +597,7 @@ export function createSlackApprover({
       const codeReplies = [];
       for (const [code, record] of Object.entries(state.messages)) {
         if (record.status !== 'waiting') continue;
+        let entry = null;
         if (record.kind === 'update') {
           if (now() - record.postedAt > DAY_MS) {
             state.updates[record.offerId] = 'expired';
@@ -562,7 +605,7 @@ export function createSlackApprover({
             continue;
           }
         } else {
-          const entry = pending.get(code);
+          entry = pending.get(code);
           if (!entry || entry.digest !== record.digest) {
             await finish(code, record, 'closed', t.closed);
             continue;
@@ -577,22 +620,19 @@ export function createSlackApprover({
         } else if (record.needsCode && record.passkey && !record.passkey.done && await passkeyApproved(code, record, state)) {
           continue;
         } else if (record.needsCode) {
-          // ✅ never approves these; only a code reply from the owner does.
+          // ✅ and 📅 never approve these; only a code reply from the owner does.
           const thread = await slack.call('conversations.replies', { channel: record.channel, ts: record.ts, limit: 50 });
           for (const message of thread.messages || []) {
             if (message.ts === record.ts || record.seen.includes(message.ts)) continue;
             if (message.user !== config.ownerUserId || message.bot_id || message.subtype || message.edited) continue;
             const match = CODE_REPLY_RE.exec(String(message.text || ''));
             if (!match) continue;
-            codeReplies.push({ code, record, ts: message.ts, digits: match[1] + match[2] });
+            codeReplies.push({ code, record, ts: message.ts, digits: match[1] + match[2], scope: match[3] ? 'today' : 'once' });
           }
         } else if (by(APPROVE)) {
-          if (store.approve(code)) {
-            log(`approved ${code} from Slack`);
-            await finish(code, record, 'approved', t.approved);
-          } else {
-            await finish(code, record, 'closed', t.closed);
-          }
+          await grant(code, record, state, 'reaction', 'once');
+        } else if (by(APPROVE_TODAY) && canApproveToday(entry)) {
+          await grant(code, record, state, 'today reaction', 'today');
         }
       }
 
@@ -613,7 +653,7 @@ export function createSlackApprover({
           const targets = codeWaiting.filter((record) => Number(record.ts) < Number(message.ts));
           if (targets.length === 1) {
             const [code] = Object.entries(state.messages).find(([, record]) => record === targets[0]);
-            codeReplies.push({ code, record: targets[0], ts: message.ts, digits: match[1] + match[2] });
+            codeReplies.push({ code, record: targets[0], ts: message.ts, digits: match[1] + match[2], scope: match[3] ? 'today' : 'once' });
           } else if (targets.length > 1) {
             await slack.call('chat.postMessage', { channel, text: t.codeWhich }).catch(() => {});
           }
@@ -627,9 +667,13 @@ export function createSlackApprover({
       codeReplies.sort((a, b) => Number(a.ts) - Number(b.ts));
       state.codeFailures = state.codeFailures.filter((time) => time > hourAgo);
       for (const reply of codeReplies) {
-        const { code, record } = reply;
+        const { code, record, scope } = reply;
         if (record.status !== 'waiting') continue;
         record.seen.push(reply.ts);
+        if (scope === 'today' && (record.kind === 'update' || !canApproveToday(pending.get(code)))) {
+          await slack.call('chat.postMessage', { channel: record.channel, thread_ts: record.ts, text: t.codeTodayDisallowed }).catch(() => {});
+          continue;
+        }
         const sentAt = Number(reply.ts) * 1000;
         if (!(sentAt > now() - CODE_REPLY_MAX_AGE_MS) || sentAt < record.postedAt - CODE_STEP_MS) {
           await slack.call('chat.postMessage', { channel: record.channel, thread_ts: record.ts, text: t.codeOld }).catch(() => {});
@@ -648,7 +692,7 @@ export function createSlackApprover({
           continue;
         }
         state.lastCodeStep = step;
-        await grant(code, record, state, 'with a phone code');
+        await grant(code, record, state, 'with a phone code', scope);
       }
 
       // Forget finished messages after a day.
